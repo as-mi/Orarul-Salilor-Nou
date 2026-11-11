@@ -1,0 +1,34 @@
+services:
+  backend:
+    build: ./backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8347 --reload
+    volumes:
+      - ./backend/app:/app/app
+    environment:
+      ORAR_SSO_ISSUER: ${ORAR_SSO_ISSUER:-}
+      ORAR_SSO_CLIENT_ID: ${ORAR_SSO_CLIENT_ID:-orarul-salilor-web}
+      ORAR_SSO_CLIENT_SECRET: ${ORAR_SSO_CLIENT_SECRET:-}
+      ORAR_SSO_ROL_ADMIN: ${ORAR_SSO_ROL_ADMIN:-cddd}
+      ORAR_SECRET: ${ORAR_SECRET:-dev-secret-schimb-o}
+      ORAR_BACKEND_URL: ${ORAR_BACKEND_URL:-http://localhost:8347}
+      ORAR_FRONTEND_URL: ${ORAR_FRONTEND_URL:-http://localhost:5173}
+      ORAR_DEV_USER: ${ORAR_DEV_USER:-1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "localhost:host-gateway"
+    ports:
+      - "8347:8347"
+
+  frontend:
+    build: ./frontend
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      BACKEND_URL: http://backend:8347
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
