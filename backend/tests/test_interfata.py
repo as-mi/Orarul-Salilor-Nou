@@ -295,3 +295,9 @@ def test_lista_nu_incarca_continutul_imaginilor(client, db):
     from app.db.models import FisierInterfata
 
     assert sa_inspect(FisierInterfata).attrs["date"].deferred  # type: ignore[attr-defined]
+
+
+def test_29_februarie_anual(client):
+    _creeaza(client, nume="Ziua bisectă", de_la="2028-02-29", pana_la="2028-02-29")
+    assert _pe_data(client, "2032-02-29")["footer"]["nume"] == "Ziua bisectă"
+    assert _pe_data(client, "2027-02-28")["footer"] is None

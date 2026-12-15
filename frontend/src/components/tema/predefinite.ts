@@ -130,16 +130,13 @@ function dubita(text: string, oglindit: boolean): string[] {
   return out
 }
 
-/* Fulgi rari pe un pătrat de 32×32: repetat și mișcat în jos, ninge. */
+/* Fulgi rari pe un pătrat de 64×64 (7 fulgi, așezați neregulat ca repetiția să nu se vadă):
+   repetat și mișcat în jos, ninge. */
 const ZAPADA = (() => {
-  const r = Array.from({ length: 32 }, () => '.'.repeat(32).split(''))
-  const fulgi: [number, number, string][] = [
-    [3, 2, 'w'], [17, 5, 'l'], [27, 1, 'w'], [9, 11, 'l'], [22, 13, 'w'], [1, 19, 'w'], [14, 21, 'l'],
-    [29, 18, 'l'], [6, 27, 'w'], [20, 29, 'w'], [11, 4, 'l'], [25, 24, 'l'],
-  ]
-  fulgi.forEach(([x, y, c]) => (r[y][x] = c))
+  const r = Array.from({ length: 64 }, () => '.'.repeat(64).split(''))
+  ;([[7, 5, 'w'], [41, 13, 'l'], [56, 38, 'w'], [23, 47, 'l']] as const).forEach(([x, y, c]) => (r[y][x] = c))
   // câțiva fulgi mai mari, în cruce
-  ;[[17, 5], [9, 21], [26, 26]].forEach(([x, y]) => {
+  ;[[29, 22], [12, 35], [49, 58]].forEach(([x, y]) => {
     r[y][x] = 'w'; r[y - 1][x] = 'l'; r[y + 1][x] = 'l'; r[y][x - 1] = 'l'; r[y][x + 1] = 'l'
   })
   return r.map((x) => x.join(''))

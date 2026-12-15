@@ -36,12 +36,25 @@ const CULORI = ['var(--color-gold)', 'var(--color-accent)', 'var(--color-coral)'
 const IMPLICITE: Record<CheiePredefinita, Partial<Ciorna>> = {
   sanie: { zona: 'footer', miscare: 'traverseaza', directie: 'stanga', inaltime_px: 56, durata_s: 18, text: null },
   dubita: { zona: 'footer', miscare: 'traverseaza', directie: 'dreapta', inaltime_px: 56, durata_s: 18, text: 'CARAVANA EDU' },
-  zapada: { zona: 'fundal', miscare: 'model', inaltime_px: 96, durata_s: 8, text: null },
+  // 192 px pentru pătratul de 64: fulgi de 3 px, ca înainte
+  zapada: { zona: 'fundal', miscare: 'model', inaltime_px: 192, durata_s: 16, text: null },
   valuri: { zona: 'footer', miscare: 'static', text: null },
   stele: { zona: 'fundal', miscare: 'static', text: null },
 }
 
 const azi = () => ziLocala()
+
+const bisect = (a: number) => a % 4 === 0 && (a % 100 !== 0 || a % 400 === 0)
+
+/* 29 februarie într-un an nebisect nu e o dată. Anual, anul nu contează: trecem la un an
+   bisect. O singură dată: devine 28 februarie. */
+function dataValida(iso: string, anual: boolean): string {
+  let a = Number(iso.slice(0, 4))
+  if (iso.slice(5) !== '02-29' || bisect(a)) return iso
+  if (!anual) return `${a}-02-28`
+  while (!bisect(a)) a++
+  return `${a}-02-29`
+}
 
 function ciornaNoua(): Ciorna {
   const an = new Date().getFullYear()
@@ -249,7 +262,8 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
               <span className="h-3 w-3 shrink-0" style={{ background: CULORI[t.id % CULORI.length] }} aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-ink">
-                  {t.nume} {!t.activa && <Insigna ton="avertisment">oprită</Insigna>}
+                  {t.nume} {t.anual && <Insigna>se repetă anual</Insigna>}{' '}
+                  {!t.activa && <Insigna ton="avertisment">oprită</Insigna>}
                 </div>
                 <div className="text-xs text-ink-muted">
                   {ZONE[t.zona]} · {perioada(t)} ·{' '}
@@ -298,7 +312,8 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
   async function trimite() {
     setSalveaza(true)
     setEroare(null)
-    const { id, ...corp } = c
+    const { id, ...rest } = c
+    const corp = { ...rest, de_la: dataValida(c.de_la, c.anual), pana_la: dataValida(c.pana_la, c.anual) }
     try {
       if (id === null) await api.post('/api/admin/interfata', corp)
       else await api.put(`/api/admin/interfata/${id}`, corp)
@@ -375,18 +390,47 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
               <input className={INPUT} maxLength={40} value={c.text ?? ''} onChange={(e) => pune({ text: e.target.value })} />
             </Camp>
           )}
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-ink">Perioada</span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Cât de des">
+              <Buton varianta={c.anual ? 'primar' : 'secundar'} aria-pressed={c.anual} onClick={() => pune({ anual: true })}>
+                Se repetă în fiecare an
+              </Buton>
+              <Buton
+                varianta={c.anual ? 'secundar' : 'primar'}
+                aria-pressed={!c.anual}
+                onClick={() => {
+                  // o perioadă anuală peste anul nou (29.11 → 07.01) devine 29.11 → 07.01 anul următor
+                  const an = Number(c.de_la.slice(0, 4))
+                  const peste = c.pana_la.slice(5) < c.de_la.slice(5)
+                  pune({ anual: false, de_la: dataValida(c.de_la, false), pana_la: dataValida(`${peste ? an + 1 : an}${c.pana_la.slice(4)}`, false) })
+                }}
+              >
+                O singură dată
+              </Buton>
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">
+              {c.anual
+                ? 'Revine în fiecare an între aceleași zile; poate trece peste anul nou (de ex. 29 noiembrie → 7 ianuarie).'
+                : 'Se vede doar între datele alese, apoi nu mai revine.'}
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Camp eticheta="De la">
-              <input type="date" className={INPUT} value={c.de_la} onChange={(e) => pune({ de_la: e.target.value })} />
+              {c.anual ? (
+                <ZiLuna valoare={c.de_la} onSchimba={(v) => pune({ de_la: v })} />
+              ) : (
+                <input type="date" className={INPUT} value={c.de_la} onChange={(e) => pune({ de_la: e.target.value })} />
+              )}
             </Camp>
             <Camp eticheta="Până la">
-              <input type="date" className={INPUT} value={c.pana_la} onChange={(e) => pune({ pana_la: e.target.value })} />
+              {c.anual ? (
+                <ZiLuna valoare={c.pana_la} onSchimba={(v) => pune({ pana_la: v })} />
+              ) : (
+                <input type="date" className={INPUT} min={c.de_la} value={c.pana_la} onChange={(e) => pune({ pana_la: e.target.value })} />
+              )}
             </Camp>
           </div>
-          <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
-            <input type="checkbox" checked={c.anual} onChange={(e) => pune({ anual: e.target.checked })} />
-            În fiecare an (contează doar ziua și luna; poate trece peste anul nou)
-          </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Camp eticheta="Mișcarea">
               <select className={INPUT} value={c.miscare} onChange={(e) => pune({ miscare: e.target.value as Miscare })}>
@@ -431,6 +475,34 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
         <Buton onClick={onRenunta}>Renunță</Buton>
       </div>
     </Sectiune>
+  )
+}
+
+const LUNI_LUNGI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie']
+const ZILE_LUNA = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+/* Zi + lună, fără an: pentru temele care revin în fiecare an. Anul din valoare se păstrează. */
+function ZiLuna({ valoare, onSchimba }: { valoare: string; onSchimba: (v: string) => void }) {
+  const an = valoare.slice(0, 4)
+  const luna = Number(valoare.slice(5, 7))
+  const zi = Number(valoare.slice(8, 10))
+  const scrie = (z: number, l: number) => {
+    const ziua = Math.min(z, ZILE_LUNA[l - 1])
+    onSchimba(dataValida(`${an}-${String(l).padStart(2, '0')}-${String(ziua).padStart(2, '0')}`, true))
+  }
+  return (
+    <div className="flex gap-2">
+      <select className={`${INPUT} w-24`} aria-label="Ziua" value={zi} onChange={(e) => scrie(Number(e.target.value), luna)}>
+        {Array.from({ length: ZILE_LUNA[luna - 1] }, (_, i) => (
+          <option key={i + 1} value={i + 1}>{i + 1}</option>
+        ))}
+      </select>
+      <select className={INPUT} aria-label="Luna" value={luna} onChange={(e) => scrie(zi, Number(e.target.value))}>
+        {LUNI_LUNGI.map((l, i) => (
+          <option key={l} value={i + 1}>{l}</option>
+        ))}
+      </select>
+    </div>
   )
 }
 

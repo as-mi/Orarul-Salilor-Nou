@@ -9,7 +9,7 @@ export type Tab = 'grupe' | 'sali' | 'fereastra' | 'profesori'
 const TABURI: { id: Tab; titlu: string }[] = [
   { id: 'grupe', titlu: 'Grupe' },
   { id: 'sali', titlu: 'Săli' },
-  { id: 'fereastra', titlu: 'Fereastră' },
+  { id: 'fereastra', titlu: 'Săli disponibile' },
   { id: 'profesori', titlu: 'Profesori' },
 ]
 
