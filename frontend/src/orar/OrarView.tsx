@@ -1,0 +1,199 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { api, useApi } from '../lib/http'
+import { linkRuta, type Pagina as P } from '../lib/ruta'
+import { Buton, Insigna, Mesaj, Pagina, SeIncarca } from '../components/ui'
+import type { Activitate, Orar, RaspunsGrupaMea, RezervarePublica } from './api'
+import { dataLunga } from '../calendar/api'
+import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
+import { Personalizare, usePersonalizare } from './Personalizare'
+
+type Filtru = 'toate' | 'curenta' | 'SI' | 'SP'
+
+const ETICHETE: Record<Context, string> = { grupa: 'Orarul grupei', sala: 'Orarul sălii', profesor: 'Orarul profesorului' }
+
+/* `meu`: afișat în „Orarul meu” (antet propriu; semigrupa se schimbă pe cont, nu prin URL).
+   `logat`: pe pagina unei grupe apare „Setează ca grupa mea”. */
+export function OrarView({ context, slug, semigrupa, meu, logat }: {
+  context: Context
+  slug: string
+  semigrupa: string | null
+  meu?: { antet: ReactNode; onSemigrupa: (s: string | null) => void }
+  logat?: boolean
+}) {
+  const url = `/api/orar/${context}/${encodeURIComponent(slug)}${semigrupa ? `?semigrupa=${encodeURIComponent(semigrupa)}` : ''}`
+  const { data, eroare } = useApi<Orar>(url)
+  const [filtru, setFiltru] = useState<Filtru | null>(null)
+  const { ascunse, setAscunse, vizibila } = usePersonalizare(slug)
+  // culorile vin din tot orarul, ca să nu se schimbe când ascunzi materii
+  const culori = useMemo(() => culoriMaterii(data?.activitati ?? []), [data])
+  const afisate = useMemo(
+    () => (data?.activitati ?? []).filter((a) => context !== 'grupa' || vizibila(a)),
+    [data, context, vizibila],
+  )
+
+  const curenta = data?.saptamana_curenta ?? null
+  const activ: Filtru = filtru ?? (curenta ? 'curenta' : 'toate')
+  const estompeaza = (a: Activitate) =>
+    activ === 'curenta' ? a.se_tine === false : activ === 'SI' || activ === 'SP' ? !!a.frecventa && a.frecventa !== activ : false
+
+  const filtre: { id: Filtru; t: string }[] = [
+    { id: 'toate', t: 'Toate săptămânile' },
+    ...(curenta ? [{ id: 'curenta' as Filtru, t: `Săptămâna ${curenta.numar} (${curenta.paritate === 'SI' ? 'impară' : 'pară'})` }] : []),
+    { id: 'SI', t: 'Săpt. impare' },
+    { id: 'SP', t: 'Săpt. pare' },
+  ]
+
+  return (
+    <Pagina
+      lat
+      eticheta={
+        meu ? (
+          'Orarul meu'
+        ) : (
+          <a href={context === 'grupa' ? linkRuta('grupe') : context === 'profesor' ? linkRuta('profesori') : linkRuta('acasa')} className="hover:text-ink">
+            ← {ETICHETE[context]}
+          </a>
+        )
+      }
+      titlu={data?.titlu ?? '…'}
+      descriere={data && `${data.subtitlu} · ${data.perioada.an}, semestrul ${data.perioada.semestru}`}
+    >
+      {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {!data ? (
+        <SeIncarca />
+      ) : (
+        <>
+          {meu?.antet}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            {data.semigrupe && data.semigrupe.length > 0 && (
+              <Segmente
+                eticheta="Semigrupa"
+                optiuni={[{ id: '', t: 'Toată grupa' }, ...data.semigrupe.map((s) => ({ id: s, t: s.replace('_', ' ') }))]}
+                activ={semigrupa ?? ''}
+                {...(meu
+                  ? { onSelect: (id: string) => meu.onSemigrupa(id || null) }
+                  : { link: (id: string) => linkRuta('grupa' as P, slug, { sg: id || null }) })}
+              />
+            )}
+            <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
+            {context === 'grupa' && (
+              <Personalizare
+                activitati={data.activitati}
+                culori={culori}
+                ascunse={ascunse}
+                setAscunse={setAscunse}
+                slug={slug}
+              />
+            )}
+            {context === 'grupa' && logat && !meu && <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} />}
+          </div>
+          {afisate.length === 0 ? (
+            <p className="text-sm text-ink-muted">Nicio activitate în acest semestru.</p>
+          ) : (
+            <section className="pixel-frame overflow-hidden bg-surface">
+              <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
+            </section>
+          )}
+          {data.rezervari && data.rezervari.length > 0 && <RezervariSala rezervari={data.rezervari} />}
+          <LegendaMaterii activitati={afisate} culori={culori} />
+          <p className="text-xs text-ink-muted">
+            Fiecare materie are culoarea ei; tipul (curs, seminar, laborator) e scris lângă nume. Activitățile care nu se
+            țin în săptămâna aleasă apar estompate.
+          </p>
+          <p className="text-xs text-ink-muted">
+            {afisate.length} activități{afisate.length < data.activitati.length ? ` afișate din ${data.activitati.length}` : ''}{curenta ? '' : ' · săptămâna curentă nu e cunoscută pentru acest semestru'}
+            {curenta && !curenta.exact && <Insigna ton="avertisment">număr aproximativ</Insigna>}
+          </p>
+        </>
+      )}
+    </Pagina>
+  )
+}
+
+function Segmente({ eticheta, optiuni, activ, onSelect, link }: {
+  eticheta: string
+  optiuni: { id: string; t: string }[]
+  activ: string
+  onSelect?: (id: string) => void
+  link?: (id: string) => string
+}) {
+  const cls = (on: boolean) =>
+    `inline-flex min-h-11 items-center px-3 text-sm ${on ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'bg-surface-2 text-ink-muted hover:text-ink'}`
+  return (
+    <div role="group" aria-label={eticheta} className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-xs text-ink-muted">{eticheta}:</span>
+      {optiuni.map((o) =>
+        link ? (
+          <a key={o.id} href={link(o.id)} aria-current={o.id === activ ? 'true' : undefined} className={cls(o.id === activ)}>
+            {o.t}
+          </a>
+        ) : (
+          <button key={o.id} type="button" aria-pressed={o.id === activ} onClick={() => onSelect?.(o.id)} className={cls(o.id === activ)}>
+            {o.t}
+          </button>
+        ),
+      )}
+    </div>
+  )
+}
+
+/* Pe pagina unei grupe: o salvează (cu semigrupa afișată) ca grupa contului. */
+function SeteazaGrupaMea({ slug, semigrupa }: { slug: string; semigrupa: string | null }) {
+  const { data, setData } = useApi<RaspunsGrupaMea>('/api/eu/grupa')
+  const [eroare, setEroare] = useState<string | null>(null)
+  if (!data) return null
+  const aceeasi = data.grupa?.slug === slug && !data.invechita && (data.semigrupa ?? null) === (semigrupa ?? null)
+  if (aceeasi)
+    return (
+      <a href={linkRuta('orarul-meu')} className="text-sm text-grass hover:text-gold md:ml-auto">
+        ✓ grupa ta
+      </a>
+    )
+  const salveaza = () =>
+    api
+      .put<RaspunsGrupaMea>('/api/eu/grupa', { slug, semigrupa })
+      .then((r) => {
+        setData(r)
+        setEroare(null)
+      })
+      .catch((e: Error) => setEroare(e.message))
+  return (
+    <div className="flex items-center gap-3 md:ml-auto">
+      {eroare && <span className="text-xs text-coral">{eroare}</span>}
+      <Buton onClick={salveaza}>Setează ca grupa mea</Buton>
+    </div>
+  )
+}
+
+/* Pe orarul unei săli: când mai e ocupată în afara orarului (rezervările arătate aici). */
+function RezervariSala({ rezervari }: { rezervari: RezervarePublica[] }) {
+  const ro = (iso: string) => iso.split('-').reverse().join('.')
+  return (
+    <section className="pixel-frame bg-surface p-4">
+      <h2 className="hud mb-3 text-xs text-ink-muted">Rezervări în afara orarului · {rezervari.length}</h2>
+      <ul className="space-y-1">
+        {rezervari.map((r) => {
+          const zi = dataLunga(r.data)
+          return (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-gold bg-canvas px-3 py-2 text-sm">
+              <span className="text-ink">
+                {r.repeta_pana ? `în fiecare ${zi.split(',')[0]}, ${ro(r.data)} – ${ro(r.repeta_pana)}` : zi}
+                , <span className="font-mono">{r.ora_inceput}–{r.ora_sfarsit}</span>
+              </span>
+              {r.motiv && <span className="min-w-0 flex-1 text-ink-muted">{r.motiv}</span>}
+              {!r.public && (
+                <span className="flex flex-wrap gap-1.5">
+                  {r.publicuri.map((p) => (
+                    <Insigna key={`${p.tip}:${p.valoare}`} ton="avertisment">
+                      {p.eticheta}
+                    </Insigna>
+                  ))}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

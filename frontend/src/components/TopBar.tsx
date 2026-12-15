@@ -1,62 +1,44 @@
 import type { UserInfo } from '../lib/api'
+import { CautareGlobala } from './CautareGlobala'
 import { LogOutIcon, MenuIcon } from './icons'
 
-export function TopBar({
-  user,
-  loading,
-  onMenu,
-}: {
-  user: UserInfo | null
-  loading: boolean
-  onMenu: () => void
-}) {
+export function TopBar({ user, loading, onMenu }: { user: UserInfo | null; loading: boolean; onMenu: () => void }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur">
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b-[3px] border-line bg-surface px-4">
       <button
         type="button"
         onClick={onMenu}
-        className="rounded-md p-1.5 text-ink-muted hover:text-ink md:hidden"
+        className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted hover:text-gold md:hidden"
         aria-label="Deschide meniul"
       >
-        <MenuIcon className="h-5 w-5" />
+        <MenuIcon className="h-4 w-4" />
       </button>
 
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-ink">Prima pagină</div>
-        <div className="font-mono text-[0.79rem] text-ink-muted">~/orarul-salilor</div>
+        <CautareGlobala logat={!!user} />
       </div>
 
-      <div className="flex items-center gap-3">
-        {loading ? (
-          <span className="font-mono text-xs text-ink-muted">se încarcă…</span>
-        ) : user ? (
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <div className="text-xs font-medium text-ink">{user.nume}</div>
-              <div className="font-mono text-[0.72rem] text-ink-muted">{user.email}</div>
-            </div>
-            {user.roluri.realm.length > 0 && (
-              <span className="hidden items-center gap-1 rounded-full bg-navy px-2.5 py-1 font-mono text-[0.72rem] text-accent ring-1 ring-accent/30 md:flex">
-                {user.roluri.realm.slice(0, 3).join(' · ')}
-              </span>
-            )}
-            <a
-              href="/auth/logout"
-              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink-muted hover:border-accent/40 hover:text-accent"
-            >
-              <LogOutIcon className="h-4 w-4" />
-              <span className="hidden sm:inline">Deconectează-te</span>
-            </a>
-          </div>
-        ) : (
-          <a
-            href="/auth/login"
-            className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-canvas shadow-[0_0_18px_rgba(63,176,228,0.35)] transition hover:bg-accent-strong"
-          >
-            Conectează-te · Cont ASMI
-          </a>
-        )}
-      </div>
+      {loading ? (
+        <span role="status" className="font-mono text-sm text-ink-muted">
+          se încarcă<span className="cursor-blink text-gold">_</span>
+        </span>
+      ) : user ? (
+        <a
+          href="/auth/logout"
+          className="pixel-frame pixel-press flex min-h-9 shrink-0 items-center gap-2 bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-gold hover:[--px-c:var(--color-gold)]"
+        >
+          <LogOutIcon className="h-4 w-4" />
+          <span className="sr-only sm:not-sr-only">Deconectează-te</span>
+        </a>
+      ) : (
+        <a
+          href="/auth/login"
+          className="hud pixel-frame pixel-press shrink-0 bg-accent px-3 py-2 text-void [--px-c:var(--color-accent-strong)] hover:bg-gold hover:[--px-c:var(--color-ink)]"
+        >
+          <span className="sm:hidden">Conectează-te</span>
+          <span className="hidden sm:inline">Conectează-te · Cont ASMI</span>
+        </a>
+      )}
     </header>
   )
 }

@@ -1,0 +1,118 @@
+"""Vocabularul fix al domeniului. Singura sursă pentru valorile permise: modelele (CHECK-uri),
+importul și API-ul le iau de aici. Nu inventa alte valori."""
+from __future__ import annotations
+
+ZILE = ("Luni", "Marti", "Miercuri", "Joi", "Vineri", "Sambata", "Duminica")
+
+#: Nivelurile unei unități de învățământ (GRUPA.TIP).
+NIVELURI = ("specializare", "serie", "grupa", "semigrupa", "optional")
+
+TIPURI_SALA = ("fizica", "externa", "virtuala")
+
+ROLURI = ("student", "voluntar", "profesor", "admin")
+
+#: Felurile de perioade din structura anului, în ordinea de afișare, cu eticheta lor.
+FELURI_PERIOADA = {
+    "didactica": "Activitate didactică",
+    "vacanta": "Vacanță",
+    "sesiune": "Sesiune",
+    "restante": "Sesiune de restanțe și măriri",
+    "licenta": "Licență / disertație",
+    "liber": "Zi liberă",
+}
+
+#: Pentru cine e o perioadă din structura anului.
+PENTRU = {
+    "toti": "toți anii",
+    "neterminali": "anii neterminali",
+    "terminali": "anii terminali",
+}
+
+#: SI = săptămâni impare, SP = săptămâni pare; NULL = în fiecare săptămână.
+FRECVENTE = ("SI", "SP")
+
+SEMIGRUPE = ("Gr_1", "Gr_2", "Gr_3", "Gr_4")
+
+#: Cheile de permisiune. În v0 se folosesc efectiv incarcare, structura, utilizatori,
+#: orar_profesori; celelalte rămân definite pentru secțiunile viitoare.
+CHEI_PERMISIUNE = (
+    "incarcare",
+    "review",
+    "editare",
+    "orar_profesori",
+    "sesizari",
+    "evenimente",
+    "statistici",
+    "structura",
+    "tutoriate",
+    "utilizatori",
+)
+
+FELURI_SURSA = ("csv", "web")
+
+#: Starea unei citiri din site-ul FMI (CITIRE_WEB).
+STARI_CITIRE = ("asteapta", "ruleaza", "gata", "esuat")
+
+#: Numerotarea academică are cel mult atâtea săptămâni pe semestru.
+SAPTAMANI_PE_SEMESTRU = 14
+
+# --- generatorul de orare ---
+
+#: Categoria unei săli, din punctul de vedere al generatorului. „extern” = online sau în afara
+#: facultății: nu intră în constrângerile de săli.
+CATEGORII_SALA = {
+    "amfiteatru": "Amfiteatru",
+    "seminar": "Sală de seminar",
+    "laborator": "Laborator de calculatoare",
+    "laborator_specializat": "Laborator specializat",
+    "extern": "Extern / online",
+}
+
+#: Felul unui cadru didactic: asociații au ponderea mai mare la compactarea zilelor.
+FELURI_PROFESOR = ("titular", "asociat")
+
+#: săptămânal; bisaptamanal = o dată la două săptămâni, paritatea o alege generatorul.
+TIPARE = ("saptamanal", "bisaptamanal")
+
+#: Disponibilitatea unei ore pentru un profesor; ora fără rând = disponibilă.
+STARI_DISPONIBILITATE = ("indisponibil", "preferat")
+
+STARI_RULARE = ("in_asteptare", "ruleaza", "terminata", "esuata", "anulata")
+FELURI_RULARE = ("generare", "reoptimizare", "diagnostic")
+SURSE_VARIANTA = ("generator", "orar_actual", "manual")
+
+#: Grila generatorului: zilele lucrătoare și orele 8-20.
+ZILE_GENERATOR = ZILE[:5]
+ORA_MIN, ORA_MAX = 8, 20
+
+# --- campanii: planul de învățământ al unei perioade ---
+
+#: Felul unei componente din plan (TIP-ul activităților rezultate).
+TIPURI_PLAN = ("curs", "seminar", "laborator", "proiect")
+
+#: Pe ce formațiuni se desface o linie din plan: formațiunea însăși (cursul seriei), fiecare
+#: grupă de sub ea sau fiecare semigrupă.
+NIVELURI_PLAN = ("formatiune", "grupa", "semigrupa")
+
+#: De unde vine disponibilitatea unui profesor într-o perioadă.
+SURSE_DISPONIBILITATE = ("admin", "csv", "copiat", "profesor")
+
+# --- Calendarul ASMI și rezervările de săli ---
+
+#: Categoria unui eveniment din calendar (decide culoarea în pagină).
+CATEGORII_EVENIMENT = {
+    "activitate": "Activitate",
+    "termen": "Termen",
+    "inscriere": "Înscriere",
+    "altul": "Altul",
+}
+
+#: Cine vede un eveniment privat. VALOARE: „licenta:1” / „master:2” pentru `an`, numele rolului
+#: Keycloak pentru `rol`, gol pentru `conectati` și `terminal`.
+TIPURI_PUBLIC = ("conectati", "an", "terminal", "rol")
+
+#: Rolurile Keycloak propuse în formular, cu eticheta lor; adminul poate scrie și altele.
+ROLURI_CALENDAR = {
+    "asmi-member": "Voluntari ASMI",
+    "decanat": "Decanat",
+}

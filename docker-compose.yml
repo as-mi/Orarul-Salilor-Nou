@@ -1,10 +1,36 @@
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: orar
+      POSTGRES_PASSWORD: ${ORAR_DB_PASSWORD:-orar}
+      POSTGRES_DB: orar
+    volumes:
+      - orar-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orar -d orar"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   backend:
     build: ./backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8347 --reload
+    # migrările rulează la fiecare pornire (idempotent), apoi serverul
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8347 --reload"
     volumes:
       - ./backend/app:/app/app
+      - ./backend/migrations:/app/migrations
+      - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/tests:/app/tests
+      # capturile citirilor de pe site (scrise de `cititor`, decupajele le servește backendul)
+      - ./data/capturi:/app/data/capturi
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD:-orar}@db:5432/orar
+      ORAR_CAPTURI: /app/data/capturi
+      ORAR_DEV_ADMIN: ${ORAR_DEV_ADMIN:-0}
       ORAR_SSO_ISSUER: ${ORAR_SSO_ISSUER:-}
       ORAR_SSO_CLIENT_ID: ${ORAR_SSO_CLIENT_ID:-orarul-salilor-web}
       ORAR_SSO_CLIENT_SECRET: ${ORAR_SSO_CLIENT_SECRET:-}
@@ -19,6 +45,38 @@ services:
     ports:
       - "8347:8347"
 
+  # generatorul de orare: ia rulările din coada GEN_RULARE (aceeași imagine ca backendul)
+  generator:
+    build: ./backend
+    command: python -m app.generator.worker
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD:-orar}@db:5432/orar
+      ORAR_GENERATOR_FIRE: ${ORAR_GENERATOR_FIRE:-8}
+    restart: unless-stopped
+
+  # citirea orarului de pe site-ul FMI (captură din Drive + OCR). Rulează doar citirile cerute
+  # din panoul de admin; nu verifică site-ul singur.
+  cititor:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.cititor
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+      - ./data/capturi:/app/data/capturi
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD:-orar}@db:5432/orar
+      ORAR_CAPTURI: /app/data/capturi
+    restart: unless-stopped
+
   frontend:
     build: ./frontend
     command: npm run dev -- --host 0.0.0.0
@@ -32,3 +90,6 @@ services:
       - backend
     ports:
       - "5173:5173"
+
+volumes:
+  orar-pg:

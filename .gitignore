@@ -16,3 +16,6 @@ frontend/.env
 .DS_Store
 .idea/
 .vscode/
+
+# Capturile citirilor de pe site-ul FMI
+data/

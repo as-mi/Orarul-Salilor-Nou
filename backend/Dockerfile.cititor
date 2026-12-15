@@ -1,0 +1,13 @@
+# Serviciul `cititor`: execută citirile orarului cerute din panoul de admin (captură din Drive
+# cu Chromium headless, OCR local). Separat de backend, ca imaginea API-ului să rămână mică.
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1
+COPY requirements.txt requirements-cititor.txt ./
+RUN pip install --no-cache-dir -r requirements-cititor.txt \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && playwright install --with-deps chromium \
+    && apt-get clean
+COPY app ./app
+CMD ["python", "-m", "app.citire_web.worker"]

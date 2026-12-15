@@ -1,40 +1,58 @@
 @import "tailwindcss";
 
+/* ──────────────────────────────────────────────────────────────────────────
+   Tema „Campus 8-bit”
+   Facultatea văzută ca harta unui joc retro: cer de noapte, HUD de consolă,
+   rame cu colțuri tăiate, umbre dure și fonturi bitmap. Albastrul ASMI rămâne
+   culoarea principală; galbenul, verdele și coralul sunt culori de „stare”.
+   Reguli: fără colțuri rotunjite, fără blur, fără gradiente, doar trepte.
+   ────────────────────────────────────────────────────────────────────────── */
+
 @theme {
-  --color-canvas: #04111f;
-  --color-surface: #0a1a2e;
-  --color-surface-2: #0e2238;
-  --color-line: #15304a;
-  --color-ink: #f2f7fb;
-  --color-ink-muted: #8fb0c7;
-  --color-accent: #3fb0e4;
-  --color-accent-strong: #67c6ef;
-  --color-navy: #01224c;
+  --color-canvas: #0d1023;
+  --color-surface: #171c3a;
+  --color-surface-2: #222a54;
+  --color-line: #3a4680;
+  --color-ink: #f6f1e0;
+  --color-ink-muted: #a3b0d9;
+  --color-accent: #4cc9f0;
+  --color-accent-strong: #8be0ff;
+  --color-navy: #0a2a5e;
+  --color-gold: #ffd23f;
+  --color-grass: #6ee06a;
+  --color-coral: #ff6b6b;
+  --color-void: #05060f;
 
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --font-sans: "League Spartan", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Un singur font peste tot: Jersey 10. Are toate diacriticele românești (ă â î ș ț și
+     majusculele); Press Start 2P nu avea „ș” și strica „Î”. display/sans/mono rămân separate
+     ca nume, ca să poată fi schimbate independent mai târziu. */
+  --font-display: "Jersey 10", ui-monospace, monospace;
+  --font-sans: "Jersey 10", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Jersey 10", ui-monospace, monospace;
 
-  /* Scalarea dimensiunilor de text: toate marimile cresc proportional cu acelasi
-     factor (x1.15 fata de valorile Tailwind implicite), ca sa ramana coerente
-     intre ele. Schimba factorul de aici si se rescaleaza tot textul deodata. */
-  --text-xs: 0.86rem;      /* 13.8px */
-  --text-xs--line-height: 1.15rem;
-  --text-sm: 1rem;         /* 16px */
-  --text-sm--line-height: 1.44rem;
-  --text-base: 1.15rem;    /* 18.4px */
-  --text-base--line-height: 1.72rem;
-  --text-lg: 1.29rem;      /* 20.6px */
-  --text-lg--line-height: 2.01rem;
-  --text-xl: 1.44rem;      /* 23px */
-  --text-xl--line-height: 2.01rem;
-  --text-2xl: 1.72rem;     /* 27.6px */
-  --text-2xl--line-height: 2.3rem;
-  --text-3xl: 2.16rem;     /* 34.6px */
-  --text-3xl--line-height: 2.59rem;
-  --text-4xl: 2.59rem;     /* 41.4px */
-  --text-4xl--line-height: 2.88rem;
-  --text-5xl: 3.16rem;     /* 50.6px */
-  --text-5xl--line-height: 1.1;
+  /* Scalarea textului urmează grila fontului: 1 pixel al lui Jersey 10 = 1/18.67 em, deci la
+     18.67px fiecare pixel cade pe un pixel de ecran (majuscule de 10px, minuscule de 8px).
+     Mărimile sunt multipli de jumătate din grilă (9.33px), clari pe ecranele cu densitate 2x.
+     Sub 18.67px fontul s-ar estompa, așa că xs/sm/base sunt la fel: ierarhia mică se face
+     prin culoare, nu prin mărime. */
+  --text-xs: 1.1667rem;    /* 18.67px · 1× */
+  --text-xs--line-height: 1.5rem;
+  --text-sm: 1.1667rem;    /* 18.67px · 1× */
+  --text-sm--line-height: 1.5rem;
+  --text-base: 1.1667rem;  /* 18.67px · 1× */
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.75rem;      /* 28px · 1.5× */
+  --text-lg--line-height: 2rem;
+  --text-xl: 1.75rem;      /* 28px · 1.5× */
+  --text-xl--line-height: 2rem;
+  --text-2xl: 2.3333rem;   /* 37.33px · 2× */
+  --text-2xl--line-height: 2.5rem;
+  --text-3xl: 2.3333rem;   /* 37.33px · 2× */
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.9167rem;   /* 46.67px · 2.5× */
+  --text-4xl--line-height: 1.1;
+  --text-5xl: 3.5rem;      /* 56px · 3× */
+  --text-5xl--line-height: 1.05;
 }
 
 :root { color-scheme: dark; }
@@ -43,39 +61,123 @@ html, body, #root { height: 100%; }
 
 body {
   margin: 0;
-  background-color: #04111f;
-  color: #f2f7fb;
-  font-family: "League Spartan", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 1rem;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1.1667rem;
+  text-rendering: optimizeSpeed;
+  /* fontul are o singură grosime: îngroșarea simulată de browser ar întinde pixelii */
+  font-synthesis: none;
 }
 
-/* fundal „terminal” cu grilă subtilă */
-.terminal-grid {
-  background-image:
-    linear-gradient(rgba(63, 176, 228, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(63, 176, 228, 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
+::selection { background: var(--color-gold); color: var(--color-void); }
+
+:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
+
+/* bara de căutare din antet rămâne albastră și când scrii: rama ei arată focusul */
+.cautare-globala input:focus-visible { outline: none; }
+.cautare-globala input { caret-color: var(--color-accent-strong); }
+.cautare-globala ::selection { background: var(--color-accent); color: var(--color-void); }
+
+/* bară de defilare pătrățoasă */
+* { scrollbar-width: thin; scrollbar-color: var(--color-line) var(--color-canvas); }
+
+/* ── Ramă pixel ────────────────────────────────────────────────────────────
+   Patru umbre drepte desenează o ramă cu colțurile tăiate (ca un sprite),
+   iar alte două, decalate, fac umbra dură din dreapta-jos.
+   --px-c = culoarea ramei, --px-s = culoarea umbrei. */
+@utility pixel-frame {
+  --px-c: var(--color-line);
+  --px-s: var(--color-void);
+  box-shadow:
+    -3px 0 0 0 var(--px-c),
+    3px 0 0 0 var(--px-c),
+    0 -3px 0 0 var(--px-c),
+    0 3px 0 0 var(--px-c),
+    3px 6px 0 0 var(--px-s),
+    6px 3px 0 0 var(--px-s);
 }
 
-/* cursor de terminal care clipește */
+/* aceeași ramă, fără umbră, pentru elemente mici (insigne, avatar, sloturi) */
+@utility pixel-frame-flat {
+  --px-c: var(--color-line);
+  box-shadow:
+    -3px 0 0 0 var(--px-c),
+    3px 0 0 0 var(--px-c),
+    0 -3px 0 0 var(--px-c),
+    0 3px 0 0 var(--px-c);
+}
+
+/* buton care „se apasă”: la click coboară peste propria umbră */
+@utility pixel-press {
+  &:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+      -3px 0 0 0 var(--px-c),
+      3px 0 0 0 var(--px-c),
+      0 -3px 0 0 var(--px-c),
+      0 3px 0 0 var(--px-c);
+  }
+}
+
+/* text de titlu cu umbră dură, ca pe ecranul de start */
+@utility pixel-title {
+  font-family: var(--font-display);
+  text-shadow: 3px 3px 0 var(--color-void);
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+/* etichetă HUD: același font, la 1× grila lui, cu puțin spațiu între litere ca să se
+   deosebească de textul curent. Fără majuscule forțate: diacriticele pe ele se citesc greu. */
+@utility hud {
+  font-family: var(--font-display);
+  font-size: 1.1667rem;
+  line-height: 1.25rem;
+  letter-spacing: 0.03em;
+}
+
+/* linie despărțitoare punctată, din pixeli */
+@utility pixel-rule {
+  height: 3px;
+  background-image: linear-gradient(90deg, var(--color-line) 50%, transparent 50%);
+  background-size: 12px 3px;
+}
+
+/* ── Cer de noapte cu stele pixel ──────────────────────────────────────── */
+.pixel-sky {
+  background-color: var(--color-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' shape-rendering='crispEdges'%3E%3Cpath fill='%233a4680' d='M12 20h3v3h-3zM98 8h3v3h-3zM140 64h3v3h-3zM56 92h3v3h-3zM24 132h3v3h-3zM118 124h3v3h-3z'/%3E%3Cpath fill='%234cc9f0' fill-opacity='.55' d='M70 36h3v3h-3zM6 76h3v3h-3zM150 146h3v3h-3z'/%3E%3Cpath fill='%23ffd23f' fill-opacity='.6' d='M124 30h3v3h-3zM40 60h3v3h-3zM86 150h3v3h-3z'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* ── Animații (toate în trepte, niciodată liniare) ─────────────────────── */
 @keyframes orar-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .cursor-blink { animation: orar-blink 1.1s step-end infinite; }
 
-/* bară de defilare discretă */
-* { scrollbar-width: thin; scrollbar-color: #15304a transparent; }
+@keyframes orar-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.pixel-bob { animation: orar-bob 1s step-end infinite; }
 
-/* valuri animate în footer */
+/* Valuri pixel în footer. Forma e o mască (un tile de 16×6 „pixeli”), culoarea
+   vine din bg-*; masca se mută câte un pixel pe pas. --wave-px = mărimea pixelului. */
 @keyframes orar-wave {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+  to {
+    -webkit-mask-position: calc(var(--wave-px) * -16) 0;
+    mask-position: calc(var(--wave-px) * -16) 0;
+  }
 }
-.wave-anim {
+.pixel-wave {
+  --wave-px: 6px;
+  --wave-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 6' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h1v1h-1zM1 2h1v1h-1zM2 1h2v1h-2zM4 0h2v1h-2zM6 1h2v1h-2zM8 2h1v1h-1zM9 3h1v1h-1zM10 4h2v1h-2zM12 5h2v1h-2zM14 4h2v1h-2z'/%3E%3C/svg%3E");
   position: absolute;
-  top: 0;
   left: 0;
-  width: 200%;
-  height: 100%;
-  animation: orar-wave linear infinite;
+  right: 0;
+  height: calc(var(--wave-px) * 6);
+  -webkit-mask: var(--wave-tile) 0 0 / calc(var(--wave-px) * 16) calc(var(--wave-px) * 6) repeat-x;
+  mask: var(--wave-tile) 0 0 / calc(var(--wave-px) * 16) calc(var(--wave-px) * 6) repeat-x;
+  animation: orar-wave 3s steps(16) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-blink, .pixel-bob, .pixel-wave { animation: none; }
 }

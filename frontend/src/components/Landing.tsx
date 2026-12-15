@@ -1,36 +1,53 @@
-import { AccountIcon, CalendarIcon, CapIcon, PeopleIcon, RoomIcon } from './icons'
+import { AccountIcon, CalendarIcon, CapIcon, LockIcon, RoomIcon } from './icons'
+import { Cautare, type Tab } from '../orar/Cautare'
+import { linkRuta } from '../lib/ruta'
 
 const MODULE = [
-  { icon: <PeopleIcon className="h-6 w-6" />, nume: 'grupe', titlu: 'Grupe', desc: 'Orarul grupei tale, cu semigrupe și opționale', span: true },
-  { icon: <CalendarIcon className="h-6 w-6" />, nume: 'calendar', titlu: 'Calendar ASMI', desc: 'Evenimente și termene', span: false },
-  { icon: <RoomIcon className="h-6 w-6" />, nume: 'sali', titlu: 'Săli', desc: 'Când e liberă o sală', span: false },
-  { icon: <AccountIcon className="h-6 w-6" />, nume: 'profesori', titlu: 'Profesori', desc: 'Orarul fiecărui profesor', span: false },
-  { icon: <CapIcon className="h-6 w-6" />, nume: 'tutoriate', titlu: 'Tutoriate', desc: 'Tutoriatele semestrului', span: false },
+  { icon: <CalendarIcon className="h-8 w-8" />, nume: 'calendar', titlu: 'Calendar ASMI', desc: 'Evenimente și termene', href: linkRuta('calendar') },
+  { icon: <RoomIcon className="h-8 w-8" />, nume: 'sali', titlu: 'Săli', desc: 'Gradul de ocupare al fiecărei săli', href: linkRuta('sali') },
+  { icon: <AccountIcon className="h-8 w-8" />, nume: 'profesori', titlu: 'Profesori', desc: 'Orarul fiecărui profesor', href: linkRuta('profesori') },
+  { icon: <CapIcon className="h-8 w-8" />, nume: 'tutoriate', titlu: 'Tutoriate', desc: 'Tutoriatele semestrului', href: null },
 ]
 
-export function Landing() {
+export function Landing({ tab }: { tab?: Tab }) {
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 md:px-8 md:py-14">
-      <h1 className="text-3xl font-bold tracking-tight text-ink md:text-4xl">
-        Orarul{' '}
-        <span className="bg-gradient-to-r from-accent to-accent-strong bg-clip-text text-transparent">Sălilor</span>
+      <div className="hud text-gold">Alege un modul</div>
+      <h1 className="pixel-title mt-2 text-4xl leading-tight text-ink md:text-5xl">
+        Orarul <span className="text-accent">Sălilor</span>
       </h1>
+      <div className="pixel-rule mt-6" aria-hidden="true" />
 
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {MODULE.map((m) => (
-          <div
+      <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {/* în locul cardului Grupe: căutarea în orar */}
+        <div className="sm:col-span-2">
+          <Cautare tabInitial={tab} />
+        </div>
+        {MODULE.map((m) => {
+          const Tag = m.href ? 'a' : 'div'
+          return (
+          <Tag
             key={m.nume}
-            className={`group rounded-xl border border-line bg-surface p-5 transition hover:border-accent/40 ${m.span ? 'sm:col-span-2' : ''}`}
+            href={m.href ?? undefined}
+            className="pixel-frame block bg-surface p-5 hover:-translate-y-[3px] hover:[--px-c:var(--color-accent)]"
           >
-            <div className="mb-4 flex items-center justify-between">
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-2 text-accent">{m.icon}</span>
-              <span className="font-mono text-[0.72rem] text-ink-muted">/{m.nume}</span>
+            <div className="mb-4 flex items-start justify-between">
+              <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center bg-surface-2 text-accent">{m.icon}</span>
+              <span className="font-mono text-base leading-none text-ink-muted">/{m.nume}</span>
             </div>
-            <div className="text-base font-semibold text-ink">{m.titlu}</div>
+            <h2 className="text-lg font-semibold leading-tight text-ink">{m.titlu}</h2>
             <div className="mt-1 text-sm text-ink-muted">{m.desc}</div>
-            <div className="mt-3 font-mono text-[0.72rem] text-ink-muted/70">// în curând</div>
-          </div>
-        ))}
+            {m.href ? (
+              <div className="hud mt-4 text-accent">deschide →</div>
+            ) : (
+              <div className="hud mt-4 flex items-center gap-2 text-gold">
+                <LockIcon className="h-4 w-4" />
+                în curând
+              </div>
+            )}
+          </Tag>
+          )
+        })}
       </div>
     </div>
   )

@@ -1,14 +1,21 @@
-"""Rute de autentificare: login, callback, logout și starea utilizatorului (`/api/me`)."""
+"""Rute de autentificare: login, callback, logout și starea utilizatorului (`/api/me`).
+
+La intrare se creează (sau se leagă) contul din USER, cu rolurile SSO de atunci; `/api/me` spune
+și drepturile contului, ca frontendul să arate doar secțiunile permise."""
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from sqlalchemy.orm import Session
 
 from .config import Config, load_config
-from .sso import furnizor, userinfo_din_token
+from .conturi import asigura_cont, profesorul_contului
+from .db.engine import get_db
+from .permisiuni import drepturi
+from .sso import EroareSso, furnizor, userinfo_din_token
 
 router = APIRouter()
 
@@ -20,6 +27,7 @@ _FAKE: dict[str, Any] = {
     "sub": "dev-student-demo",
     "nume": "Student Demo",
     "email": "student.demo@asmi.ro",
+    "email_verificat": True,
     "roluri_realm": ["student", "asmi-member"],
     "roluri_client": ["responsabil-tutoriate"],
     "e_admin": False,
@@ -36,6 +44,7 @@ def _payload(user: dict[str, Any]) -> dict[str, Any]:
         "sub": user["sub"],
         "nume": user["nume"],
         "email": user["email"],
+        "email_verificat": bool(user.get("email_verificat")),
         "roluri_realm": user["roluri_realm"],
         "roluri_client": user["roluri_client"],
         "e_admin": user["e_admin"],
@@ -74,12 +83,19 @@ def _read_user(request: Request, secret: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def utilizator_curent(request: Request) -> dict[str, Any] | None:
+    """Utilizatorul din cookie-ul de sesiune, sau None. Folosit de rutele de admin."""
+    return _read_user(request, load_config().secret)
+
+
 @router.get("/auth/login")
-async def login(request: Request):
+async def login(request: Request, db: Session = Depends(get_db)):
     cfg = load_config()
     if cfg.dev_user:
+        user = {**_FAKE, "e_admin": cfg.dev_admin}
+        asigura_cont(db, user)
         resp = RedirectResponse(cfg.frontend_url + "/", status_code=302)
-        _set_cookie(resp, cfg.secret, _FAKE)
+        _set_cookie(resp, cfg.secret, user)
         return resp
     f = furnizor(cfg)
     if f is None:
@@ -88,17 +104,19 @@ async def login(request: Request):
 
 
 @router.get("/auth/callback")
-async def callback(request: Request):
+async def callback(request: Request, db: Session = Depends(get_db)):
     cfg = load_config()
     f = furnizor(cfg)
     if f is None:
         return JSONResponse({"error": "SSO neconfigurat"}, status_code=503)
     try:
         token = await f.exchange(request)
-    except ValueError as exc:
+        claims_access = f.verifica_access_token(token.get("access_token") or "")
+    except EroareSso as exc:
         return JSONResponse({"error": str(exc)}, status_code=401)
-    user = userinfo_din_token(token, cfg)
+    user = userinfo_din_token(token, cfg, claims_access)
     user["id_token"] = token.get("id_token")
+    asigura_cont(db, user)
     resp = RedirectResponse(cfg.frontend_url + "/", status_code=302)
     _set_cookie(resp, cfg.secret, user)
     return resp
@@ -119,9 +137,18 @@ async def logout(request: Request):
 
 
 @router.get("/api/me")
-async def me(request: Request):
+def me(request: Request, db: Session = Depends(get_db)):
     cfg = load_config()
     user = _read_user(request, cfg.secret)
     if user is None:
         return JSONResponse({"error": "neautentificat"}, status_code=401)
-    return _public(user)
+    cont = asigura_cont(db, user)
+    d = drepturi(db, user)
+    prof = profesorul_contului(db, cont.id)
+    return {
+        **_public(user),
+        "rol": cont.rol,
+        "profesor": {"id": prof.id_profesor, "nume": prof.nume} if prof else None,
+        "permisiuni": sorted(d.permisiuni),
+        "are_panou": d.are_panou,
+    }

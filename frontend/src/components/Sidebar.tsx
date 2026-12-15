@@ -4,118 +4,138 @@ import {
   CalendarIcon,
   CapIcon,
   ChevronIcon,
+  CloseIcon,
+  GridIcon,
   HomeIcon,
   PeopleIcon,
   RoomIcon,
+  SettingsIcon,
 } from './icons'
 import { NavLink } from './NavLink'
 import asmiLogo from '../assets/asmi.png'
+import { linkRuta, type Pagina } from '../lib/ruta'
 
-const NAV = [
-  { href: '#', label: 'Prima pagină', icon: <HomeIcon className="h-5 w-5" /> },
-  { href: '#', label: 'Grupe', icon: <PeopleIcon className="h-5 w-5" /> },
-  { href: '#', label: 'Săli', icon: <RoomIcon className="h-5 w-5" /> },
-  { href: '#', label: 'Profesori', icon: <AccountIcon className="h-5 w-5" /> },
-  { href: '#', label: 'Tutoriate', icon: <CapIcon className="h-5 w-5" /> },
-  { href: '#', label: 'Calendar ASMI', icon: <CalendarIcon className="h-5 w-5" /> },
+/* `pagini`: rutele în care linkul e cel activ; `logat`: apare doar pentru cei conectați */
+const NAV: { href: string; label: string; icon: JSX.Element; pagini: Pagina[]; logat?: boolean }[] = [
+  { href: linkRuta('acasa'), label: 'Prima pagină', icon: <HomeIcon className="h-4 w-4" />, pagini: ['acasa'] },
+  { href: linkRuta('orarul-meu'), label: 'Orarul meu', icon: <GridIcon className="h-4 w-4" />, pagini: ['orarul-meu'], logat: true },
+  { href: linkRuta('grupe'), label: 'Grupe', icon: <PeopleIcon className="h-4 w-4" />, pagini: ['grupe', 'grupa'] },
+  { href: linkRuta('sali'), label: 'Săli', icon: <RoomIcon className="h-4 w-4" />, pagini: ['sali', 'sala', 'libere'] },
+  { href: linkRuta('profesori'), label: 'Profesori', icon: <AccountIcon className="h-4 w-4" />, pagini: ['profesori', 'profesor'] },
+  { href: '#', label: 'Tutoriate', icon: <CapIcon className="h-4 w-4" />, pagini: [] },
+  { href: linkRuta('calendar'), label: 'Calendar ASMI', icon: <CalendarIcon className="h-4 w-4" />, pagini: ['calendar'] },
 ]
 
+/* `collapsed` se aplică doar de la md în sus (clase md:*). Pe telefon sidebar-ul
+   e un sertar și apare mereu complet, cu etichete. */
 export function Sidebar({
   user,
+  ruta,
   collapsed,
   onToggle,
+  onToggleAdmin,
+  adminOpen,
   mobileOpen,
   onCloseMobile,
 }: {
   user: UserInfo | null
+  ruta: Pagina | null
   collapsed: boolean
   onToggle: () => void
+  onToggleAdmin: () => void
+  adminOpen: boolean
   mobileOpen: boolean
   onCloseMobile: () => void
 }) {
+  const row = collapsed ? 'md:justify-center md:px-0' : ''
+  const text = collapsed ? 'md:hidden' : ''
+
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-line bg-surface transition-transform md:static md:z-auto ${
-        mobileOpen ? 'translate-x-0' : '-translate-x-full'
-      } md:translate-x-0 ${collapsed ? 'md:w-[76px]' : 'md:w-[264px]'}`}
+      className={`fixed inset-y-0 left-0 z-50 flex w-[264px] max-w-[85vw] shrink-0 flex-col border-r-[3px] border-line bg-surface md:static md:z-auto md:max-w-none ${
+        mobileOpen ? 'translate-x-0' : 'max-md:invisible -translate-x-full'
+      } md:translate-x-0 ${collapsed ? 'md:w-[76px]' : ''}`}
     >
       {/* marca */}
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b-[3px] border-line px-4">
         <img src={asmiLogo} alt="ASMI" className="h-9 w-9 shrink-0" />
-        {!collapsed && (
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-ink">Orarul Sălilor</div>
-            <div className="font-mono text-[0.79rem] text-ink-muted">
-              <span className="text-accent">asmi@orar</span>:~$
-              <span className="cursor-blink text-accent">▊</span>
-            </div>
-          </div>
-        )}
+        <div className={`min-w-0 pr-10 md:pr-0 ${text}`}>
+          <div className="hud truncate text-ink">Orarul Sălilor</div>
+        </div>
       </div>
 
       {/* navigare */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navigare principală">
-        {NAV.map((item, i) => (
+      <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-4" aria-label="Navigare principală">
+        {NAV.filter((item) => !item.logat || user).map((item) => (
           <NavLink
             key={item.label}
             icon={item.icon}
             label={item.label}
-            active={i === 0}
+            active={ruta !== null && item.pagini.includes(ruta)}
             collapsed={collapsed}
             href={item.href}
+            onClick={onCloseMobile}
           />
         ))}
       </nav>
 
-      {/* zona de jos: cont + colaps */}
-      <div className="border-t border-line px-3 py-3">
-        <div className="mb-2">
-          {user ? (
-            <div className={`flex items-center rounded-md bg-surface-2/60 py-2.5 ${collapsed ? 'justify-center px-0' : 'gap-2 px-3'}`}>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy text-xs font-semibold text-accent">
-                {user.nume.slice(0, 1).toUpperCase()}
-              </span>
-              {!collapsed && (
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-medium text-ink">{user.nume}</div>
-                  <div className="truncate font-mono text-[0.72rem] text-ink-muted">{user.email}</div>
-                </div>
-              )}
+      {/* zona de jos: cont + colaps. Înălțimi fixe, ca linia de sus a zonei să
+          stea în același loc și cu meniul strâns, și cu el extins. */}
+      <div className="shrink-0 border-t-[3px] border-line p-3">
+        {user ? (
+          <div className={`flex h-14 items-center gap-3 bg-surface-2 px-3 ${row}`}>
+            <span className="pixel-frame-flat flex h-7 w-7 shrink-0 items-center justify-center bg-navy font-display text-lg leading-none text-accent [--px-c:var(--color-accent)]">
+              {user.nume.slice(0, 1).toUpperCase()}
+            </span>
+            <div className={`min-w-0 ${text}`}>
+              <div className="truncate text-xs font-semibold text-ink">{user.nume}</div>
+              <div className="truncate font-mono text-sm leading-none text-ink-muted">{user.email}</div>
             </div>
-          ) : (
-            <a
-              href="/auth/login"
-              title={collapsed ? 'Conectează-te' : undefined}
-              className={`flex items-center rounded-md bg-surface-2/60 py-2.5 text-xs font-medium text-ink-muted hover:text-accent ${collapsed ? 'justify-center px-0' : 'gap-2 px-3'}`}
-            >
-              <AccountIcon className="h-5 w-5 shrink-0" />
-              {!collapsed && <span>Conectează-te</span>}
-            </a>
-          )}
-        </div>
+          </div>
+        ) : (
+          <a
+            href="/auth/login"
+            title={collapsed ? 'Conectează-te' : undefined}
+            aria-label="Conectează-te"
+            className={`flex h-14 items-center gap-3 bg-surface-2 px-3 text-xs font-medium text-ink-muted hover:text-gold ${row}`}
+          >
+            <AccountIcon className="h-4 w-4 shrink-0" />
+            <span className={text}>Conectează-te</span>
+          </a>
+        )}
         <button
           type="button"
           onClick={onToggle}
-          className="hidden w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-surface-2/60 hover:text-ink md:flex"
-          aria-pressed={collapsed}
-          title={collapsed ? 'Extinde meniul' : 'Strânge meniul'}
+          className={`mt-3 hidden h-11 w-full items-center gap-3 px-3 text-sm font-medium text-ink-muted hover:bg-surface-2 hover:text-ink md:flex ${row}`}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Extinde meniul' : 'Strânge meniul'}
+          title={collapsed ? 'Extinde meniul' : undefined}
         >
-          <span className={`flex h-5 w-5 shrink-0 items-center justify-center transition-transform ${collapsed ? 'rotate-180' : ''}`}>
-            <ChevronIcon className="h-5 w-5" />
-          </span>
-          {!collapsed && <span>Strânge meniul</span>}
+          <ChevronIcon className={`h-4 w-4 shrink-0 ${collapsed ? '' : 'rotate-180'}`} />
+          <span className={text}>Strânge meniul</span>
         </button>
+        {user?.are_panou && (
+          <button
+            type="button"
+            onClick={onToggleAdmin}
+            aria-pressed={adminOpen}
+            aria-label="Panou admin"
+            title={collapsed ? 'Panou admin' : undefined}
+            className={`mt-3 flex h-11 w-full items-center gap-3 px-3 text-sm font-medium hover:bg-surface-2 hover:text-gold md:mt-1 ${row} ${adminOpen ? 'bg-surface-2 text-gold' : 'text-ink-muted'}`}
+          >
+            <SettingsIcon className="h-4 w-4 shrink-0" />
+            <span className={text}>Panou admin</span>
+          </button>
+        )}
       </div>
 
       <button
         type="button"
         onClick={onCloseMobile}
-        className="absolute right-3 top-3 rounded-md p-1.5 text-ink-muted hover:text-ink md:hidden"
+        className="absolute right-1 top-1.5 flex h-11 w-11 items-center justify-center text-ink-muted hover:text-gold md:hidden"
         aria-label="Închide meniul"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
+        <CloseIcon className="h-4 w-4" />
       </button>
     </aside>
   )

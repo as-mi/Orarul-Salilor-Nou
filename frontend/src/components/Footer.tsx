@@ -1,6 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 type Articol = { titlu: string; url: string }
+
+/* trei rânduri de valuri pixel: mărimea pixelului, poziția și viteza diferă */
+const VALURI: { clasa: string; stil: CSSProperties }[] = [
+  { clasa: 'bg-accent/35', stil: { '--wave-px': '8px', top: 0, animationDuration: '6s' } as CSSProperties },
+  { clasa: 'bg-ink/60', stil: { '--wave-px': '4px', top: 18, animationDuration: '2.4s' } as CSSProperties },
+  { clasa: 'bg-accent', stil: { '--wave-px': '6px', top: 8, animationDuration: '4s' } as CSSProperties },
+]
+
+const TITLU = 'hud mb-3 text-accent'
+const LINK = 'text-ink-muted hover:text-gold'
 
 export function Footer() {
   const [articole, setArticole] = useState<Articol[]>([])
@@ -18,65 +28,61 @@ export function Footer() {
 
   return (
     <footer>
-      {/* valuri animate, intercalate */}
-      <div className="relative h-12 overflow-hidden md:h-16" aria-hidden="true">
-        <svg className="wave-anim" viewBox="0 0 1440 120" preserveAspectRatio="none" style={{ animationDuration: '24s' }}>
-          <path d="M0.0,40.0 L6.0,41.4 L12.0,42.7 L18.0,44.1 L24.0,45.4 L30.0,46.7 L36.0,48.0 L42.0,49.3 L48.0,50.6 L54.0,51.8 L60.0,53.0 L66.0,54.2 L72.0,55.3 L78.0,56.4 L84.0,57.4 L90.0,58.4 L96.0,59.3 L102.0,60.2 L108.0,61.0 L114.0,61.8 L120.0,62.5 L126.0,63.2 L132.0,63.8 L138.0,64.3 L144.0,64.7 L150.0,65.1 L156.0,65.4 L162.0,65.7 L168.0,65.9 L174.0,66.0 L180.0,66.0 L186.0,66.0 L192.0,65.9 L198.0,65.7 L204.0,65.4 L210.0,65.1 L216.0,64.7 L222.0,64.3 L228.0,63.8 L234.0,63.2 L240.0,62.5 L246.0,61.8 L252.0,61.0 L258.0,60.2 L264.0,59.3 L270.0,58.4 L276.0,57.4 L282.0,56.4 L288.0,55.3 L294.0,54.2 L300.0,53.0 L306.0,51.8 L312.0,50.6 L318.0,49.3 L324.0,48.0 L330.0,46.7 L336.0,45.4 L342.0,44.1 L348.0,42.7 L354.0,41.4 L360.0,40.0 L366.0,38.6 L372.0,37.3 L378.0,35.9 L384.0,34.6 L390.0,33.3 L396.0,32.0 L402.0,30.7 L408.0,29.4 L414.0,28.2 L420.0,27.0 L426.0,25.8 L432.0,24.7 L438.0,23.6 L444.0,22.6 L450.0,21.6 L456.0,20.7 L462.0,19.8 L468.0,19.0 L474.0,18.2 L480.0,17.5 L486.0,16.8 L492.0,16.2 L498.0,15.7 L504.0,15.3 L510.0,14.9 L516.0,14.6 L522.0,14.3 L528.0,14.1 L534.0,14.0 L540.0,14.0 L546.0,14.0 L552.0,14.1 L558.0,14.3 L564.0,14.6 L570.0,14.9 L576.0,15.3 L582.0,15.7 L588.0,16.2 L594.0,16.8 L600.0,17.5 L606.0,18.2 L612.0,19.0 L618.0,19.8 L624.0,20.7 L630.0,21.6 L636.0,22.6 L642.0,23.6 L648.0,24.7 L654.0,25.8 L660.0,27.0 L666.0,28.2 L672.0,29.4 L678.0,30.7 L684.0,32.0 L690.0,33.3 L696.0,34.6 L702.0,35.9 L708.0,37.3 L714.0,38.6 L720.0,40.0 L726.0,41.4 L732.0,42.7 L738.0,44.1 L744.0,45.4 L750.0,46.7 L756.0,48.0 L762.0,49.3 L768.0,50.6 L774.0,51.8 L780.0,53.0 L786.0,54.2 L792.0,55.3 L798.0,56.4 L804.0,57.4 L810.0,58.4 L816.0,59.3 L822.0,60.2 L828.0,61.0 L834.0,61.8 L840.0,62.5 L846.0,63.2 L852.0,63.8 L858.0,64.3 L864.0,64.7 L870.0,65.1 L876.0,65.4 L882.0,65.7 L888.0,65.9 L894.0,66.0 L900.0,66.0 L906.0,66.0 L912.0,65.9 L918.0,65.7 L924.0,65.4 L930.0,65.1 L936.0,64.7 L942.0,64.3 L948.0,63.8 L954.0,63.2 L960.0,62.5 L966.0,61.8 L972.0,61.0 L978.0,60.2 L984.0,59.3 L990.0,58.4 L996.0,57.4 L1002.0,56.4 L1008.0,55.3 L1014.0,54.2 L1020.0,53.0 L1026.0,51.8 L1032.0,50.6 L1038.0,49.3 L1044.0,48.0 L1050.0,46.7 L1056.0,45.4 L1062.0,44.1 L1068.0,42.7 L1074.0,41.4 L1080.0,40.0 L1086.0,38.6 L1092.0,37.3 L1098.0,35.9 L1104.0,34.6 L1110.0,33.3 L1116.0,32.0 L1122.0,30.7 L1128.0,29.4 L1134.0,28.2 L1140.0,27.0 L1146.0,25.8 L1152.0,24.7 L1158.0,23.6 L1164.0,22.6 L1170.0,21.6 L1176.0,20.7 L1182.0,19.8 L1188.0,19.0 L1194.0,18.2 L1200.0,17.5 L1206.0,16.8 L1212.0,16.2 L1218.0,15.7 L1224.0,15.3 L1230.0,14.9 L1236.0,14.6 L1242.0,14.3 L1248.0,14.1 L1254.0,14.0 L1260.0,14.0 L1266.0,14.0 L1272.0,14.1 L1278.0,14.3 L1284.0,14.6 L1290.0,14.9 L1296.0,15.3 L1302.0,15.7 L1308.0,16.2 L1314.0,16.8 L1320.0,17.5 L1326.0,18.2 L1332.0,19.0 L1338.0,19.8 L1344.0,20.7 L1350.0,21.6 L1356.0,22.6 L1362.0,23.6 L1368.0,24.7 L1374.0,25.8 L1380.0,27.0 L1386.0,28.2 L1392.0,29.4 L1398.0,30.7 L1404.0,32.0 L1410.0,33.3 L1416.0,34.6 L1422.0,35.9 L1428.0,37.3 L1434.0,38.6 L1440.0,40.0" fill="none" stroke="#3fb0e4" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <svg className="wave-anim" viewBox="0 0 1440 120" preserveAspectRatio="none" style={{ animationDuration: '18s', animationDelay: '-3s' }}>
-          <path d="M0.0,60.0 L6.0,62.7 L12.0,65.4 L18.0,68.0 L24.0,70.6 L30.0,73.0 L36.0,75.3 L42.0,77.4 L48.0,79.3 L54.0,81.0 L60.0,82.5 L66.0,83.8 L72.0,84.7 L78.0,85.4 L84.0,85.9 L90.0,86.0 L96.0,85.9 L102.0,85.4 L108.0,84.7 L114.0,83.8 L120.0,82.5 L126.0,81.0 L132.0,79.3 L138.0,77.4 L144.0,75.3 L150.0,73.0 L156.0,70.6 L162.0,68.0 L168.0,65.4 L174.0,62.7 L180.0,60.0 L186.0,57.3 L192.0,54.6 L198.0,52.0 L204.0,49.4 L210.0,47.0 L216.0,44.7 L222.0,42.6 L228.0,40.7 L234.0,39.0 L240.0,37.5 L246.0,36.2 L252.0,35.3 L258.0,34.6 L264.0,34.1 L270.0,34.0 L276.0,34.1 L282.0,34.6 L288.0,35.3 L294.0,36.2 L300.0,37.5 L306.0,39.0 L312.0,40.7 L318.0,42.6 L324.0,44.7 L330.0,47.0 L336.0,49.4 L342.0,52.0 L348.0,54.6 L354.0,57.3 L360.0,60.0 L366.0,62.7 L372.0,65.4 L378.0,68.0 L384.0,70.6 L390.0,73.0 L396.0,75.3 L402.0,77.4 L408.0,79.3 L414.0,81.0 L420.0,82.5 L426.0,83.8 L432.0,84.7 L438.0,85.4 L444.0,85.9 L450.0,86.0 L456.0,85.9 L462.0,85.4 L468.0,84.7 L474.0,83.8 L480.0,82.5 L486.0,81.0 L492.0,79.3 L498.0,77.4 L504.0,75.3 L510.0,73.0 L516.0,70.6 L522.0,68.0 L528.0,65.4 L534.0,62.7 L540.0,60.0 L546.0,57.3 L552.0,54.6 L558.0,52.0 L564.0,49.4 L570.0,47.0 L576.0,44.7 L582.0,42.6 L588.0,40.7 L594.0,39.0 L600.0,37.5 L606.0,36.2 L612.0,35.3 L618.0,34.6 L624.0,34.1 L630.0,34.0 L636.0,34.1 L642.0,34.6 L648.0,35.3 L654.0,36.2 L660.0,37.5 L666.0,39.0 L672.0,40.7 L678.0,42.6 L684.0,44.7 L690.0,47.0 L696.0,49.4 L702.0,52.0 L708.0,54.6 L714.0,57.3 L720.0,60.0 L726.0,62.7 L732.0,65.4 L738.0,68.0 L744.0,70.6 L750.0,73.0 L756.0,75.3 L762.0,77.4 L768.0,79.3 L774.0,81.0 L780.0,82.5 L786.0,83.8 L792.0,84.7 L798.0,85.4 L804.0,85.9 L810.0,86.0 L816.0,85.9 L822.0,85.4 L828.0,84.7 L834.0,83.8 L840.0,82.5 L846.0,81.0 L852.0,79.3 L858.0,77.4 L864.0,75.3 L870.0,73.0 L876.0,70.6 L882.0,68.0 L888.0,65.4 L894.0,62.7 L900.0,60.0 L906.0,57.3 L912.0,54.6 L918.0,52.0 L924.0,49.4 L930.0,47.0 L936.0,44.7 L942.0,42.6 L948.0,40.7 L954.0,39.0 L960.0,37.5 L966.0,36.2 L972.0,35.3 L978.0,34.6 L984.0,34.1 L990.0,34.0 L996.0,34.1 L1002.0,34.6 L1008.0,35.3 L1014.0,36.2 L1020.0,37.5 L1026.0,39.0 L1032.0,40.7 L1038.0,42.6 L1044.0,44.7 L1050.0,47.0 L1056.0,49.4 L1062.0,52.0 L1068.0,54.6 L1074.0,57.3 L1080.0,60.0 L1086.0,62.7 L1092.0,65.4 L1098.0,68.0 L1104.0,70.6 L1110.0,73.0 L1116.0,75.3 L1122.0,77.4 L1128.0,79.3 L1134.0,81.0 L1140.0,82.5 L1146.0,83.8 L1152.0,84.7 L1158.0,85.4 L1164.0,85.9 L1170.0,86.0 L1176.0,85.9 L1182.0,85.4 L1188.0,84.7 L1194.0,83.8 L1200.0,82.5 L1206.0,81.0 L1212.0,79.3 L1218.0,77.4 L1224.0,75.3 L1230.0,73.0 L1236.0,70.6 L1242.0,68.0 L1248.0,65.4 L1254.0,62.7 L1260.0,60.0 L1266.0,57.3 L1272.0,54.6 L1278.0,52.0 L1284.0,49.4 L1290.0,47.0 L1296.0,44.7 L1302.0,42.6 L1308.0,40.7 L1314.0,39.0 L1320.0,37.5 L1326.0,36.2 L1332.0,35.3 L1338.0,34.6 L1344.0,34.1 L1350.0,34.0 L1356.0,34.1 L1362.0,34.6 L1368.0,35.3 L1374.0,36.2 L1380.0,37.5 L1386.0,39.0 L1392.0,40.7 L1398.0,42.6 L1404.0,44.7 L1410.0,47.0 L1416.0,49.4 L1422.0,52.0 L1428.0,54.6 L1434.0,57.3 L1440.0,60.0" fill="none" stroke="#f2f7fb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity="0.6" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <svg className="wave-anim" viewBox="0 0 1440 120" preserveAspectRatio="none" style={{ animationDuration: '36s', animationDelay: '-8s' }}>
-          <path d="M0.0,80.0 L6.0,84.1 L12.0,88.0 L18.0,91.8 L24.0,95.3 L30.0,98.4 L36.0,101.0 L42.0,103.2 L48.0,104.7 L54.0,105.7 L60.0,106.0 L66.0,105.7 L72.0,104.7 L78.0,103.2 L84.0,101.0 L90.0,98.4 L96.0,95.3 L102.0,91.8 L108.0,88.0 L114.0,84.1 L120.0,80.0 L126.0,75.9 L132.0,72.0 L138.0,68.2 L144.0,64.7 L150.0,61.6 L156.0,59.0 L162.0,56.8 L168.0,55.3 L174.0,54.3 L180.0,54.0 L186.0,54.3 L192.0,55.3 L198.0,56.8 L204.0,59.0 L210.0,61.6 L216.0,64.7 L222.0,68.2 L228.0,72.0 L234.0,75.9 L240.0,80.0 L246.0,84.1 L252.0,88.0 L258.0,91.8 L264.0,95.3 L270.0,98.4 L276.0,101.0 L282.0,103.2 L288.0,104.7 L294.0,105.7 L300.0,106.0 L306.0,105.7 L312.0,104.7 L318.0,103.2 L324.0,101.0 L330.0,98.4 L336.0,95.3 L342.0,91.8 L348.0,88.0 L354.0,84.1 L360.0,80.0 L366.0,75.9 L372.0,72.0 L378.0,68.2 L384.0,64.7 L390.0,61.6 L396.0,59.0 L402.0,56.8 L408.0,55.3 L414.0,54.3 L420.0,54.0 L426.0,54.3 L432.0,55.3 L438.0,56.8 L444.0,59.0 L450.0,61.6 L456.0,64.7 L462.0,68.2 L468.0,72.0 L474.0,75.9 L480.0,80.0 L486.0,84.1 L492.0,88.0 L498.0,91.8 L504.0,95.3 L510.0,98.4 L516.0,101.0 L522.0,103.2 L528.0,104.7 L534.0,105.7 L540.0,106.0 L546.0,105.7 L552.0,104.7 L558.0,103.2 L564.0,101.0 L570.0,98.4 L576.0,95.3 L582.0,91.8 L588.0,88.0 L594.0,84.1 L600.0,80.0 L606.0,75.9 L612.0,72.0 L618.0,68.2 L624.0,64.7 L630.0,61.6 L636.0,59.0 L642.0,56.8 L648.0,55.3 L654.0,54.3 L660.0,54.0 L666.0,54.3 L672.0,55.3 L678.0,56.8 L684.0,59.0 L690.0,61.6 L696.0,64.7 L702.0,68.2 L708.0,72.0 L714.0,75.9 L720.0,80.0 L726.0,84.1 L732.0,88.0 L738.0,91.8 L744.0,95.3 L750.0,98.4 L756.0,101.0 L762.0,103.2 L768.0,104.7 L774.0,105.7 L780.0,106.0 L786.0,105.7 L792.0,104.7 L798.0,103.2 L804.0,101.0 L810.0,98.4 L816.0,95.3 L822.0,91.8 L828.0,88.0 L834.0,84.1 L840.0,80.0 L846.0,75.9 L852.0,72.0 L858.0,68.2 L864.0,64.7 L870.0,61.6 L876.0,59.0 L882.0,56.8 L888.0,55.3 L894.0,54.3 L900.0,54.0 L906.0,54.3 L912.0,55.3 L918.0,56.8 L924.0,59.0 L930.0,61.6 L936.0,64.7 L942.0,68.2 L948.0,72.0 L954.0,75.9 L960.0,80.0 L966.0,84.1 L972.0,88.0 L978.0,91.8 L984.0,95.3 L990.0,98.4 L996.0,101.0 L1002.0,103.2 L1008.0,104.7 L1014.0,105.7 L1020.0,106.0 L1026.0,105.7 L1032.0,104.7 L1038.0,103.2 L1044.0,101.0 L1050.0,98.4 L1056.0,95.3 L1062.0,91.8 L1068.0,88.0 L1074.0,84.1 L1080.0,80.0 L1086.0,75.9 L1092.0,72.0 L1098.0,68.2 L1104.0,64.7 L1110.0,61.6 L1116.0,59.0 L1122.0,56.8 L1128.0,55.3 L1134.0,54.3 L1140.0,54.0 L1146.0,54.3 L1152.0,55.3 L1158.0,56.8 L1164.0,59.0 L1170.0,61.6 L1176.0,64.7 L1182.0,68.2 L1188.0,72.0 L1194.0,75.9 L1200.0,80.0 L1206.0,84.1 L1212.0,88.0 L1218.0,91.8 L1224.0,95.3 L1230.0,98.4 L1236.0,101.0 L1242.0,103.2 L1248.0,104.7 L1254.0,105.7 L1260.0,106.0 L1266.0,105.7 L1272.0,104.7 L1278.0,103.2 L1284.0,101.0 L1290.0,98.4 L1296.0,95.3 L1302.0,91.8 L1308.0,88.0 L1314.0,84.1 L1320.0,80.0 L1326.0,75.9 L1332.0,72.0 L1338.0,68.2 L1344.0,64.7 L1350.0,61.6 L1356.0,59.0 L1362.0,56.8 L1368.0,55.3 L1374.0,54.3 L1380.0,54.0 L1386.0,54.3 L1392.0,55.3 L1398.0,56.8 L1404.0,59.0 L1410.0,61.6 L1416.0,64.7 L1422.0,68.2 L1428.0,72.0 L1434.0,75.9 L1440.0,80.0" fill="none" stroke="#3fb0e4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.35" vectorEffect="non-scaling-stroke" />
-        </svg>
+      {/* valuri pixel animate, intercalate */}
+      <div className="relative h-12 overflow-hidden" aria-hidden="true">
+        {VALURI.map((v) => (
+          <div key={v.clasa} className={`pixel-wave ${v.clasa}`} style={v.stil} />
+        ))}
       </div>
 
-      <div className="pb-3 pt-2 md:pb-4">
-        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-x-6 gap-y-8 px-5 md:px-8 lg:grid-cols-4">
+      <div className="border-t-[3px] border-line bg-canvas pb-5 pt-6">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-x-6 min-[420px]:grid-cols-2 gap-y-8 px-5 md:px-8 lg:grid-cols-4">
           {/* Aplicația */}
           <div>
-            <h3 className="mb-3 font-mono text-[0.79rem] uppercase tracking-wider text-accent">Aplicația</h3>
+            <h2 className={TITLU}>Aplicația</h2>
             <p className="text-xs leading-relaxed text-ink-muted">
               Orarul Facultății de Matematică și Informatică, făcut pentru ASMI.
             </p>
-            <a href="https://fmi.unibuc.ro/orar/" target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-ink-muted hover:text-accent">
+            <a href="https://fmi.unibuc.ro/orar/" target="_blank" rel="noreferrer" className={`mt-2 inline-block text-xs ${LINK}`}>
               Sursa orarelor →
             </a>
           </div>
 
           {/* ASMI */}
           <div>
-            <h3 className="mb-3 font-mono text-[0.79rem] uppercase tracking-wider text-accent">ASMI</h3>
+            <h2 className={TITLU}>ASMI</h2>
             <ul className="space-y-2 text-xs">
-              <li><a href="https://asmi.ro" target="_blank" rel="noreferrer" className="text-ink-muted hover:text-accent">Site ASMI</a></li>
-              <li><a href="https://instagram.com/asmi.ub" target="_blank" rel="noreferrer" className="text-ink-muted hover:text-accent">Instagram</a></li>
-              <li><a href="https://www.linkedin.com/company/asmi-ub/" target="_blank" rel="noreferrer" className="text-ink-muted hover:text-accent">LinkedIn</a></li>
+              <li><a href="https://asmi.ro" target="_blank" rel="noreferrer" className={LINK}>Site ASMI</a></li>
+              <li><a href="https://instagram.com/asmi.ub" target="_blank" rel="noreferrer" className={LINK}>Instagram</a></li>
+              <li><a href="https://www.linkedin.com/company/asmi-ub/" target="_blank" rel="noreferrer" className={LINK}>LinkedIn</a></li>
             </ul>
           </div>
 
           {/* Politici */}
           <div>
-            <h3 className="mb-3 font-mono text-[0.79rem] uppercase tracking-wider text-accent">Politici</h3>
+            <h2 className={TITLU}>Politici</h2>
             <ul className="space-y-2 text-xs">
-              <li><a href="#" className="text-ink-muted hover:text-accent">Confidențialitate</a></li>
-              <li><a href="#" className="text-ink-muted hover:text-accent">Cookies</a></li>
-              <li><a href="#" className="text-ink-muted hover:text-accent">Date personale</a></li>
+              <li><a href="#" className={LINK}>Confidențialitate</a></li>
+              <li><a href="#" className={LINK}>Cookies</a></li>
+              <li><a href="#" className={LINK}>Date personale</a></li>
             </ul>
           </div>
 
           {/* Articole */}
           <div>
-            <h3 className="mb-3 font-mono text-[0.79rem] uppercase tracking-wider text-accent">Ultimele articole ASMI</h3>
+            <h2 className={TITLU}>Ultimele articole ASMI</h2>
             {!incarcate ? (
-              <span className="font-mono text-xs text-ink-muted">se încarcă…</span>
+              <span role="status" className="font-mono text-sm text-ink-muted">
+                se încarcă<span className="cursor-blink text-gold">_</span>
+              </span>
             ) : articole.length === 0 ? (
               <span className="text-xs text-ink-muted">nimic de afișat</span>
             ) : (
               <ul className="space-y-2.5">
                 {articole.map((a, i) => (
                   <li key={a.url} className="flex gap-2">
-                    <span className="shrink-0 font-mono text-xs text-accent/70">{String(i + 1).padStart(2, '0')}</span>
-                    <a href={a.url} target="_blank" rel="noreferrer" className="text-xs leading-snug text-ink-muted hover:text-accent">
+                    <span className="shrink-0 font-mono text-sm leading-snug text-gold">{String(i + 1).padStart(2, '0')}</span>
+                    <a href={a.url} target="_blank" rel="noreferrer" className={`text-xs leading-snug ${LINK}`}>
                       {a.titlu}
                     </a>
                   </li>

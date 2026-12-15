@@ -1,0 +1,7 @@
+# Serviciul `cititor` (citirea orarului de pe site-ul FMI): pe lângă backend, browserul pentru
+# captura din Drive și OCR-ul local. Doar în imaginea lui (Dockerfile.cititor).
+-r requirements.txt
+playwright>=1.45,<2
+numpy>=1.26,<3
+rapidfuzz>=3.9,<4
+rapidocr-onnxruntime==1.2.3

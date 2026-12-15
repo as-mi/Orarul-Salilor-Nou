@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronIcon } from '../components/icons'
+import { ZILE_AFISARE, type Activitate } from './api'
+
+/* Personalizarea orarului unei grupe: pentru opționale, facultative și limbi străine (activitățile
+   pachetelor), studentul alege ce vrea să vadă: o materie întreagă sau doar unele ore ale ei.
+   Fiecare categorie e un meniu derulant, închis implicit. Alegerile se țin în localStorage, pe
+   grupă; se salvează ce e ASCUNS, ca o activitate nouă dintr-un import să apară implicit. */
+
+export type Categorie = 'optionale' | 'facultative' | 'limbi'
+
+export const CATEGORII: { id: Categorie; titlu: string }[] = [
+  { id: 'optionale', titlu: 'Opționale' },
+  { id: 'facultative', titlu: 'Facultative' },
+  { id: 'limbi', titlu: 'Limbi străine' },
+]
+
+const faraDiacritice = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/* Categoria unei activități, după pachetul care o deține; null = nu e dintr-un pachet. */
+export function categorie(a: Activitate): Categorie | null {
+  if (a.pentru_tip !== 'optional') return null
+  const p = faraDiacritice(a.pentru)
+  if (p.includes('limbi')) return 'limbi'
+  if (p.includes('facultativ')) return 'facultative'
+  return 'optionale'
+}
+
+/* Cheie stabilă între importuri (ID-urile se schimbă la fiecare import). */
+export const cheie = (a: Activitate) => [a.materie, a.tip ?? '', a.zi, a.inceput, a.sfarsit, a.semigrupa ?? ''].join('|')
+
+const CHEIE_STOCARE = (slug: string) => `orar:ascunse:${slug}`
+
+function citeste(slug: string): Set<string> {
+  try {
+    const v = localStorage.getItem(CHEIE_STOCARE(slug))
+    const lista = v ? JSON.parse(v) : []
+    return new Set(Array.isArray(lista) ? lista.filter((x) => typeof x === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function scrie(slug: string, ascunse: Set<string>) {
+  try {
+    if (ascunse.size) localStorage.setItem(CHEIE_STOCARE(slug), JSON.stringify([...ascunse]))
+    else localStorage.removeItem(CHEIE_STOCARE(slug))
+  } catch {
+    /* fără stocare: alegerile țin doar cât e deschisă pagina */
+  }
+}
+
+export function usePersonalizare(slug: string) {
+  const [ascunse, setAscunseState] = useState<Set<string>>(() => citeste(slug))
+  useEffect(() => setAscunseState(citeste(slug)), [slug])
+
+  const setAscunse = useCallback(
+    (nou: Set<string>) => {
+      scrie(slug, nou)
+      setAscunseState(new Set(nou))
+    },
+    [slug],
+  )
+
+  const vizibila = useCallback((a: Activitate) => categorie(a) === null || !ascunse.has(cheie(a)), [ascunse])
+
+  return { ascunse, setAscunse, vizibila }
+}
+
+const minute = (hm: string) => {
+  const [h, m] = hm.split(':').map(Number)
+  return h * 60 + m
+}
+const ORDINE_ZILE = Object.keys(ZILE_AFISARE)
+
+/* Rândul de meniuri: câte unul pentru fiecare categorie prezentă în orar. */
+export function Personalizare({ activitati, culori, ascunse, setAscunse, slug }: {
+  activitati: Activitate[]
+  culori: Map<string, number>
+  ascunse: Set<string>
+  setAscunse: (s: Set<string>) => void
+  slug: string
+}) {
+  const [deschis, setDeschis] = useState<Categorie | null>(null)
+  const container = useRef<HTMLDivElement>(null)
+
+  // categorie → materie → activitățile ei (cheile unice, în ordinea zilelor)
+  const grupe = useMemo(() => {
+    const m = new Map<Categorie, Map<string, Activitate[]>>()
+    const vazute = new Set<string>()
+    for (const a of activitati) {
+      const c = categorie(a)
+      const k = cheie(a)
+      if (!c || vazute.has(k)) continue
+      vazute.add(k)
+      if (!m.has(c)) m.set(c, new Map())
+      const materii = m.get(c)!
+      materii.set(a.materie, [...(materii.get(a.materie) ?? []), a])
+    }
+    for (const materii of m.values())
+      for (const lista of materii.values())
+        lista.sort((x, y) => ORDINE_ZILE.indexOf(x.zi) - ORDINE_ZILE.indexOf(y.zi) || minute(x.inceput) - minute(y.inceput))
+    return m
+  }, [activitati])
+
+  // închidere la click în afară și la Escape
+  useEffect(() => {
+    if (!deschis) return
+    const click = (e: MouseEvent) => {
+      if (!container.current?.contains(e.target as Node)) setDeschis(null)
+    }
+    const tasta = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDeschis(null)
+    }
+    document.addEventListener('mousedown', click)
+    document.addEventListener('keydown', tasta)
+    return () => {
+      document.removeEventListener('mousedown', click)
+      document.removeEventListener('keydown', tasta)
+    }
+  }, [deschis])
+
+  if (grupe.size === 0) return null
+
+  return (
+    <div ref={container} className="relative flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-xs text-ink-muted">Afișează:</span>
+      {CATEGORII.filter((c) => grupe.has(c.id)).map((c) => {
+        const materii = grupe.get(c.id)!
+        const toate = [...materii.values()].flat()
+        const afisate = toate.filter((a) => !ascunse.has(cheie(a))).length
+        const peMaterii = [...materii.values()].filter((l) => l.some((a) => !ascunse.has(cheie(a)))).length
+        const activ = deschis === c.id
+        return (
+          <div key={c.id} className="sm:relative">
+            <button
+              type="button"
+              aria-expanded={activ}
+              aria-haspopup="dialog"
+              onClick={() => setDeschis(activ ? null : c.id)}
+              className={`inline-flex min-h-11 items-center gap-2 px-3 text-sm ${
+                activ || afisate < toate.length
+                  ? 'pixel-frame-flat bg-surface-2 text-ink [--px-c:var(--color-accent)]'
+                  : 'bg-surface-2 text-ink-muted hover:text-ink'
+              }`}
+            >
+              {c.titlu}
+              <span className="font-mono text-base leading-none text-accent">
+                {peMaterii}/{materii.size}
+              </span>
+              <ChevronIcon className={`h-3 w-3 ${activ ? '-rotate-90' : 'rotate-90'}`} />
+            </button>
+            {activ && (
+              <Meniu
+                titlu={c.titlu}
+                materii={materii}
+                culori={culori}
+                ascunse={ascunse}
+                slug={slug}
+                onAplica={(nou) => {
+                  setAscunse(nou)
+                  setDeschis(null)
+                }}
+              />
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Bifa({ stare, onChange, eticheta }: {
+  stare: 'da' | 'nu' | 'partial'
+  onChange: (v: boolean) => void
+  eticheta: string
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = stare === 'partial'
+  }, [stare])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={eticheta}
+      checked={stare === 'da'}
+      onChange={(e) => onChange(e.target.checked)}
+      className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--color-accent)]"
+    />
+  )
+}
+
+function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
+  titlu: string
+  materii: Map<string, Activitate[]>
+  culori: Map<string, number>
+  ascunse: Set<string>
+  slug: string
+  onAplica: (s: Set<string>) => void
+}) {
+  // ciornă: se aplică doar la „Aplică”
+  const [ciorna, setCiorna] = useState(() => new Set(ascunse))
+  const [extinse, setExtinse] = useState<Set<string>>(new Set())
+  const nume = [...materii.keys()].sort((a, b) => a.localeCompare(b, 'ro'))
+  const toate = [...materii.values()].flat()
+
+  const stare = (lista: Activitate[]): 'da' | 'nu' | 'partial' => {
+    const pornite = lista.filter((a) => !ciorna.has(cheie(a))).length
+    return pornite === lista.length ? 'da' : pornite === 0 ? 'nu' : 'partial'
+  }
+  const seteaza = (lista: Activitate[], vizibile: boolean) =>
+    setCiorna((v) => {
+      const n = new Set(v)
+      lista.forEach((a) => (vizibile ? n.delete(cheie(a)) : n.add(cheie(a))))
+      return n
+    })
+
+  return (
+    <div
+      role="dialog"
+      aria-label={`Alege ${titlu.toLowerCase()}`}
+      className="pixel-frame absolute left-0 top-full z-30 mt-3 flex max-h-[70vh] w-[min(26rem,calc(100vw-2rem))] flex-col bg-surface"
+    >
+      <label className="flex cursor-pointer items-center gap-3 border-b-[3px] border-line px-4 py-3">
+        <Bifa stare={stare(toate)} onChange={(v) => seteaza(toate, v)} eticheta="Selectează tot" />
+        <span className="font-semibold text-ink">Selectează tot</span>
+      </label>
+      <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {nume.map((m) => {
+          const lista = materii.get(m)!
+          const s = stare(lista)
+          const extinsa = extinse.has(m)
+          const h = culori.get(m) ?? 0
+          const pornite = lista.filter((a) => !ciorna.has(cheie(a))).length
+          return (
+            <li key={m}>
+              <div className="flex items-center gap-3 px-2">
+                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                  <Bifa stare={s} onChange={(v) => seteaza(lista, v)} eticheta={m} />
+                  <span aria-hidden="true" className="h-3 w-3 shrink-0" style={{ background: `hsl(${h} 80% 62%)` }} />
+                  <span className="truncate text-ink" title={lista[0].denumire ?? undefined}>
+                    {m}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  aria-expanded={extinsa}
+                  aria-label={`${extinsa ? 'Ascunde' : 'Arată'} orele pentru ${m}`}
+                  onClick={() =>
+                    setExtinse((e) => {
+                      const n = new Set(e)
+                      if (extinsa) n.delete(m)
+                      else n.add(m)
+                      return n
+                    })
+                  }
+                  className="flex min-h-9 shrink-0 items-center gap-1.5 bg-surface-2 px-2 font-mono text-base text-ink-muted hover:text-ink"
+                >
+                  {pornite}/{lista.length}
+                  <ChevronIcon className={`h-3 w-3 ${extinsa ? '-rotate-90' : 'rotate-90'}`} />
+                </button>
+              </div>
+              {extinsa && (
+                <ul className="mb-2 ml-[1.15rem] border-l-[3px] border-line pl-4">
+                  {lista.map((a) => (
+                    <li key={cheie(a)}>
+                      <label className="flex cursor-pointer items-start gap-3 py-1.5">
+                        <span className="mt-0.5">
+                          <Bifa
+                            stare={ciorna.has(cheie(a)) ? 'nu' : 'da'}
+                            onChange={(v) => seteaza([a], v)}
+                            eticheta={`${a.tip ?? m}, ${ZILE_AFISARE[a.zi]} ${a.inceput}`}
+                          />
+                        </span>
+                        <span className="min-w-0 text-sm leading-tight">
+                          <span className="block font-semibold text-ink">
+                            {a.tip ?? m}
+                            {a.semigrupa && <span className="ml-2 text-gold">{a.semigrupa.replace('_', ' ')}</span>}
+                            {a.frecventa && <span className="ml-2 text-gold">{a.frecventa === 'SI' ? 'impar' : 'par'}</span>}
+                          </span>
+                          <span className="block text-ink-muted">
+                            {ZILE_AFISARE[a.zi]} {a.inceput}–{a.sfarsit}
+                            {a.sala ? ` · ${a.sala}` : ''}
+                          </span>
+                          {a.profesor && <span className="block text-ink-muted">{a.profesor}</span>}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3 border-t-[3px] border-line px-4 py-3">
+        <button
+          type="button"
+          onClick={() => onAplica(ciorna)}
+          className="pixel-frame pixel-press min-h-11 bg-accent px-5 text-sm font-semibold text-void [--px-c:var(--color-accent-strong)] hover:bg-gold"
+        >
+          Aplică
+        </button>
+        <span className="text-xs text-ink-muted">se ține minte în acest browser, pentru {slug.replace(/^grupa-/, 'grupa ')}</span>
+      </div>
+    </div>
+  )
+}

@@ -19,6 +19,9 @@ class Config:
     backend_url: str
     frontend_url: str
     dev_user: bool
+    #: Utilizatorul demo (ORAR_DEV_USER) e și admin, ca panoul de admin să meargă fără Keycloak.
+    dev_admin: bool
+    database_url: str
 
     @property
     def sso_enabled(self) -> bool:
@@ -45,8 +48,16 @@ def _build_config() -> Config:
         secret=secret,
         backend_url=os.getenv("ORAR_BACKEND_URL", "http://localhost:8347").strip().rstrip("/"),
         frontend_url=os.getenv("ORAR_FRONTEND_URL", "http://localhost:5173").strip().rstrip("/"),
-        dev_user=os.getenv("ORAR_DEV_USER", "").strip().lower() in ("1", "true", "yes"),
+        dev_user=_flag("ORAR_DEV_USER"),
+        dev_admin=_flag("ORAR_DEV_ADMIN"),
+        database_url=os.getenv(
+            "ORAR_DATABASE_URL", "postgresql+psycopg://orar:orar@localhost:5432/orar"
+        ).strip(),
     )
+
+
+def _flag(nume: str) -> bool:
+    return os.getenv(nume, "").strip().lower() in ("1", "true", "yes")
 
 
 _config: Config | None = None

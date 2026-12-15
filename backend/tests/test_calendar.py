@@ -1,0 +1,244 @@
+"""Calendarul ASMI (vizibilitate pe grupuri) și sălile blocate / rezervate."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, time
+
+import pytest
+from sqlalchemy import func, select
+
+from app.auth import COOKIE_NAME, _payload, _serializer
+from app.config import load_config
+from app.db.models import Grupa, Perioada, RezervareSala, Sala, User
+from app.domain.calendar import Profil, Public, rezervare_acopera, se_suprapun, vede
+
+AN = "2026-2027"
+MARTI = date(2026, 11, 24)  # marți
+
+
+# ---------------------------------------------------------------- reguli pure
+
+@dataclass
+class R:
+    data: date
+    ora_inceput: time
+    ora_sfarsit: time
+    repeta_pana: date | None = None
+
+
+def test_rezervare_pe_o_data():
+    r = R(MARTI, time(18), time(20))
+    assert rezervare_acopera(r, MARTI, time(19), time(21))
+    assert not rezervare_acopera(r, MARTI, time(20), time(21))  # se termină la 20
+    assert not rezervare_acopera(r, date(2026, 12, 1), time(18), time(20))
+
+
+def test_rezervare_saptamanala():
+    r = R(MARTI, time(18), time(20), repeta_pana=date(2026, 12, 15))
+    assert rezervare_acopera(r, date(2026, 12, 8), time(18), time(19))  # tot marți
+    assert not rezervare_acopera(r, date(2026, 12, 9), time(18), time(19))  # miercuri
+    assert not rezervare_acopera(r, date(2026, 12, 22), time(18), time(19))  # după repeta_pana
+    assert not rezervare_acopera(r, date(2026, 11, 17), time(18), time(19))  # înainte de început
+
+
+def test_suprapuneri():
+    sapt = R(MARTI, time(18), time(20), repeta_pana=date(2026, 12, 15))
+    assert se_suprapun(sapt, R(date(2026, 12, 1), time(19), time(21)))
+    assert not se_suprapun(sapt, R(date(2026, 12, 2), time(19), time(21)))
+    assert not se_suprapun(sapt, R(date(2026, 12, 1), time(20), time(21)))
+    assert se_suprapun(sapt, R(date(2026, 12, 8), time(10), time(19), repeta_pana=date(2027, 1, 5)))
+
+
+def test_vizibilitate():
+    an1 = Profil(logat=True, nivel="licenta", an_studiu=1)
+    terminal = Profil(logat=True, nivel="licenta", an_studiu=3, terminal=True)
+    voluntar = Profil(logat=True, roluri=frozenset({"asmi-member"}))
+    assert vede(True, [], Profil())
+    assert not vede(False, [Public("conectati")], Profil())
+    assert vede(False, [Public("conectati")], voluntar)
+    assert vede(False, [Public("an", "licenta:1")], an1)
+    assert not vede(False, [Public("an", "licenta:1")], terminal)
+    assert not vede(False, [Public("an", "master:1")], an1)
+    assert vede(False, [Public("terminal")], terminal) and not vede(False, [Public("terminal")], an1)
+    assert vede(False, [Public("rol", "asmi-member")], voluntar) and not vede(False, [Public("rol", "decanat")], voluntar)
+    assert vede(False, [Public("rol", "decanat")], Profil(logat=True, admin=True))
+
+
+# ---------------------------------------------------------------- API
+
+def _cookie(sub: str, roluri: list[str] | None = None, admin: bool = False) -> str:
+    user = {"sub": sub, "nume": sub, "email": f"{sub}@asmi.ro", "roluri_realm": roluri or [],
+            "roluri_client": [], "e_admin": admin, "id_token": None}
+    return _serializer(load_config().secret).dumps(_payload(user))
+
+
+@pytest.fixture
+def date_baza(db):
+    db.add(Perioada(an_univ=AN, semestru=1, implicita=True))
+    for nume, an in (("Grupa 141", 1), ("Grupa 241", 2), ("Grupa 341", 3)):
+        db.add(Grupa(nume=nume, an_universitar=AN, tip="grupa", slug=nume.lower().replace(" ", "-"),
+                     specializare="INFO", an_studiu=an))
+    db.add_all([Sala(nume="S.101", slug="s-101", tip="fizica"), Sala(nume="S.102", slug="s-102", tip="fizica")])
+    db.commit()
+    return db
+
+
+def _student(db, sub: str, grupa_slug: str) -> None:
+    g = db.scalar(select(Grupa).where(Grupa.slug == grupa_slug))
+    db.add(User(nume=sub, email=f"{sub}@asmi.ro", sso_sub=sub, id_grupa=g.id_grupa))
+    db.commit()
+
+
+def _libere(client, zi: date, de: str, pana: str) -> set[str]:
+    r = client.get("/api/orar/sali-libere", params={"data": zi.isoformat(), "de_la": de, "pana_la": pana})
+    assert r.status_code == 200, r.text
+    return {s["nume"] for s in r.json()["libere"]}
+
+
+def _id_sala(db, nume: str) -> int:
+    return db.scalar(select(Sala.id_sala).where(Sala.nume == nume))
+
+
+def test_admin_doar_pentru_admini(client, cookie_student, date_baza):
+    client.cookies.set(COOKIE_NAME, cookie_student)
+    assert client.get("/api/admin/sali-admin").status_code == 403
+    assert client.post("/api/admin/calendar", json={}).status_code == 403
+    client.cookies.clear()
+    assert client.get("/api/admin/calendar/optiuni").status_code == 401
+
+
+def test_blocare_si_rezervari_scot_sala_din_libere(client, date_baza):
+    s101, s102 = _id_sala(date_baza, "S.101"), _id_sala(date_baza, "S.102")
+    assert {"S.101", "S.102"} <= _libere(client, MARTI, "18:00", "19:00")
+
+    assert client.put(f"/api/admin/sali-admin/{s102}/blocata", json={"blocata": True}).json()["blocata"]
+    assert "S.102" not in _libere(client, date(2027, 3, 2), "08:00", "09:00")
+
+    body = {"id_sala": s101, "data": MARTI.isoformat(), "ora_inceput": "18:00", "ora_sfarsit": "20:00",
+            "repeta_pana": "2026-12-15", "motiv": "Ședință ASMI"}
+    r = client.post("/api/admin/sali-admin/rezervari", json=body)
+    assert r.status_code == 200, r.text
+    rid = r.json()["id"]
+    assert "S.101" not in _libere(client, date(2026, 12, 8), "19:00", "20:00")
+    assert "S.101" in _libere(client, date(2026, 12, 8), "20:00", "21:00")
+    assert "S.101" in _libere(client, date(2026, 12, 9), "19:00", "20:00")  # miercuri
+
+    # o a doua rezervare peste prima: 409, apoi acceptată cu `forteaza`
+    peste = {**body, "repeta_pana": None, "data": "2026-12-01", "ora_inceput": "19:00", "ora_sfarsit": "21:00"}
+    assert client.post("/api/admin/sali-admin/rezervari", json=peste).status_code == 409
+    assert client.post("/api/admin/sali-admin/rezervari", json={**peste, "forteaza": True}).status_code == 200
+
+    gresit = {**body, "ora_inceput": "20:00", "ora_sfarsit": "18:00"}
+    assert client.post("/api/admin/sali-admin/rezervari", json=gresit).status_code == 422
+
+    lista = client.get("/api/admin/sali-admin").json()
+    assert len(lista["rezervari"]) == 2 and next(s for s in lista["sali"] if s["nume"] == "S.102")["blocata"]
+    assert client.delete(f"/api/admin/sali-admin/rezervari/{rid}").json() == {"ok": True}
+
+
+def _eveniment(**kw):
+    return {"titlu": "Eveniment", "inceput": "2026-11-26T18:00", "sfarsit": "2026-11-26T20:00", **kw}
+
+
+def test_eveniment_cu_sala_rezerva_si_elibereaza(client, date_baza):
+    s101 = _id_sala(date_baza, "S.101")
+    r = client.post("/api/admin/calendar", json=_eveniment(titlu="Seară de jocuri", id_sala=s101))
+    assert r.status_code == 200, r.text
+    ev = r.json()
+    assert ev["sala"]["nume"] == "S.101" and ev["loc"] is None
+    joi = date(2026, 11, 26)
+    assert "S.101" not in _libere(client, joi, "19:00", "20:00")
+
+    # pe mai multe zile nu se poate rezerva o sală
+    lung = _eveniment(id_sala=s101, sfarsit="2026-11-28T20:00")
+    assert client.put(f"/api/admin/calendar/{ev['id']}", json=lung).status_code == 422
+
+    # fără sală: rezervarea dispare
+    client.put(f"/api/admin/calendar/{ev['id']}", json=_eveniment(titlu="Seară de jocuri", loc="Cafeneaua"))
+    assert "S.101" in _libere(client, joi, "19:00", "20:00")
+
+    client.put(f"/api/admin/calendar/{ev['id']}", json=_eveniment(id_sala=s101))
+    assert client.delete(f"/api/admin/calendar/{ev['id']}").json() == {"ok": True}
+    assert date_baza.scalar(select(func.count()).select_from(RezervareSala)) == 0
+    assert "S.101" in _libere(client, joi, "19:00", "20:00")
+
+
+def test_calendar_public_pe_grupuri(client, date_baza):
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Balul bobocilor"))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Pentru anul 1", public=False, publicuri=[{"tip": "an", "valoare": "licenta:1"}]))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Pentru absolvenți", public=False, publicuri=[{"tip": "terminal"}]))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Ședință voluntari", public=False, publicuri=[{"tip": "rol", "valoare": "asmi-member"}]))
+    fara_grup = client.post("/api/admin/calendar", json=_eveniment(public=False, publicuri=[]))
+    assert fara_grup.status_code == 422
+
+    def titluri(cookie: str | None) -> set[str]:
+        client.cookies.clear()
+        if cookie:
+            client.cookies.set(COOKIE_NAME, cookie)
+        r = client.get("/api/calendar", params={"luna": "2026-11"})
+        assert r.status_code == 200, r.text
+        return {e["titlu"] for e in r.json()["evenimente"]}
+
+    _student(date_baza, "boboc", "grupa-141")
+    _student(date_baza, "absolvent", "grupa-341")
+    assert titluri(None) == {"Balul bobocilor"}
+    assert titluri(_cookie("boboc")) == {"Balul bobocilor", "Pentru anul 1"}
+    assert titluri(_cookie("absolvent")) == {"Balul bobocilor", "Pentru absolvenți"}
+    assert titluri(_cookie("fara-grupa", ["asmi-member"])) == {"Balul bobocilor", "Ședință voluntari"}
+    assert len(titluri(_cookie("sef", admin=True))) == 4
+
+    grila = client.get("/api/calendar", params={"luna": "2026-11"}).json()
+    assert grila["start"] == "2026-10-26" and grila["sfarsit"] == "2026-12-06" and len(grila["saptamani"]) == 6
+    assert client.get("/api/calendar", params={"luna": "2026-13"}).status_code == 422
+
+
+def test_cauta_sali_libere_pentru_rezervare(client, date_baza):
+    s101 = _id_sala(date_baza, "S.101")
+    client.post("/api/admin/sali-admin/rezervari", json={
+        "id_sala": s101, "data": "2026-12-01", "ora_inceput": "18:00", "ora_sfarsit": "20:00", "motiv": "Ședință"})
+
+    def libere(**kw) -> dict[str, bool]:
+        params = {"data": "2026-11-24", "ora_inceput": "19:00", "ora_sfarsit": "20:00", **kw}
+        r = client.get("/api/admin/sali-admin/libere", params=params)
+        assert r.status_code == 200, r.text
+        return {s["nume"]: s["libera"] for s in r.json()["sali"]}
+
+    assert libere() == {"S.101": True, "S.102": True}
+    # săptămânal din 24.11 se ciocnește cu rezervarea de marți 01.12
+    assert libere(repeta_pana="2026-12-15") == {"S.101": False, "S.102": True}
+    assert libere(data="2026-12-01") == {"S.101": False, "S.102": True}
+    assert client.get("/api/admin/sali-admin/libere", params={
+        "data": "2026-12-01", "ora_inceput": "20:00", "ora_sfarsit": "19:00"}).status_code == 422
+
+
+def test_rezervare_vizibila_in_calendar_si_pe_sala(client, date_baza):
+    s101 = _id_sala(date_baza, "S.101")
+    baza = {"id_sala": s101, "data": "2026-11-24", "ora_inceput": "18:00", "ora_sfarsit": "20:00",
+            "repeta_pana": "2026-12-08"}
+    r = client.post("/api/admin/sali-admin/rezervari", json={
+        **baza, "motiv": "Training anul 1", "in_calendar": True, "in_orar_sala": True,
+        "public": False, "publicuri": [{"tip": "an", "valoare": "licenta:1"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["publicuri"][0]["eticheta"] == "Licență anul 1"
+    client.post("/api/admin/sali-admin/rezervari", json={
+        **baza, "id_sala": _id_sala(date_baza, "S.102"), "motiv": "Ascunsă"})
+    privat_fara_grup = {**baza, "data": "2027-01-05", "repeta_pana": None, "public": False, "publicuri": []}
+    assert client.post("/api/admin/sali-admin/rezervari", json=privat_fara_grup).status_code == 422
+
+    _student(date_baza, "boboc", "grupa-141")
+    _student(date_baza, "absolvent", "grupa-341")
+
+    def vede(cookie: str | None) -> tuple[list[str], list[str]]:
+        client.cookies.clear()
+        if cookie:
+            client.cookies.set(COOKIE_NAME, cookie)
+        cal = client.get("/api/calendar", params={"luna": "2026-11"}).json()["evenimente"]
+        sala = client.get("/api/orar/sala/s-101")
+        assert sala.status_code == 200, sala.text
+        return [e["inceput"] for e in cal], [x["motiv"] for x in sala.json()["rezervari"]]
+
+    assert vede(None) == ([], [])
+    assert vede(_cookie("absolvent")) == ([], [])
+    # grila lui noiembrie ține până duminică 06.12: marțile 24.11 și 01.12
+    cal, sala = vede(_cookie("boboc"))
+    assert cal == ["2026-11-24T18:00", "2026-12-01T18:00"] and sala == ["Training anul 1"]

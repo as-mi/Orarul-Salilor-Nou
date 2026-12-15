@@ -1,0 +1,293 @@
+"""Acțiunea „Citire de pe site”: linkurile FMI → citire (OCR) → coada de verificare → import.
+
+Citirea propriu-zisă o face serviciul `cititor` (`app.citire_web.worker`), fiindcă durează minute
+și are nevoie de Chromium. Aici doar se cere, se urmărește, se corectează și se importă, prin
+aceeași cale ca un CSV încărcat. Nimic nu pornește singur.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from ..citire_web import site_fmi
+from ..citire_web.csv_din_citire import csv_din_randuri
+from ..citire_web.linkuri import valideaza_link
+from ..citire_web.worker import director_citire
+from ..db.engine import get_db
+from ..db.models import CitireRand, CitireWeb
+from ..domain.an_universitar import valideaza_an
+from ..importuri.csv_orar import Problema, construieste_plan
+from .deps import cere_permisiune
+from .incarcare import aplica_plan, previzualizare_plan
+
+router = APIRouter(tags=["admin: citire de pe site"])
+#: Pornirea unei citiri și importul ei; coada de verificare e deschisă și pentru „review”.
+INCARCARE = [Depends(cere_permisiune("incarcare"))]
+
+#: Sub pragul ăsta o activitate intră în coada de verificare, ca în aplicația veche.
+PRAG_INCREDERE = 0.75
+CAMPURI = ("formatiune", "zi", "ore", "profesor", "materie", "tip", "frecventa", "saptamani", "semigrupa", "sala")
+
+
+def _nesigur():  # noqa: ANN202  # expresie SQL
+    return or_(CitireRand.incredere < PRAG_INCREDERE, CitireRand.nesigure != "", CitireRand.materie == "")
+
+
+def _citire(db: Session, id_citire: int) -> CitireWeb:
+    c = db.get(CitireWeb, id_citire)
+    if c is None:
+        raise HTTPException(404, "citirea nu există")
+    return c
+
+
+def _gata(db: Session, id_citire: int) -> CitireWeb:
+    c = _citire(db, id_citire)
+    if c.stare != "gata":
+        raise HTTPException(409, "citirea nu s-a terminat")
+    return c
+
+
+def _rand_json(r: CitireRand) -> dict:
+    return {
+        "id": r.id_rand,
+        **{c: getattr(r, c) for c in CAMPURI},
+        "incredere": round(r.incredere, 3),
+        "nesigure": [x for x in r.nesigure.split(",") if x],
+        "pagina": r.pagina,
+        "confirmat": r.confirmat,
+        "omis": r.omis,
+    }
+
+
+def _citire_json(db: Session, c: CitireWeb) -> dict:
+    baza = select(func.count()).select_from(CitireRand).where(CitireRand.id_citire == c.id_citire)
+    return {
+        "id": c.id_citire,
+        "an": c.an_univ,
+        "semestru": c.semestru,
+        "url_grupe": c.url_grupe,
+        "url_profesori": c.url_profesori,
+        "stare": c.stare,
+        "progres": c.progres,
+        "eroare": c.eroare,
+        "raport": [x for x in (c.raport or "").split("\n") if x],
+        "creat_la": c.creat_la.isoformat(),
+        "terminat_la": c.terminat_la.isoformat() if c.terminat_la else None,
+        "creat_de": c.creat_de,
+        "randuri": db.scalar(baza) or 0,
+        "omise": db.scalar(baza.where(CitireRand.omis.is_(True))) or 0,
+        "de_verificat": db.scalar(
+            baza.where(_nesigur(), CitireRand.confirmat.is_(False), CitireRand.omis.is_(False))
+        ) or 0,
+    }
+
+
+@router.get("/citire-web/linkuri", dependencies=INCARCARE)
+def linkuri() -> dict:
+    """Ce publică acum FMI. Se citește doar când apasă adminul, nu periodic."""
+    try:
+        stare = site_fmi.parseaza(site_fmi.descarca())
+    except Exception as e:  # noqa: BLE001  # rețeaua sau site-ul: mesaj pentru admin
+        raise HTTPException(502, f"pagina FMI nu se poate citi: {e}") from e
+    semestre: dict[int, dict[str, Any]] = {}
+    for s in stare.surse:
+        rand = semestre.setdefault(s.semestru, {"semestru": s.semestru})
+        rand[s.fel] = {"url": s.url, "actualizat": s.actualizat.isoformat() if s.actualizat else None}
+    return {
+        "url": site_fmi.URL_ORAR,
+        "semestre": [semestre[k] for k in sorted(semestre, reverse=True)],
+        "semestru_curent": stare.semestru_curent,
+        "avertismente": stare.avertismente,
+    }
+
+
+class CerereCitire(BaseModel):
+    an: str
+    semestru: int
+    url_grupe: str
+    url_profesori: str
+
+
+@router.post("/citire-web")
+def porneste(cerere: CerereCitire, db: Session = Depends(get_db), user: dict = Depends(cere_permisiune("incarcare"))) -> dict:
+    try:
+        valideaza_an(cerere.an)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if cerere.semestru not in (1, 2):
+        raise HTTPException(422, "semestrul trebuie să fie 1 sau 2")
+    for eticheta, url in (("grupelor", cerere.url_grupe), ("profesorilor", cerere.url_profesori)):
+        if eroare := valideaza_link(url):
+            raise HTTPException(422, f"orarul {eticheta}: {eroare}")
+    if db.scalar(select(CitireWeb).where(CitireWeb.stare.in_(("asteapta", "ruleaza"))).limit(1)):
+        raise HTTPException(409, "o citire e deja în curs; așteaptă să se termine")
+    c = CitireWeb(
+        an_univ=cerere.an.strip(),
+        semestru=cerere.semestru,
+        url_grupe=cerere.url_grupe.strip(),
+        url_profesori=cerere.url_profesori.strip(),
+        stare="asteapta",
+        progres="așteaptă serviciul cititor",
+        creat_la=datetime.now().replace(microsecond=0),
+        creat_de=(user.get("nume") or user.get("email") or "")[:120] or None,
+    )
+    db.add(c)
+    db.commit()
+    return _citire_json(db, c)
+
+
+@router.get("/citire-web")
+def istoric(db: Session = Depends(get_db)) -> list[dict]:
+    return [
+        _citire_json(db, c)
+        for c in db.scalars(select(CitireWeb).order_by(CitireWeb.id_citire.desc()).limit(20))
+    ]
+
+
+@router.get("/citire-web/{id_citire}")
+def stare(id_citire: int, db: Session = Depends(get_db)) -> dict:
+    return _citire_json(db, _citire(db, id_citire))
+
+
+@router.get("/citire-web/{id_citire}/coada")
+def coada(id_citire: int, toate: bool = False, db: Session = Depends(get_db)) -> dict:
+    """Rândurile de verificat (nesigure, neconfirmate, neomise), grupate pe pagină.
+    Cu `toate=true`, și cele deja confirmate sau omise."""
+    _gata(db, id_citire)
+    q = select(CitireRand).where(CitireRand.id_citire == id_citire, _nesigur())
+    if not toate:
+        q = q.where(CitireRand.confirmat.is_(False), CitireRand.omis.is_(False))
+    pagini: dict[str, dict] = {}
+    for r in db.scalars(q.order_by(CitireRand.pagina, CitireRand.id_rand)):
+        p = pagini.setdefault(r.pagina, {"pagina": r.pagina, "formatiune": r.formatiune, "randuri": []})
+        p["randuri"].append(_rand_json(r))
+    return {"prag": PRAG_INCREDERE, "pagini": list(pagini.values())}
+
+
+class CorecturaRand(BaseModel):
+    formatiune: str | None = None
+    zi: str | None = None
+    ore: str | None = None
+    profesor: str | None = None
+    materie: str | None = None
+    tip: str | None = None
+    frecventa: str | None = None
+    saptamani: str | None = None
+    semigrupa: str | None = None
+    sala: str | None = None
+    confirmat: bool | None = None
+    omis: bool | None = None
+
+
+@router.put("/citire-web/{id_citire}/rand/{id_rand}")
+def corecteaza(id_citire: int, id_rand: int, corectura: CorecturaRand, db: Session = Depends(get_db)) -> dict:
+    """Corectează câmpurile unui rând. O corectură îl confirmă, dacă nu se spune altfel."""
+    _gata(db, id_citire)
+    r = db.get(CitireRand, id_rand)
+    if r is None or r.id_citire != id_citire:
+        raise HTTPException(404, "rândul nu există")
+    date = corectura.model_dump(exclude_none=True)
+    schimbat = False
+    for camp in CAMPURI:
+        if camp in date:
+            setattr(r, camp, " ".join(str(date[camp]).split()))
+            schimbat = True
+    if schimbat:
+        r.nesigure = ""
+        r.confirmat = True
+    if "confirmat" in date:
+        r.confirmat = date["confirmat"]
+    if "omis" in date:
+        r.omis = date["omis"]
+    db.commit()
+    return _rand_json(r)
+
+
+@router.post("/citire-web/{id_citire}/confirma-toate")
+def confirma_toate(id_citire: int, db: Session = Depends(get_db)) -> dict:
+    _gata(db, id_citire)
+    n = 0
+    for r in db.scalars(
+        select(CitireRand).where(
+            CitireRand.id_citire == id_citire, CitireRand.confirmat.is_(False), CitireRand.omis.is_(False)
+        )
+    ):
+        r.confirmat = True
+        n += 1
+    db.commit()
+    return {"confirmate": n}
+
+
+@router.get("/citire-web/{id_citire}/decupaj/{id_rand}")
+def decupaj(id_citire: int, id_rand: int, db: Session = Depends(get_db)) -> Response:
+    """Celula rândului, tăiată din captura paginii, ca adminul să vadă ce scrie de fapt."""
+    from PIL import Image
+
+    r = db.get(CitireRand, id_rand)
+    if r is None or r.id_citire != id_citire or not r.pagina or not r.bbox:
+        raise HTTPException(404, "decupajul nu există")
+    radacina = director_citire(id_citire).resolve()
+    cale = (radacina / r.pagina).resolve()
+    if radacina not in cale.parents or not cale.is_file():
+        raise HTTPException(404, "captura paginii nu mai există")
+    try:
+        x0, y0, x1, y1 = (int(v) for v in r.bbox.split(","))
+    except ValueError as e:
+        raise HTTPException(404, "decupajul nu există") from e
+    margine = 12
+    with Image.open(cale) as im:
+        bucata = im.crop((max(0, x0 - margine), max(0, y0 - margine), x1 + margine, y1 + margine))
+        iesire = io.BytesIO()
+        bucata.save(iesire, format="PNG")
+    return Response(iesire.getvalue(), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _randuri(db: Session, id_citire: int) -> list[CitireRand]:
+    return list(
+        db.scalars(select(CitireRand).where(CitireRand.id_citire == id_citire).order_by(CitireRand.id_rand))
+    )
+
+
+@router.get("/citire-web/{id_citire}/export.csv", dependencies=INCARCARE)
+def export_csv(id_citire: int, db: Session = Depends(get_db)) -> Response:
+    c = _gata(db, id_citire)
+    text, _ = csv_din_randuri(_randuri(db, id_citire))
+    nume = f"citire-{c.an_univ}-sem{c.semestru}-{c.id_citire}.csv"
+    return Response(
+        text, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{nume}"'}
+    )
+
+
+def _plan(db: Session, c: CitireWeb):  # noqa: ANN202
+    text, fara_materie = csv_din_randuri(_randuri(db, c.id_citire))
+    plan = construieste_plan(text)
+    if fara_materie:
+        plan.avertismente.insert(
+            0,
+            Problema(0, "materie", f"{fara_materie} activități fără materie au rămas pe dinafară; "
+                     "corectează-le în coada de verificare ca să intre în import"),
+        )
+    return plan, text
+
+
+@router.post("/citire-web/{id_citire}/previzualizare", dependencies=INCARCARE)
+def previzualizare(id_citire: int, db: Session = Depends(get_db)) -> dict:
+    c = _gata(db, id_citire)
+    plan, _ = _plan(db, c)
+    return previzualizare_plan(db, plan, c.an_univ, c.semestru, f"citire web #{c.id_citire}")
+
+
+@router.post("/citire-web/{id_citire}/aplica", dependencies=INCARCARE)
+def aplica(id_citire: int, db: Session = Depends(get_db)) -> dict:
+    c = _gata(db, id_citire)
+    plan, text = _plan(db, c)
+    amprenta = hashlib.sha256(text.encode()).hexdigest()
+    return aplica_plan(db, plan, c.an_univ, c.semestru, c.url_grupe, amprenta, text, fel="web")

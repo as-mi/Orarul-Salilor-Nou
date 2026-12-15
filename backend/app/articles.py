@@ -2,7 +2,7 @@
 
 Cache-ul se reîmprospătează după `TTL` secunde (implicit o oră), deci site-ul ASMI nu e
 interogat la fiecare cerere, dar datele rămân proaspete. Orice eșec (rețea, structură
-schimbată) întoarce ultimul cache bun — nu e o eroare, doar lipsește conținutul.
+schimbată) întoarce ultimul cache bun; nu e o eroare, doar lipsește conținutul.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def articole() -> list[dict]:
         r = httpx.get(URL_ARTICOLE, timeout=15, follow_redirects=True)
         r.raise_for_status()
         data = _parseaza(r.text)
-    except Exception as e:  # noqa: BLE001 — footerul nu trebuie să cadă niciodată
+    except Exception as e:  # noqa: BLE001  # footerul nu trebuie să cadă niciodată
         log.warning("nu am putut citi articolele de pe asmi.ro: %s", e)
         with _lock:
             return _cache["data"]
