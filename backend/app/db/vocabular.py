@@ -46,6 +46,7 @@ CHEI_PERMISIUNE = (
     "structura",
     "tutoriate",
     "utilizatori",
+    "interfata",
 )
 
 FELURI_SURSA = ("csv", "web")
@@ -121,3 +122,17 @@ ROLURI_CALENDAR = {
 
 #: Starea unei sesizări: noua = netratată; rezolvata / respinsa = tratată de cineva.
 STARI_SESIZARE = ("noua", "rezolvata", "respinsa")
+
+# --- „Customizează interfața” ---
+
+#: Unde se aplică o temă: fundalul paginilor sau banda animată de deasupra footerului.
+ZONE_TEMA = ("fundal", "footer")
+#: Ce arată: un desen din aplicație sau o imagine încărcată (FISIER_INTERFATA).
+SURSE_TEMA = ("predefinit", "imagine")
+#: Desenele pixel art din frontend (frontend/src/components/tema/predefinite.tsx).
+TEME_PREDEFINITE = ("sanie", "dubita", "zapada", "valuri", "stele")
+#: model = repetat ca un tapet; traverseaza = trece dintr-o parte în alta; balans = se leagănă pe loc.
+MISCARI_TEMA = ("model", "traverseaza", "balans", "static")
+DIRECTII_TEMA = ("stanga", "dreapta")
+#: Imaginile încărcate: doar formate raster (SVG poate purta script).
+TIPURI_IMAGINE = ("image/png", "image/gif", "image/webp")

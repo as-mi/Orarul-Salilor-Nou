@@ -181,3 +181,35 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cursor-blink, .pixel-bob, .pixel-wave { animation: none; }
 }
+
+/* ── Temele din „Customizează interfața” ───────────────────────────────────
+   Desenul e o imagine de fundal; mișcarea îi mută poziția, în trepte (--pasi), ca la pixel art.
+   --lat / --inalt = mărimea desenului, --durata = o trecere / un ciclu, --y = poziția pe verticală. */
+@keyframes orar-traverseaza {
+  from { background-position-x: calc(var(--lat) * -1); }
+  to { background-position-x: calc(100% + var(--lat)); }
+}
+@keyframes orar-deriva {
+  from { background-position-x: 0; }
+  to { background-position-x: calc(var(--lat) * -1); }
+}
+@keyframes orar-cade {
+  from { background-position-y: 0; }
+  to { background-position-y: var(--inalt); }
+}
+@keyframes orar-balans {
+  0%, 100% { background-position-y: var(--y); }
+  50% { background-position-y: calc(var(--y) - 4px); }
+}
+.tema-traverseaza { animation: orar-traverseaza var(--durata) steps(var(--pasi)) infinite; }
+.tema-deriva { animation: orar-deriva var(--durata) steps(var(--pasi)) infinite; }
+.tema-cade { animation: orar-cade var(--durata) steps(var(--pasi)) infinite; }
+.tema-balans { animation: orar-balans var(--durata) step-end infinite; }
+.tema-invers { animation-direction: reverse; }
+.tema-pixeli { image-rendering: pixelated; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tema-traverseaza, .tema-deriva, .tema-cade, .tema-balans { animation: none; }
+  /* fără mișcare, desenul care traversează stă în mijloc, nu în afara cadrului */
+  .tema-traverseaza { background-position-x: center; }
+}

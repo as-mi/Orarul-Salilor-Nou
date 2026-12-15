@@ -1,0 +1,239 @@
+"""„Customizează interfața” (permisiunea `interfata`): temele pe perioade și imaginile lor."""
+from __future__ import annotations
+
+import hashlib
+import io
+import unicodedata
+import warnings
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from PIL import Image
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db.engine import get_db
+from ..db.models import FisierInterfata, TemaInterfata
+from ..db.vocabular import TEME_PREDEFINITE
+from ..interfata import teme_pe_zi, url_fisier
+from .deps import utilizator_conectat
+
+router = APIRouter(prefix="/interfata", tags=["admin: interfață"])
+
+Sesiune = Annotated[dict[str, Any], Depends(utilizator_conectat)]
+
+#: Imaginile temelor sunt decoruri: 2 MB ajung pentru un GIF pixel art.
+MARIME_MAX = 2 * 1024 * 1024
+#: Formatele acceptate, după conținut (Pillow), nu după nume sau tipul declarat.
+FORMATE = {"PNG": "image/png", "GIF": "image/gif", "WEBP": "image/webp"}
+#: Peste atât, un GIF poate bloca tabul vizitatorului (decodarea e în browser).
+LATURA_MAX = 2048
+CADRE_MAX = 300
+#: Spațiul total al imaginilor din bază.
+SPATIU_TOTAL = 50 * 1024 * 1024
+
+
+def _descrie_tema(t: TemaInterfata) -> dict:
+    return {
+        "id": t.id,
+        "nume": t.nume,
+        "zona": t.zona,
+        "activa": t.activa,
+        "de_la": t.de_la.isoformat(),
+        "pana_la": t.pana_la.isoformat(),
+        "anual": t.anual,
+        "sursa": t.sursa,
+        "cheie_predefinita": t.cheie_predefinita,
+        "id_fisier": t.id_fisier,
+        "text": t.text,
+        "miscare": t.miscare,
+        "directie": t.directie,
+        "durata_s": t.durata_s,
+        "inaltime_px": t.inaltime_px,
+        "estompare": t.estompare,
+        "creat_de": t.creat_de,
+        "actualizat_la": t.actualizat_la.isoformat(timespec="minutes"),
+    }
+
+
+def _descrie_fisier(f: FisierInterfata) -> dict:
+    return {
+        "id": f.id,
+        "nume": f.nume,
+        "tip_mime": f.tip_mime,
+        "marime": f.marime,
+        "latime": f.latime,
+        "inaltime": f.inaltime,
+        "url": url_fisier(f),
+    }
+
+
+class TemaIn(BaseModel):
+    nume: str = Field(max_length=80)
+    zona: Literal["fundal", "footer"]
+    activa: bool = True
+    de_la: date
+    pana_la: date
+    anual: bool = True
+    sursa: Literal["predefinit", "imagine"]
+    cheie_predefinita: Literal[TEME_PREDEFINITE] | None = None  # type: ignore[valid-type]
+    id_fisier: int | None = None
+    text: str | None = Field(default=None, max_length=40)
+    miscare: Literal["model", "traverseaza", "balans", "static"]
+    directie: Literal["stanga", "dreapta"] = "dreapta"
+    durata_s: int = Field(default=20, ge=2, le=600)
+    inaltime_px: int = Field(default=48, ge=16, le=240)
+    estompare: int = Field(default=0, ge=0, le=80)
+
+    @field_validator("nume")
+    @classmethod
+    def _nume(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("dă-i temei un nume")
+        return v
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+    @model_validator(mode="after")
+    def _coerent(self) -> TemaIn:
+        if self.sursa == "predefinit" and self.cheie_predefinita is None:
+            raise ValueError("alege un desen")
+        if self.sursa == "imagine" and self.id_fisier is None:
+            raise ValueError("alege o imagine")
+        if not self.anual and self.pana_la < self.de_la:
+            raise ValueError("perioada se termină înainte să înceapă")
+        return self
+
+
+def _aplica(db: Session, t: TemaInterfata, body: TemaIn, autor: str) -> None:
+    if body.sursa == "imagine" and db.get(FisierInterfata, body.id_fisier) is None:
+        raise HTTPException(422, "imaginea aleasă nu există")
+    valori = body.model_dump()
+    if body.sursa == "predefinit":
+        valori["id_fisier"] = None
+    else:
+        valori["cheie_predefinita"] = None
+    # doar oprirea / pornirea nu e o editare: nu schimbă cine câștigă la perioade egale
+    editata = t.id is None or any(getattr(t, k) != v for k, v in valori.items() if k != "activa")
+    for camp, val in valori.items():
+        setattr(t, camp, val)
+    t.creat_de = t.creat_de or autor
+    if editata:
+        t.actualizat_la = datetime.now()
+
+
+@router.get("")
+def lista(db: Session = Depends(get_db)) -> dict:
+    teme = db.scalars(select(TemaInterfata).order_by(TemaInterfata.zona, TemaInterfata.de_la, TemaInterfata.id))
+    fisiere = db.scalars(select(FisierInterfata).order_by(FisierInterfata.creat_la.desc()))
+    return {
+        "teme": [_descrie_tema(t) for t in teme],
+        "fisiere": [_descrie_fisier(f) for f in fisiere],
+        "predefinite": list(TEME_PREDEFINITE),
+    }
+
+
+@router.get("/calendar")
+def pe_data(data: date = Query(...), db: Session = Depends(get_db)) -> dict:
+    """Ce ar vedea un vizitator în ziua dată: aceeași rezolvare ca ruta publică."""
+    return {"data": data.isoformat(), **teme_pe_zi(db, data)}
+
+
+@router.post("", status_code=201)
+def creeaza(body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
+    t = TemaInterfata()
+    _aplica(db, t, body, (sesiune.get("nume") or "admin")[:120])
+    db.add(t)
+    db.commit()
+    return _descrie_tema(t)
+
+
+@router.put("/{tid}")
+def modifica(tid: int, body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
+    t = db.get(TemaInterfata, tid)
+    if t is None:
+        raise HTTPException(404, "tema nu există")
+    _aplica(db, t, body, (sesiune.get("nume") or "admin")[:120])
+    db.commit()
+    return _descrie_tema(t)
+
+
+@router.delete("/{tid}")
+def sterge(tid: int, db: Session = Depends(get_db)) -> dict:
+    t = db.get(TemaInterfata, tid)
+    if t is None:
+        raise HTTPException(404, "tema nu există")
+    db.delete(t)
+    db.commit()
+    return {"ok": True}
+
+
+def _citeste_imaginea(continut: bytes) -> tuple[str, int, int]:
+    """Tipul și dimensiunile, din conținut. Orice nu e PNG / GIF / WebP valid e refuzat."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(continut)) as im:
+                fmt, (w, h) = im.format, im.size
+                # numără cadrele din antete, fără să le decodeze
+                cadre = getattr(im, "n_frames", 1)
+                im.verify()
+    except Exception as e:  # noqa: BLE001 -- orice eroare de citire înseamnă „nu e o imagine bună”
+        raise HTTPException(422, "fișierul nu e o imagine PNG, GIF sau WebP") from e
+    if fmt not in FORMATE:
+        raise HTTPException(422, "doar imagini PNG, GIF sau WebP")
+    if not (0 < w <= LATURA_MAX and 0 < h <= LATURA_MAX):
+        raise HTTPException(422, f"imaginea trebuie să aibă cel mult {LATURA_MAX}×{LATURA_MAX} pixeli")
+    if cadre > CADRE_MAX:
+        raise HTTPException(422, f"animația are prea multe cadre ({cadre}; cel mult {CADRE_MAX})")
+    return FORMATE[fmt], w, h
+
+
+def _nume_curat(nume: str | None) -> str:
+    """Numele afișat în panou: fără cale și fără caractere de control (un NUL oprește Postgres)."""
+    nume = (nume or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    nume = "".join(c for c in nume if unicodedata.category(c)[0] != "C").strip()
+    return nume[:160] or "imagine"
+
+
+@router.post("/fisiere", status_code=201)
+async def incarca(fisier: Annotated[UploadFile, File()], db: Session = Depends(get_db)) -> dict:
+    continut = await fisier.read(MARIME_MAX + 1)
+    if len(continut) > MARIME_MAX:
+        raise HTTPException(413, f"imaginea e prea mare (cel mult {MARIME_MAX // (1024 * 1024)} MB)")
+    tip, w, h = _citeste_imaginea(continut)
+    amprenta = hashlib.sha256(continut).hexdigest()
+    existent = db.scalar(select(FisierInterfata).where(FisierInterfata.sha256 == amprenta))
+    if existent is not None:
+        return _descrie_fisier(existent)
+    folosit = db.scalar(select(func.coalesce(func.sum(FisierInterfata.marime), 0))) or 0
+    if folosit + len(continut) > SPATIU_TOTAL:
+        raise HTTPException(
+            413, f"spațiul pentru imagini e plin ({SPATIU_TOTAL // (1024 * 1024)} MB); șterge imagini nefolosite"
+        )
+    f = FisierInterfata(
+        nume=_nume_curat(fisier.filename), tip_mime=tip, date=continut, marime=len(continut), latime=w, inaltime=h,
+        sha256=amprenta, creat_la=datetime.now(),
+    )
+    db.add(f)
+    db.commit()
+    return _descrie_fisier(f)
+
+
+@router.delete("/fisiere/{fid}")
+def sterge_fisier(fid: int, db: Session = Depends(get_db)) -> dict:
+    f = db.get(FisierInterfata, fid)
+    if f is None:
+        raise HTTPException(404, "imaginea nu există")
+    folosita = db.scalar(select(TemaInterfata.nume).where(TemaInterfata.id_fisier == fid).limit(1))
+    if folosita is not None:
+        raise HTTPException(409, f"imaginea e folosită de tema „{folosita}”")
+    db.delete(f)
+    db.commit()
+    return {"ok": True}

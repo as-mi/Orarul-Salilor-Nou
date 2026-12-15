@@ -51,6 +51,7 @@ ETICHETE = {
     "structura": "Structura anului universitar",
     "tutoriate": "Responsabil de tutoriate",
     "utilizatori": "Conturi, roluri și permisiuni",
+    "interfata": "Customizează interfața: fundalul și footerul pe perioade",
 }
 
 #: Rolurile locale care se dau din panou. „admin” vine doar din SSO.

@@ -1,0 +1,527 @@
+import { useMemo, useRef, useState, type DragEvent } from 'react'
+import { api, ApiError, useApi } from '../api'
+import { AdminPage, Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
+import { previzualizeaza, reincarcaInterfata, ziLocala, type Miscare, type TemaPublica, type TemeZi, type Zona } from '../../lib/interfata'
+import { ETICHETE_PREDEFINITE, type CheiePredefinita } from '../../components/tema/predefinite'
+import { ScenaFooter, stratTema } from '../../components/tema/Tema'
+
+type Tema = Omit<TemaPublica, 'imagine' | 'id'> & {
+  id: number
+  activa: boolean
+  de_la: string
+  pana_la: string
+  anual: boolean
+  id_fisier: number | null
+  creat_de: string
+  actualizat_la: string
+}
+
+type Fisier = { id: number; nume: string; tip_mime: string; marime: number; latime: number; inaltime: number; url: string }
+
+type Raspuns = { teme: Tema[]; fisiere: Fisier[]; predefinite: CheiePredefinita[] }
+
+type Ciorna = Omit<Tema, 'id' | 'creat_de' | 'actualizat_la'> & { id: number | null }
+
+const ZONE: Record<Zona, string> = { footer: 'Banda footerului', fundal: 'Fundalul paginilor' }
+const MISCARI: Record<Miscare, string> = {
+  traverseaza: 'Trece dintr-o parte în alta',
+  model: 'Repetat ca un model (se deplasează încet)',
+  balans: 'Se leagănă pe loc',
+  static: 'Static',
+}
+const LUNI = ['ian', 'feb', 'mar', 'apr', 'mai', 'iun', 'iul', 'aug', 'sep', 'oct', 'noi', 'dec']
+const CULORI = ['var(--color-gold)', 'var(--color-accent)', 'var(--color-coral)', 'var(--color-grass)', 'var(--color-accent-strong)']
+
+/* Ce se potrivește, implicit, fiecărui desen. */
+const IMPLICITE: Record<CheiePredefinita, Partial<Ciorna>> = {
+  sanie: { zona: 'footer', miscare: 'traverseaza', directie: 'stanga', inaltime_px: 56, durata_s: 18, text: null },
+  dubita: { zona: 'footer', miscare: 'traverseaza', directie: 'dreapta', inaltime_px: 56, durata_s: 18, text: 'CARAVANA EDU' },
+  zapada: { zona: 'fundal', miscare: 'model', inaltime_px: 96, durata_s: 8, text: null },
+  valuri: { zona: 'footer', miscare: 'static', text: null },
+  stele: { zona: 'fundal', miscare: 'static', text: null },
+}
+
+const azi = () => ziLocala()
+
+function ciornaNoua(): Ciorna {
+  const an = new Date().getFullYear()
+  return {
+    id: null, nume: '', zona: 'footer', activa: true, de_la: `${an}-12-01`, pana_la: `${an}-12-31`, anual: true,
+    sursa: 'predefinit', cheie_predefinita: 'sanie', id_fisier: null, text: null, miscare: 'traverseaza',
+    directie: 'stanga', durata_s: 18, inaltime_px: 56, estompare: 0,
+  }
+}
+
+/* Tema-ciornă în forma pe care o desenează site-ul (cu adresa imaginii alese). */
+function caPublica(c: Ciorna, fisiere: Fisier[]): TemaPublica {
+  const f = fisiere.find((x) => x.id === c.id_fisier)
+  return {
+    id: c.id, nume: c.nume || 'Temă fără nume', zona: c.zona, sursa: c.sursa,
+    cheie_predefinita: c.sursa === 'predefinit' ? c.cheie_predefinita : null,
+    imagine: c.sursa === 'imagine' && f ? { url: f.url, latime: f.latime, inaltime: f.inaltime } : null,
+    text: c.text, miscare: c.miscare, directie: c.directie, durata_s: c.durata_s, inaltime_px: c.inaltime_px,
+    estompare: c.estompare,
+  }
+}
+
+const ziLuna = (iso: string) => `${Number(iso.slice(8, 10))} ${LUNI[Number(iso.slice(5, 7)) - 1]}`
+const perioada = (t: { de_la: string; pana_la: string; anual: boolean }) =>
+  t.anual ? `${ziLuna(t.de_la)} → ${ziLuna(t.pana_la)}, în fiecare an` : `${t.de_la} → ${t.pana_la}`
+
+/* „Customizează interfața”: teme pe perioade pentru fundalul paginilor și banda footerului. */
+export function InterfataView({ onPrevizualizare }: { onPrevizualizare: () => void }) {
+  const { data, eroare, reincarca } = useApi<Raspuns>('/api/admin/interfata')
+  const [ciorna, setCiorna] = useState<Ciorna | null>(null)
+
+  const salvat = () => {
+    reincarca()
+    reincarcaInterfata()
+  }
+
+  return (
+    <AdminPage
+      titlu="Customizează interfața"
+      descriere="Fundalul paginilor și banda animată de deasupra footerului, pe perioade: sania lui Moș Crăciun de sărbători, dubița Caravanei EDU primăvara sau imaginile voastre. Când două teme se suprapun, se vede cea cu perioada mai scurtă."
+    >
+      {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {!data ? (
+        <SeIncarca />
+      ) : (
+        <>
+          <PeData />
+          <Cronologie teme={data.teme} />
+          {ciorna ? (
+            <Editor
+              key={ciorna.id ?? 'noua'}
+              initiala={ciorna}
+              fisiere={data.fisiere}
+              predefinite={data.predefinite}
+              onGata={() => {
+                setCiorna(null)
+                salvat()
+              }}
+              onRenunta={() => setCiorna(null)}
+              onPrevizualizare={onPrevizualizare}
+            />
+          ) : (
+            <ListaTeme teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua())} onSchimbat={salvat} />
+          )}
+          <Imagini fisiere={data.fisiere} onSchimbat={reincarca} />
+        </>
+      )}
+    </AdminPage>
+  )
+}
+
+/* Ce vede un vizitator într-o zi aleasă (aceeași rezolvare ca site-ul). */
+function PeData() {
+  const [zi, setZi] = useState(azi())
+  const { data } = useApi<TemeZi & { data: string }>(zi ? `/api/admin/interfata/calendar?data=${zi}` : null)
+  return (
+    <Sectiune titlu="Ce se vede pe data…">
+      <div className="flex flex-wrap items-end gap-4">
+        <Camp eticheta="Data">
+          <input type="date" className={INPUT} value={zi} onChange={(e) => setZi(e.target.value)} />
+        </Camp>
+        {zi && data && (
+          <p className="text-sm text-ink-muted">
+            Footer: <span className="text-ink">{data.footer?.nume ?? 'valurile (implicit)'}</span> · Fundal:{' '}
+            <span className="text-ink">{data.fundal?.nume ?? 'cerul cu stele (implicit)'}</span>
+          </p>
+        )}
+      </div>
+      {zi && data && <Previzualizare fundal={data.fundal} footer={data.footer} />}
+    </Sectiune>
+  )
+}
+
+/* O miniatură a site-ului: fundalul, un card de conținut și banda footerului. */
+function Previzualizare({ fundal, footer }: { fundal: TemaPublica | null; footer: TemaPublica | null }) {
+  const strat = stratTema(fundal, 'fundal')
+  return (
+    <div className="pixel-frame-flat mt-4 overflow-hidden" aria-label="Previzualizare">
+      <div className={`h-40 p-4 ${strat ? strat.className : 'pixel-sky'}`} style={strat?.style}>
+        <div className="pixel-frame max-w-xs bg-surface p-3 text-sm text-ink">
+          <div className="hud text-gold">Orarul grupei</div>
+          Așa arată conținutul peste fundal.
+        </div>
+      </div>
+      <div className="bg-canvas">
+        <ScenaFooter tema={footer} />
+        <div className="border-t-[3px] border-line px-4 py-3 text-xs text-ink-muted">footer</div>
+      </div>
+    </div>
+  )
+}
+
+/* Anul pe două benzi (footer, fundal), cu perioadele temelor; suprapunerile se văd. */
+function Cronologie({ teme }: { teme: Tema[] }) {
+  const zi = (iso: string) => (Date.UTC(2001, Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) - Date.UTC(2001, 0, 1)) / 86_400_000
+  const segmente = (t: Tema): [number, number][] => {
+    if (!t.anual) {
+      const an = String(new Date().getFullYear())
+      if (t.pana_la.slice(0, 4) < an || t.de_la.slice(0, 4) > an) return []
+      const a = t.de_la.slice(0, 4) < an ? 0 : zi(t.de_la)
+      const b = t.pana_la.slice(0, 4) > an ? 364 : zi(t.pana_la)
+      return [[a, b]]
+    }
+    const a = zi(t.de_la)
+    const b = zi(t.pana_la)
+    return a <= b ? [[a, b]] : [[a, 364], [0, b]]
+  }
+  const acum = zi(azi())
+  return (
+    <Sectiune titlu="Anul pe scurt">
+      <div className="space-y-3">
+        {(Object.keys(ZONE) as Zona[]).map((z) => {
+          const aleZonei = teme.filter((t) => t.zona === z)
+          return (
+            <div key={z}>
+              <div className="mb-1 text-xs text-ink-muted">{ZONE[z]}</div>
+              <div className="relative bg-surface-2" style={{ height: Math.max(1, aleZonei.length) * 14 + 6 }}>
+                {aleZonei.map((t, i) =>
+                  segmente(t).map(([a, b], j) => (
+                    <div
+                      key={`${t.id}-${j}`}
+                      title={`${t.nume}: ${perioada(t)}`}
+                      className="absolute h-3"
+                      style={{
+                        left: `${(a / 365) * 100}%`,
+                        width: `${(Math.max(1, b - a + 1) / 365) * 100}%`,
+                        top: 3 + i * 14,
+                        background: CULORI[t.id % CULORI.length],
+                        opacity: t.activa ? 1 : 0.3,
+                      }}
+                    />
+                  )),
+                )}
+                <div className="absolute inset-y-0 w-0.5 bg-ink" style={{ left: `${(acum / 365) * 100}%` }} title="azi" />
+              </div>
+            </div>
+          )
+        })}
+        <div className="grid grid-cols-12 text-center text-[10px] text-ink-muted">
+          {LUNI.map((l) => (
+            <span key={l}>{l}</span>
+          ))}
+        </div>
+      </div>
+    </Sectiune>
+  )
+}
+
+const corpTema = (t: Tema): Omit<Ciorna, 'id'> => {
+  const { id: _id, creat_de: _c, actualizat_la: _a, ...rest } = t
+  return rest
+}
+
+function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
+  teme: Tema[]
+  onEditeaza: (c: Ciorna) => void
+  onNoua: () => void
+  onSchimbat: () => void
+}) {
+  const [lucreaza, setLucreaza] = useState<number | null>(null)
+  const [eroare, setEroare] = useState<string | null>(null)
+
+  async function actiune(t: Tema, fa: () => Promise<unknown>) {
+    setLucreaza(t.id)
+    setEroare(null)
+    try {
+      await fa()
+      onSchimbat()
+    } catch (e) {
+      setEroare(e instanceof ApiError ? e.message : 'Nu s-a putut salva.')
+    } finally {
+      setLucreaza(null)
+    }
+  }
+
+  return (
+    <Sectiune titlu="Temele" actiuni={<Buton varianta="primar" onClick={onNoua}>+ Temă nouă</Buton>}>
+      {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {teme.length === 0 ? (
+        <p className="text-sm text-ink-muted">Nicio temă încă: site-ul arată valurile și cerul cu stele.</p>
+      ) : (
+        <ul className="space-y-3">
+          {teme.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-3 bg-surface-2 px-3 py-2">
+              <span className="h-3 w-3 shrink-0" style={{ background: CULORI[t.id % CULORI.length] }} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-ink">
+                  {t.nume} {!t.activa && <Insigna ton="avertisment">oprită</Insigna>}
+                </div>
+                <div className="text-xs text-ink-muted">
+                  {ZONE[t.zona]} · {perioada(t)} ·{' '}
+                  {t.sursa === 'predefinit' && t.cheie_predefinita ? ETICHETE_PREDEFINITE[t.cheie_predefinita] : 'imagine încărcată'}
+                </div>
+              </div>
+              <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={t.activa}
+                  disabled={lucreaza === t.id}
+                  onChange={(e) => actiune(t, () => api.put(`/api/admin/interfata/${t.id}`, { ...corpTema(t), activa: e.target.checked }))}
+                />
+                activă
+              </label>
+              <Buton disabled={lucreaza === t.id} onClick={() => onEditeaza({ ...corpTema(t), id: t.id })}>Editează</Buton>
+              <Buton
+                varianta="pericol"
+                disabled={lucreaza === t.id}
+                onClick={() => window.confirm(`Ștergi tema „${t.nume}”?`) && actiune(t, () => api.del(`/api/admin/interfata/${t.id}`))}
+              >
+                Șterge
+              </Buton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sectiune>
+  )
+}
+
+function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizualizare }: {
+  initiala: Ciorna
+  fisiere: Fisier[]
+  predefinite: CheiePredefinita[]
+  onGata: () => void
+  onRenunta: () => void
+  onPrevizualizare: () => void
+}) {
+  const [c, setC] = useState<Ciorna>(initiala)
+  const [salveaza, setSalveaza] = useState(false)
+  const [eroare, setEroare] = useState<string | null>(null)
+  const pune = (p: Partial<Ciorna>) => setC((v) => ({ ...v, ...p }))
+  const publica = useMemo(() => caPublica(c, fisiere), [c, fisiere])
+
+  async function trimite() {
+    setSalveaza(true)
+    setEroare(null)
+    const { id, ...corp } = c
+    try {
+      if (id === null) await api.post('/api/admin/interfata', corp)
+      else await api.put(`/api/admin/interfata/${id}`, corp)
+      onGata()
+    } catch (e) {
+      setEroare(e instanceof ApiError ? e.message : 'Nu s-a putut salva.')
+    } finally {
+      setSalveaza(false)
+    }
+  }
+
+  const numar = (camp: 'durata_s' | 'inaltime_px' | 'estompare', min: number, max: number) => (
+    <input
+      type="number"
+      className={INPUT}
+      min={min}
+      max={max}
+      value={c[camp]}
+      onChange={(e) => pune({ [camp]: Math.min(max, Math.max(min, Number(e.target.value) || min)) })}
+    />
+  )
+
+  return (
+    <Sectiune titlu={c.id === null ? 'Temă nouă' : `Editezi „${initiala.nume}”`}>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-4">
+          <Camp eticheta="Nume">
+            <input className={INPUT} maxLength={80} value={c.nume} onChange={(e) => pune({ nume: e.target.value })} placeholder="de ex.: Sania lui Moș Crăciun" />
+          </Camp>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Camp eticheta="Unde">
+              <select className={INPUT} value={c.zona} onChange={(e) => pune({ zona: e.target.value as Zona })}>
+                {(Object.keys(ZONE) as Zona[]).map((z) => <option key={z} value={z}>{ZONE[z]}</option>)}
+              </select>
+            </Camp>
+            <Camp eticheta="Ce arată">
+              <select
+                className={INPUT}
+                value={c.sursa}
+                onChange={(e) => {
+                  const sursa = e.target.value as Ciorna['sursa']
+                  // înapoi la desene: un desen ales, altfel formularul ar arăta unul și ar trimite niciunul
+                  pune(sursa === 'predefinit' ? { sursa, cheie_predefinita: c.cheie_predefinita ?? predefinite[0] ?? 'sanie' } : { sursa })
+                }}
+              >
+                <option value="predefinit">Un desen din aplicație</option>
+                <option value="imagine">O imagine încărcată</option>
+              </select>
+            </Camp>
+          </div>
+          {c.sursa === 'predefinit' ? (
+            <Camp eticheta="Desenul">
+              <select
+                className={INPUT}
+                value={c.cheie_predefinita ?? ''}
+                onChange={(e) => {
+                  const k = e.target.value as CheiePredefinita
+                  pune({ cheie_predefinita: k, ...IMPLICITE[k], nume: c.nume || ETICHETE_PREDEFINITE[k] })
+                }}
+              >
+                {predefinite.map((k) => <option key={k} value={k}>{ETICHETE_PREDEFINITE[k]}</option>)}
+              </select>
+            </Camp>
+          ) : (
+            <Camp eticheta="Imaginea" ajutor="Le încarci mai jos, în „Imagini”.">
+              <select className={INPUT} value={c.id_fisier ?? ''} onChange={(e) => pune({ id_fisier: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">— alege —</option>
+                {fisiere.map((f) => <option key={f.id} value={f.id}>{f.nume} ({f.latime}×{f.inaltime})</option>)}
+              </select>
+            </Camp>
+          )}
+          {c.sursa === 'predefinit' && c.cheie_predefinita === 'dubita' && (
+            <Camp eticheta="Textul de pe dubiță" ajutor="Litere, cifre, spațiu, ! - . (diacriticele devin litera simplă).">
+              <input className={INPUT} maxLength={40} value={c.text ?? ''} onChange={(e) => pune({ text: e.target.value })} />
+            </Camp>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Camp eticheta="De la">
+              <input type="date" className={INPUT} value={c.de_la} onChange={(e) => pune({ de_la: e.target.value })} />
+            </Camp>
+            <Camp eticheta="Până la">
+              <input type="date" className={INPUT} value={c.pana_la} onChange={(e) => pune({ pana_la: e.target.value })} />
+            </Camp>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={c.anual} onChange={(e) => pune({ anual: e.target.checked })} />
+            În fiecare an (contează doar ziua și luna; poate trece peste anul nou)
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Camp eticheta="Mișcarea">
+              <select className={INPUT} value={c.miscare} onChange={(e) => pune({ miscare: e.target.value as Miscare })}>
+                {(Object.keys(MISCARI) as Miscare[]).map((m) => <option key={m} value={m}>{MISCARI[m]}</option>)}
+              </select>
+            </Camp>
+            <Camp eticheta="Direcția">
+              <select className={INPUT} value={c.directie} onChange={(e) => pune({ directie: e.target.value as Ciorna['directie'] })}>
+                <option value="dreapta">spre dreapta</option>
+                <option value="stanga">spre stânga</option>
+              </select>
+            </Camp>
+            <Camp eticheta="Durata unei treceri (secunde)">{numar('durata_s', 2, 600)}</Camp>
+            <Camp eticheta="Înălțimea desenului (px)">{numar('inaltime_px', 16, 240)}</Camp>
+            <Camp eticheta="Estompare (%)" ajutor="Un văl peste desen, ca textul să rămână lizibil.">{numar('estompare', 0, 80)}</Camp>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={c.activa} onChange={(e) => pune({ activa: e.target.checked })} />
+            Activă
+          </label>
+        </div>
+
+        <div className="space-y-3">
+          <div className="hud text-accent">Previzualizare</div>
+          <Previzualizare fundal={c.zona === 'fundal' ? publica : null} footer={c.zona === 'footer' ? publica : null} />
+          <p className="text-xs text-ink-muted">
+            Previzualizarea pe site arată tema doar în browserul tău, până apeși „Ieși”; nu se publică nimic.
+          </p>
+        </div>
+      </div>
+      {eroare && <div className="mt-4"><Mesaj ton="eroare">{eroare}</Mesaj></div>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Buton varianta="primar" disabled={salveaza} onClick={trimite}>{salveaza ? 'Se salvează…' : 'Salvează'}</Buton>
+        <Buton
+          onClick={() => {
+            previzualizeaza(publica)
+            onPrevizualizare()
+          }}
+        >
+          Previzualizează pe site
+        </Buton>
+        <Buton onClick={onRenunta}>Renunță</Buton>
+      </div>
+    </Sectiune>
+  )
+}
+
+/* Imaginile încărcate (PNG, GIF, WebP; cel mult 2 MB). */
+function Imagini({ fisiere, onSchimbat }: { fisiere: Fisier[]; onSchimbat: () => void }) {
+  const [lucreaza, setLucreaza] = useState(false)
+  const [eroare, setEroare] = useState<string | null>(null)
+  const [peste, setPeste] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  async function trimite(lista: FileList | null) {
+    if (!lista?.length) return
+    setLucreaza(true)
+    setEroare(null)
+    try {
+      for (const f of Array.from(lista)) {
+        const d = new FormData()
+        d.append('fisier', f)
+        await api.form('/api/admin/interfata/fisiere', d)
+      }
+      onSchimbat()
+    } catch (e) {
+      setEroare(e instanceof ApiError ? e.message : 'Nu s-a putut încărca.')
+    } finally {
+      setLucreaza(false)
+      if (input.current) input.current.value = ''
+    }
+  }
+
+  async function sterge(f: Fisier) {
+    if (!window.confirm(`Ștergi imaginea „${f.nume}”?`)) return
+    setEroare(null)
+    try {
+      await api.del(`/api/admin/interfata/fisiere/${f.id}`)
+      onSchimbat()
+    } catch (e) {
+      setEroare(e instanceof ApiError ? e.message : 'Nu s-a putut șterge.')
+    }
+  }
+
+  const drop = (e: DragEvent) => {
+    e.preventDefault()
+    setPeste(false)
+    trimite(e.dataTransfer.files)
+  }
+
+  return (
+    <Sectiune titlu="Imagini">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault()
+          setPeste(true)
+        }}
+        onDragLeave={() => setPeste(false)}
+        onDrop={drop}
+        className={`pixel-frame-flat flex flex-col items-center gap-3 px-4 py-6 text-center text-sm ${peste ? 'bg-surface-2 text-gold' : 'text-ink-muted'}`}
+      >
+        <p>Trage aici un GIF, PNG sau WebP (cel mult 2 MB), de preferat pixel art pe fundal transparent.</p>
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/gif,image/webp"
+          multiple
+          className="sr-only"
+          id="incarca-imagine-tema"
+          onChange={(e) => trimite(e.target.files)}
+        />
+        <label
+          htmlFor="incarca-imagine-tema"
+          className="pixel-frame pixel-press inline-flex min-h-11 cursor-pointer items-center bg-surface-2 px-4 py-2 text-sm font-semibold text-ink hover:text-gold"
+        >
+          {lucreaza ? 'Se încarcă…' : 'Alege fișiere'}
+        </label>
+      </div>
+      {eroare && <div className="mt-3"><Mesaj ton="eroare">{eroare}</Mesaj></div>}
+      {fisiere.length > 0 && (
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {fisiere.map((f) => (
+            <li key={f.id} className="space-y-2 bg-surface-2 p-2">
+              <div className="flex h-24 items-center justify-center bg-canvas">
+                <img src={f.url} alt="" className="tema-pixeli max-h-20 max-w-full" />
+              </div>
+              <div className="truncate text-xs text-ink" title={f.nume}>{f.nume}</div>
+              <div className="text-xs text-ink-muted">{f.latime}×{f.inaltime} · {Math.ceil(f.marime / 1024)} KB</div>
+              <button type="button" onClick={() => sterge(f)} className="min-h-11 text-xs text-coral hover:text-gold">
+                șterge
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sectiune>
+  )
+}

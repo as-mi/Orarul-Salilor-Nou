@@ -19,6 +19,9 @@ import { ADMIN_NAV, AdminPanel, AdminTabs, navPentru, type AdminView } from './A
 import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
 import { SesizariView } from '../admin/sesizari/SesizariView'
+import { InterfataView } from '../admin/interfata/InterfataView'
+import { iesiDinPrevizualizare, useInterfata } from '../lib/interfata'
+import { stratTema } from './tema/Tema'
 import { IncarcareView } from '../admin/incarcare/IncarcareView'
 import { CitireWebView } from '../admin/citire/CitireWebView'
 import { SchemaView } from '../admin/schema/SchemaView'
@@ -45,6 +48,8 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
   const [adminCollapsed, setAdminCollapsed] = useState(true)
 
   const nav = navPentru(user)
+  const tema = useInterfata()
+  const fundal = stratTema(tema.fundal, 'fundal')
   // secțiunea aleasă trebuie să fie printre cele permise (de ex. după un rol retras)
   const view: AdminView = nav.some((n) => n.id === adminView) ? adminView : (nav[0]?.id ?? 'overview')
   const mainCollapsed = adminOpen ? adminCollapsed : collapsed
@@ -152,6 +157,16 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar user={user} loading={loading} onMenu={() => setMobileOpen(true)} />
+        {tema.previzualizare && (
+          <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-gold px-4 py-2 text-sm text-void">
+            <span>
+              Previzualizare: <strong>{tema.previzualizare.nume}</strong> — doar tu o vezi; nu e publicată.
+            </span>
+            <button type="button" onClick={iesiDinPrevizualizare} className="min-h-11 font-semibold underline">
+              Ieși din previzualizare
+            </button>
+          </div>
+        )}
         {adminOpen && (
           <AdminTabs
             nav={nav}
@@ -160,7 +175,13 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
             onClose={() => setAdminOpen(false)}
           />
         )}
-        <main ref={main} id="continut" tabIndex={-1} className="pixel-sky flex-1 overflow-y-auto focus:outline-none">
+        <main
+          ref={main}
+          id="continut"
+          tabIndex={-1}
+          className={`flex-1 overflow-y-auto focus:outline-none ${fundal ? fundal.className : 'pixel-sky'}`}
+          style={fundal?.style}
+        >
           <div className="flex min-h-full flex-col">
             <div className="flex-1">
               {adminOpen ? (
@@ -175,6 +196,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
                   schema: <SchemaView />,
                   users: <AdminUsers />,
                   sesizari: <SesizariView />,
+                  interfata: <InterfataView onPrevizualizare={() => setAdminOpen(false)} />,
                 }[view]
               ) : (
                 pagina()

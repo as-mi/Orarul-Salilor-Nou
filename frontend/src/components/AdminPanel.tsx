@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { poate, type UserInfo } from '../lib/api'
-import { AlertIcon, CalendarIcon, CheckIcon, CloseIcon, DatabaseIcon, GridIcon, PeopleIcon, RoomIcon, UploadIcon, WandIcon } from './icons'
+import { AlertIcon, CalendarIcon, CheckIcon, CloseIcon, DatabaseIcon, GridIcon, PeopleIcon, RoomIcon, SettingsIcon, UploadIcon, WandIcon } from './icons'
 
-export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'sesizari'
+export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'sesizari' | 'interfata'
 
 type NavItem = { id: AdminView; label: string; scurt: string; icon: ReactNode; acces: (u: UserInfo) => boolean }
 
@@ -19,6 +19,8 @@ export const ADMIN_NAV: NavItem[] = [
   { id: 'calendar', label: 'Calendar ASMI', scurt: 'Calendar', icon: <CalendarIcon className="h-4 w-4" />, acces: (u) => poate(u, 'evenimente') },
   { id: 'schema', label: 'Schema bazei de date', scurt: 'Schema', icon: <DatabaseIcon className="h-4 w-4" />, acces: (u) => u.e_admin },
   { id: 'users', label: 'Utilizatori', scurt: 'Utilizatori', icon: <PeopleIcon className="h-4 w-4" />, acces: (u) => poate(u, 'utilizatori') },
+  // ultima, jos de tot: aspectul site-ului pe perioade
+  { id: 'interfata', label: 'Customizează interfața', scurt: 'Interfață', icon: <SettingsIcon className="h-4 w-4" />, acces: (u) => poate(u, 'interfata') },
 ]
 
 /* Secțiunile pe care le vede un cont. */

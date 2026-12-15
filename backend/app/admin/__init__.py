@@ -8,6 +8,7 @@ from .citire_web import router as citire_web
 from .deps import cere_admin, cere_panou, cere_permisiune
 from .generator import router as generator
 from .incarcare import router as incarcare
+from .interfata import router as interfata
 from .overview import router as overview
 from .sali import router as sali
 from .schema import router as schema
@@ -35,5 +36,6 @@ for r, garda in (
     (calendar, cere_permisiune("evenimente")),
     (utilizatori, cere_permisiune("utilizatori")),
     (sesizari, cere_permisiune("sesizari")),
+    (interfata, cere_permisiune("interfata")),
 ):
     router.include_router(r, dependencies=[Depends(garda)] if garda else [])

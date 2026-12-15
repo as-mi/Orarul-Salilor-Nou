@@ -1,13 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
+import { useInterfata } from '../lib/interfata'
+import { ScenaFooter } from './tema/Tema'
 
 type Articol = { titlu: string; url: string }
-
-/* trei rânduri de valuri pixel: mărimea pixelului, poziția și viteza diferă */
-const VALURI: { clasa: string; stil: CSSProperties }[] = [
-  { clasa: 'bg-accent/35', stil: { '--wave-px': '8px', top: 0, animationDuration: '6s' } as CSSProperties },
-  { clasa: 'bg-ink/60', stil: { '--wave-px': '4px', top: 18, animationDuration: '2.4s' } as CSSProperties },
-  { clasa: 'bg-accent', stil: { '--wave-px': '6px', top: 8, animationDuration: '4s' } as CSSProperties },
-]
 
 const TITLU = 'hud mb-3 text-accent'
 const LINK = 'text-ink-muted hover:text-gold'
@@ -15,6 +10,7 @@ const LINK = 'text-ink-muted hover:text-gold'
 export function Footer() {
   const [articole, setArticole] = useState<Articol[]>([])
   const [incarcate, setIncarcate] = useState(false)
+  const { footer } = useInterfata()
 
   useEffect(() => {
     fetch('/api/articles', { credentials: 'same-origin' })
@@ -28,12 +24,8 @@ export function Footer() {
 
   return (
     <footer>
-      {/* valuri pixel animate, intercalate */}
-      <div className="relative h-12 overflow-hidden" aria-hidden="true">
-        {VALURI.map((v) => (
-          <div key={v.clasa} className={`pixel-wave ${v.clasa}`} style={v.stil} />
-        ))}
-      </div>
+      {/* valurile pixel sau tema perioadei („Customizează interfața”) */}
+      <ScenaFooter tema={footer} />
 
       <div className="border-t-[3px] border-line bg-canvas pb-5 pt-6">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-x-6 min-[420px]:grid-cols-2 gap-y-8 px-5 md:px-8 lg:grid-cols-4">
