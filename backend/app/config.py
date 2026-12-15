@@ -22,6 +22,8 @@ class Config:
     #: Utilizatorul demo (ORAR_DEV_USER) e și admin, ca panoul de admin să meargă fără Keycloak.
     dev_admin: bool
     database_url: str
+    #: Proxy-urile (IP-uri sau nume de host) de la care credem X-Forwarded-For, ex. `frontend`.
+    proxy_ips: tuple[str, ...] = ()
 
     @property
     def sso_enabled(self) -> bool:
@@ -53,6 +55,7 @@ def _build_config() -> Config:
         database_url=os.getenv(
             "ORAR_DATABASE_URL", "postgresql+psycopg://orar:orar@localhost:5432/orar"
         ).strip(),
+        proxy_ips=tuple(x.strip() for x in os.getenv("ORAR_PROXY_IPS", "").split(",") if x.strip()),
     )
 
 

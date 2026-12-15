@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
 from ..db.models import Grupa, Materie, Ora, Profesor, Sala, SursaOrar
+from .sesizari import numar_noi
 from .structura import termene
 
 router = APIRouter(tags=["admin: overview"])
@@ -45,6 +46,7 @@ def overview(db: Session = Depends(get_db)) -> dict:
         "termene": termene(db, date.today()),
         "numere": {
             "ore": numar(Ora),
+            "sesizari_noi": numar_noi(db),
             "grupe": numar(Grupa),
             "sali": numar(Sala),
             "profesori": numar(Profesor),

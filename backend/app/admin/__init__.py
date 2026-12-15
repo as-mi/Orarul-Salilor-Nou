@@ -11,6 +11,7 @@ from .incarcare import router as incarcare
 from .overview import router as overview
 from .sali import router as sali
 from .schema import router as schema
+from .sesizari import router as sesizari
 from .structura import router as structura
 from .utilizatori import router as utilizatori
 
@@ -33,5 +34,6 @@ for r, garda in (
     (sali, cere_permisiune("evenimente")),
     (calendar, cere_permisiune("evenimente")),
     (utilizatori, cere_permisiune("utilizatori")),
+    (sesizari, cere_permisiune("sesizari")),
 ):
     router.include_router(r, dependencies=[Depends(garda)] if garda else [])

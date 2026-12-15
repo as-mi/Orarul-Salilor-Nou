@@ -39,6 +39,8 @@ services:
       ORAR_BACKEND_URL: ${ORAR_BACKEND_URL:-http://localhost:8347}
       ORAR_FRONTEND_URL: ${ORAR_FRONTEND_URL:-http://localhost:5173}
       ORAR_DEV_USER: ${ORAR_DEV_USER:-1}
+      # proxy-ul de la care backendul crede X-Forwarded-For (limitarea sesizărilor pe IP)
+      ORAR_PROXY_IPS: ${ORAR_PROXY_IPS:-frontend}
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "localhost:host-gateway"

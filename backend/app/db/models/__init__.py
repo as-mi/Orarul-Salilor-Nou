@@ -8,6 +8,7 @@ from .citire import CitireRand, CitireWeb
 from .conturi import PermisiuneModel, SsoSesiune, User
 from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .orar import Ora, OraGrupa, OraProfesor
+from .sesizari import Sesizare
 from .timp import AncoraSaptamana, Setare, StructuraAn, SursaOrar, VersiuneOrar
 
 __all__ = [
@@ -40,6 +41,7 @@ __all__ = [
     "RezervareSala",
     "Profesor",
     "Sala",
+    "Sesizare",
     "Setare",
     "SsoSesiune",
     "StructuraAn",

@@ -10,7 +10,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      '/api': { target: backend, changeOrigin: true },
+      // xfwd: proxy-ul adaugă IP-ul vizitatorului în X-Forwarded-For (limitarea sesizărilor)
+      '/api': { target: backend, changeOrigin: true, xfwd: true },
       '/auth': { target: backend, changeOrigin: true },
     },
   },

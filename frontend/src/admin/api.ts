@@ -31,7 +31,7 @@ export type Overview = {
   perioada: { an: string; semestru: number; implicita: boolean } | null
   ultimul_import: { an: string; semestru: number; sursa: string; ingestat_la: string | null } | null
   termene: Termen[]
-  numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii', number>
+  numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii' | 'sesizari_noi', number>
 }
 
 export type Problema = { linie: number | null; coloana: string | null; mesaj: string }

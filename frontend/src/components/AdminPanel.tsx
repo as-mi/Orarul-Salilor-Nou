@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { poate, type UserInfo } from '../lib/api'
-import { CalendarIcon, CheckIcon, CloseIcon, DatabaseIcon, GridIcon, PeopleIcon, RoomIcon, UploadIcon, WandIcon } from './icons'
+import { AlertIcon, CalendarIcon, CheckIcon, CloseIcon, DatabaseIcon, GridIcon, PeopleIcon, RoomIcon, UploadIcon, WandIcon } from './icons'
 
-export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users'
+export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'sesizari'
 
 type NavItem = { id: AdminView; label: string; scurt: string; icon: ReactNode; acces: (u: UserInfo) => boolean }
 
@@ -10,6 +10,7 @@ type NavItem = { id: AdminView; label: string; scurt: string; icon: ReactNode; a
    din backend (app/admin/__init__.py): o secțiune fără drept nici nu apare. */
 export const ADMIN_NAV: NavItem[] = [
   { id: 'overview', label: 'Overview', scurt: 'Overview', icon: <GridIcon className="h-4 w-4" />, acces: (u) => u.are_panou },
+  { id: 'sesizari', label: 'Sesizări', scurt: 'Sesizări', icon: <AlertIcon className="h-4 w-4" />, acces: (u) => poate(u, 'sesizari') },
   { id: 'incarcare', label: 'Încărcare orar', scurt: 'Încărcare', icon: <UploadIcon className="h-4 w-4" />, acces: (u) => poate(u, 'incarcare') },
   { id: 'citire', label: 'Citire de pe site', scurt: 'Citire', icon: <CheckIcon className="h-4 w-4" />, acces: (u) => poate(u, 'incarcare') || poate(u, 'review') },
   { id: 'structura', label: 'Structura anului', scurt: 'Structura', icon: <CalendarIcon className="h-4 w-4" />, acces: (u) => poate(u, 'structura') },

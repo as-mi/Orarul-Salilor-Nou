@@ -6,6 +6,7 @@ import type { Activitate, Orar, RaspunsGrupaMea, RezervarePublica } from './api'
 import { dataLunga } from '../calendar/api'
 import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
 import { Personalizare, usePersonalizare } from './Personalizare'
+import { RaporteazaProblema } from './RaporteazaProblema'
 
 type Filtru = 'toate' | 'curenta' | 'SI' | 'SP'
 
@@ -94,6 +95,7 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
               <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
             </section>
           )}
+          <RaporteazaProblema key={`${context}/${slug}`} context={context} slug={slug} activitati={data.activitati} logat={!!logat || !!meu} />
           {data.rezervari && data.rezervari.length > 0 && <RezervariSala rezervari={data.rezervari} />}
           <LegendaMaterii activitati={afisate} culori={culori} />
           <p className="text-xs text-ink-muted">

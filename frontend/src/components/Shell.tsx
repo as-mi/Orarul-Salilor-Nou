@@ -18,6 +18,7 @@ import { Footer } from './Footer'
 import { ADMIN_NAV, AdminPanel, AdminTabs, navPentru, type AdminView } from './AdminPanel'
 import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
+import { SesizariView } from '../admin/sesizari/SesizariView'
 import { IncarcareView } from '../admin/incarcare/IncarcareView'
 import { CitireWebView } from '../admin/citire/CitireWebView'
 import { SchemaView } from '../admin/schema/SchemaView'
@@ -173,6 +174,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
                   calendar: <CalendarAdminView />,
                   schema: <SchemaView />,
                   users: <AdminUsers />,
+                  sesizari: <SesizariView />,
                 }[view]
               ) : (
                 pagina()

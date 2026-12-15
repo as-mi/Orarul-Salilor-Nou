@@ -20,6 +20,15 @@ export function AdminOverview({ onNavigate, vizibile }: { onNavigate: (v: AdminV
             <MesajTermen key={t.an} t={t} />
           ))}
 
+          {vizibile.includes('sesizari') && data.numere.sesizari_noi > 0 && (
+            <Mesaj ton="avertisment">
+              <span className="flex flex-wrap items-center justify-between gap-3">
+                {data.numere.sesizari_noi === 1 ? 'O sesizare nouă' : `${data.numere.sesizari_noi} sesizări noi`} de la vizitatori.
+                {spre('sesizari', 'Vezi sesizările')}
+              </span>
+            </Mesaj>
+          )}
+
           <div className="grid gap-6 md:grid-cols-2">
             <Sectiune
               titlu="Orarul afișat"

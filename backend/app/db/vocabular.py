@@ -116,3 +116,8 @@ ROLURI_CALENDAR = {
     "asmi-member": "Voluntari ASMI",
     "decanat": "Decanat",
 }
+
+# --- Sesizările vizitatorilor ---
+
+#: Starea unei sesizări: noua = netratată; rezolvata / respinsa = tratată de cineva.
+STARI_SESIZARE = ("noua", "rezolvata", "respinsa")
