@@ -15,7 +15,7 @@ import { SaliAdminView } from '../admin/sali/SaliAdminView'
 import { LibereView } from '../orar/LibereView'
 import type { Tab } from '../orar/Cautare'
 import { Footer } from './Footer'
-import { ADMIN_NAV, AdminPanel, AdminTabs, navPentru, type AdminView } from './AdminPanel'
+import { ADMIN_NAV, AdminPanel, AdminTabs, deschise, navPentru, type AdminView } from './AdminPanel'
 import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
 import { SesizariView } from '../admin/sesizari/SesizariView'
@@ -51,7 +51,8 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
   const tema = useInterfata()
   const fundal = stratTema(tema.fundal, 'fundal')
   // secțiunea aleasă trebuie să fie printre cele permise (de ex. după un rol retras)
-  const view: AdminView = nav.some((n) => n.id === adminView) ? adminView : (nav[0]?.id ?? 'overview')
+  const permise = deschise(nav)
+  const view: AdminView = permise.some((n) => n.id === adminView) ? adminView : (permise[0]?.id ?? 'overview')
   const mainCollapsed = adminOpen ? adminCollapsed : collapsed
   const ruta = useRuta()
   const main = useRef<HTMLElement>(null)
@@ -186,7 +187,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
             <div className="flex-1">
               {adminOpen ? (
                 {
-                  overview: <AdminOverview onNavigate={setAdminView} vizibile={nav.map((n) => n.id)} />,
+                  overview: <AdminOverview onNavigate={setAdminView} vizibile={permise.map((n) => n.id)} />,
                   incarcare: <IncarcareView />,
                   citire: <CitireWebView />,
                   structura: <StructuraView />,
