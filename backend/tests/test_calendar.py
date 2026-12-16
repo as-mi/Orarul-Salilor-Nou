@@ -50,8 +50,8 @@ def test_suprapuneri():
 
 
 def test_vizibilitate():
-    an1 = Profil(logat=True, nivel="licenta", an_studiu=1)
-    terminal = Profil(logat=True, nivel="licenta", an_studiu=3, terminal=True)
+    an1 = Profil(logat=True, student=True, nivel="licenta", an_studiu=1)
+    terminal = Profil(logat=True, student=True, nivel="licenta", an_studiu=3, terminal=True)
     voluntar = Profil(logat=True, roluri=frozenset({"asmi-member"}))
     assert vede(True, [], Profil())
     assert not vede(False, [Public("conectati")], Profil())
@@ -62,6 +62,30 @@ def test_vizibilitate():
     assert vede(False, [Public("terminal")], terminal) and not vede(False, [Public("terminal")], an1)
     assert vede(False, [Public("rol", "asmi-member")], voluntar) and not vede(False, [Public("rol", "decanat")], voluntar)
     assert vede(False, [Public("rol", "decanat")], Profil(logat=True, admin=True))
+
+
+def test_publicul_studenti_cu_filtre():
+    cti1 = Profil(logat=True, student=True, nivel="licenta", an_studiu=1, specializare="CTI")
+    info3 = Profil(logat=True, student=True, nivel="licenta", an_studiu=3, terminal=True, specializare="INFO")
+    fara_grupa = Profil(logat=True, student=True)
+    profesor = Profil(logat=True, roluri=frozenset({"student"}))
+    toti = [Public("studenti")]
+    assert all(vede(False, toti, p) for p in (cti1, info3, fara_grupa))
+    assert not vede(False, toti, profesor)
+
+    # ani cu SAU, specializări cu SAU, între ele ȘI
+    cti_an1_sau_2 = [Public("an", "licenta:1"), Public("an", "licenta:2"), Public("spec", "CTI")]
+    assert vede(False, cti_an1_sau_2, cti1)
+    assert not vede(False, cti_an1_sau_2, info3)
+    assert not vede(False, cti_an1_sau_2, fara_grupa)  # filtrele cer grupa din „Orarul meu”
+    assert vede(False, [Public("spec", "CTI"), Public("spec", "INFO")], info3)
+    assert vede(False, [Public("terminal"), Public("spec", "INFO")], info3)
+    assert not vede(False, [Public("terminal"), Public("spec", "CTI")], info3)
+
+    # publicurile diferite se adună: studenții filtrați SAU voluntarii
+    voluntar = Profil(logat=True, roluri=frozenset({"voluntar"}))
+    assert vede(False, [Public("spec", "CTI"), Public("rol", "voluntar")], voluntar)
+    assert not vede(False, [Public("studenti")], Profil())
 
 
 # ---------------------------------------------------------------- API
@@ -259,3 +283,72 @@ def test_eveniment_pentru_voluntarii_din_sso(client, date_baza):
 
     assert "Training voluntari" in titluri(_cookie("ana", ["student", "voluntar"]))
     assert "Training voluntari" not in titluri(_cookie("ion", ["student"]))
+
+
+def test_loc_online_extern_si_linkuri(client, date_baza):
+    r = client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Workshop online", tip_loc="online", loc="Google Meet", link_loc="meet.google.com/abc-defg-hij",
+        link="https://asmi.ro/workshop"))
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["tip_loc"], e["loc"], e["link_loc"], e["link"]) == (
+        "online", "Google Meet", "https://meet.google.com/abc-defg-hij", "https://asmi.ro/workshop")
+
+    r = client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Bowling", tip_loc="extern", loc="Bowling Mall Vitan", link_loc="https://maps.app.goo.gl/xyz"))
+    assert r.json()["tip_loc"] == "extern" and r.json()["loc"] == "Bowling Mall Vitan"
+
+    # sala rezervată: locul și linkul de loc nu se păstrează
+    s101 = _id_sala(date_baza, "S.101")
+    r = client.post("/api/admin/calendar", json=_eveniment(titlu="În sală", tip_loc="sala", id_sala=s101, loc="x", link_loc="https://x.ro"))
+    assert (r.json()["tip_loc"], r.json()["loc"], r.json()["link_loc"], r.json()["sala"]["nume"]) == ("sala", None, None, "S.101")
+
+    assert client.post("/api/admin/calendar", json=_eveniment(tip_loc="extern")).status_code == 422
+    assert client.post("/api/admin/calendar", json=_eveniment(tip_loc="sala")).status_code == 422
+    assert client.post("/api/admin/calendar", json=_eveniment(link="javascript:alert(1)")).status_code == 422
+    assert client.post("/api/admin/calendar", json=_eveniment(link="ftp://x.ro")).status_code == 422
+    assert client.post("/api/admin/calendar", json=_eveniment(tip_loc="pe-luna")).status_code == 422
+    # compatibil: un loc scris fără tip e „altă locație”
+    assert client.post("/api/admin/calendar", json=_eveniment(loc="Curtea facultății")).json()["tip_loc"] == "extern"
+
+
+def test_optiuni_si_acoperire(client, date_baza):
+    o = client.get("/api/admin/calendar/optiuni").json()
+    assert o["specializari"] == [{"valoare": "INFO", "eticheta": "INFO"}]
+    assert set(o["tipuri_loc"]) == {"sala", "online", "extern"}
+    assert {"valoare": "cddd", "eticheta": "CDDD"} in o["roluri"]
+
+    _student(date_baza, "boboc", "grupa-141")
+    _student(date_baza, "absolvent", "grupa-341")
+    date_baza.add(User(nume="vol", email="vol@asmi.ro", sso_sub="vol", roluri_sso='{"realm": ["student", "voluntar"], "client": []}'))
+    date_baza.add(User(nume="prof", email="prof@x.ro", sso_sub="prof", rol="profesor", roluri_sso='{"realm": ["student"], "client": []}'))
+    date_baza.commit()
+
+    def cati(public: bool, publicuri: list[dict]) -> dict:
+        r = client.post("/api/admin/calendar/acoperire", json={"public": public, "publicuri": publicuri})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert cati(True, [])["conturi"] == cati(True, [])["total"] == 4
+    assert cati(False, [{"tip": "studenti"}])["conturi"] == 3  # nu și profesorul
+    an1 = cati(False, [{"tip": "an", "valoare": "licenta:1"}, {"tip": "spec", "valoare": "INFO"}])
+    assert (an1["conturi"], an1["fara_grupa"]) == (1, 1)  # voluntarul n-are grupă
+    assert cati(False, [{"tip": "rol", "valoare": "voluntar"}])["conturi"] == 1
+    assert cati(False, [{"tip": "terminal"}, {"tip": "rol", "valoare": "voluntar"}])["conturi"] == 2
+    assert client.post("/api/admin/calendar/acoperire", json={"public": False, "publicuri": []}).status_code == 422
+
+
+def test_studentii_filtrati_pe_specializare_in_calendar(client, date_baza):
+    client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Pentru INFO 1", public=False, publicuri=[{"tip": "an", "valoare": "licenta:1"}, {"tip": "spec", "valoare": "INFO"}]))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Pentru CTI", public=False, publicuri=[{"tip": "spec", "valoare": "CTI"}]))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Pentru studenți", public=False, publicuri=[{"tip": "studenti"}]))
+
+    def titluri(cookie: str) -> set[str]:
+        client.cookies.set(COOKIE_NAME, cookie)
+        return {e["titlu"] for e in client.get("/api/calendar", params={"luna": "2026-11"}).json()["evenimente"]}
+
+    _student(date_baza, "boboc", "grupa-141")
+    assert titluri(_cookie("boboc")) == {"Pentru INFO 1", "Pentru studenți"}
+    assert titluri(_cookie("nou", ["student"])) == {"Pentru studenți"}
+    assert titluri(_cookie("extern")) == set()

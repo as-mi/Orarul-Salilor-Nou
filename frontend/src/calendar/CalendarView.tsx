@@ -1,20 +1,25 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../lib/http'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
 import { Mesaj, Pagina, SeIncarca } from '../components/ui'
-import { adaugaLuna, lunaCurenta, titluLuna, type Luna } from './api'
+import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
+import { Fereastra } from './Fereastra'
+import { DetaliiEveniment } from './GrilaLuna'
 import { GrilaLuna } from './GrilaLuna'
 
 const LUNA = /^\d{4}-\d{2}$/
 
-/* Pagina publică /calendar?luna=2026-11. Evenimentele private apar doar celor din grupurile
-   lor (anul din „Orarul meu”, rolurile din contul ASMI); serverul face filtrarea. */
+/* Pagina publică /calendar?luna=2026-11[&e=12]. Evenimentele private apar doar celor din grupurile
+   lor (anul și specializarea din „Orarul meu”, rolurile din contul ASMI); serverul face filtrarea.
+   `e` deschide direct un eveniment (linkul „Copiază linkul”). */
 export function CalendarView({ params, logat }: { params: URLSearchParams; logat: boolean }) {
   const ceruta = params.get('luna') ?? ''
   const luna = LUNA.test(ceruta) ? ceruta : lunaCurenta()
   const { data, eroare } = useApi<Luna>(`/api/calendar?luna=${luna}`)
+  const deschis = params.get('e')
   const mergi = (l: string) => navigheaza(linkRuta('calendar', null, { luna: l === lunaCurenta() ? null : l }), { inlocuieste: true })
+  const inchide = () => navigheaza(linkRuta('calendar', null, { luna: luna === lunaCurenta() ? null : luna }), { inlocuieste: true })
 
   return (
     <Pagina
@@ -28,9 +33,19 @@ export function CalendarView({ params, logat }: { params: URLSearchParams; logat
         </>
       }
     >
+      {data?.fara_grupa && (
+        <Mesaj ton="avertisment">
+          Unele evenimente sunt doar pentru anumiți ani sau specializări.{' '}
+          <a href={linkRuta('acasa')} className="underline decoration-dotted underline-offset-4">
+            Alege-ți grupa
+          </a>{' '}
+          și setează-o ca „Orarul meu” ca să le vezi și pe ale tale.
+        </Mesaj>
+      )}
+      {luna === lunaCurenta() && <Urmeaza luna={data} />}
       <NavLuna luna={luna} onLuna={mergi} />
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
-      {!data ? <SeIncarca /> : <GrilaLuna luna={data} />}
+      {!data ? <SeIncarca /> : <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} />}
     </Pagina>
   )
 }
@@ -57,5 +72,48 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
       )}
       {extra && <div className="ml-auto">{extra}</div>}
     </div>
+  )
+}
+
+const URMEAZA = 5
+
+/* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă. */
+function Urmeaza({ luna }: { luna: Luna | null }) {
+  const urmatoarea = useApi<Luna>(`/api/calendar?luna=${adaugaLuna(lunaCurenta(), 1)}`)
+  const [deschis, setDeschis] = useState<Eveniment | null>(null)
+  if (!luna) return null
+  const acum = `${azi()}T00:00`
+  const vazute = new Set<string>()
+  const evs = [...luna.evenimente, ...(urmatoarea.data?.evenimente ?? [])]
+    .filter((e) => e.rezervare === null && e.sfarsit >= acum && !vazute.has(String(e.id)) && vazute.add(String(e.id)))
+    .slice(0, URMEAZA)
+  if (evs.length === 0) return null
+  return (
+    <section className="pixel-frame bg-surface p-3" aria-labelledby="urmeaza">
+      <h2 id="urmeaza" className="hud mb-2 text-xs text-ink-muted">
+        Urmează
+      </h2>
+      <ul className="divide-y-2 divide-line">
+        {evs.map((e) => (
+          <li key={e.id}>
+            <button
+              type="button"
+              onClick={() => setDeschis(e)}
+              className="flex w-full flex-col gap-0.5 border-l-[3px] py-2 pl-3 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
+              style={{ borderLeftColor: CATEGORII[e.categorie].culoare }}
+            >
+              <span className="font-semibold text-ink">{e.titlu}</span>
+              <span className="text-sm text-ink-muted">
+                {interval(e)}
+                {locScurt(e) && ` · ${locScurt(e)}`}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Fereastra titlu={deschis?.titlu ?? ''} deschisa={deschis !== null} onInchide={() => setDeschis(null)}>
+        {deschis && <DetaliiEveniment e={deschis} />}
+      </Fereastra>
+    </section>
   )
 }

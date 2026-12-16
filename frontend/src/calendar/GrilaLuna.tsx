@@ -1,7 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Insigna } from '../components/ui'
 import { linkRuta } from '../lib/ruta'
-import { CATEGORII, ZILE_SCURT, azi, dataLunga, inZi, interval, oraScurta, zileIntre, ziSaptamana, type Eveniment, type Luna } from './api'
+import {
+  CATEGORII, ZILE_SCURT, azi, dataLunga, inZi, interval, linkEveniment, linkGoogleCalendar, linkHarta, locScurt, oraScurta, rezumatPublicuri,
+  zileIntre, ziSaptamana,
+  type Eveniment, type Luna,
+} from './api'
 import { Fereastra } from './Fereastra'
 
 const PE_ZI = 3
@@ -10,12 +14,18 @@ const PE_ZI = 3
    coloana „Săpt.” cu numărul academic (bară accent pe săptămânile impare), Lu–Du,
    weekend nuanțat, ziua de azi marcată. Pe telefon devine o listă pe zile.
    `onZi` (admin) face zilele clicabile; click pe eveniment → `onEveniment` sau detaliile lui. */
-export function GrilaLuna({ luna, onZi, onEveniment }: {
+export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
   luna: Luna
   onZi?: (zi: string) => void
   onEveniment?: (e: Eveniment) => void
+  /* id-ul evenimentului de deschis (din linkul „?e=12”) */
+  deschis?: string | null
+  onInchis?: () => void
 }) {
   const [detalii, setDetalii] = useState<Eveniment | null>(null)
+  useEffect(() => {
+    if (deschis) setDetalii(luna.evenimente.find((e) => String(e.id) === deschis) ?? null)
+  }, [deschis, luna])
   const [ziDeschisa, setZiDeschisa] = useState<string | null>(null)
   const deschide = (e: Eveniment) => (onEveniment ? onEveniment(e) : setDetalii(e))
   const azi_ = azi()
@@ -121,7 +131,14 @@ export function GrilaLuna({ luna, onZi, onEveniment }: {
 
       <Legenda />
 
-      <Fereastra titlu={detalii?.titlu ?? ''} deschisa={detalii !== null} onInchide={() => setDetalii(null)}>
+      <Fereastra
+        titlu={detalii?.titlu ?? ''}
+        deschisa={detalii !== null}
+        onInchide={() => {
+          setDetalii(null)
+          onInchis?.()
+        }}
+      >
         {detalii && <DetaliiEveniment e={detalii} />}
       </Fereastra>
       <Fereastra titlu={ziDeschisa ? dataLunga(ziDeschisa) : ''} deschisa={ziDeschisa !== null} onInchide={() => setZiDeschisa(null)}>
@@ -171,38 +188,80 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
   )
 }
 
+const LINK_EXTERN = 'text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong'
+const BUTON_BAZA = 'pixel-frame pixel-press inline-flex min-h-10 items-center gap-1.5 px-3 text-sm'
+const BUTON = `${BUTON_BAZA} bg-surface-2 text-ink hover:text-accent hover:[--px-c:var(--color-accent)]`
+const BUTON_PRIMAR = `${BUTON_BAZA} bg-accent font-semibold text-void [--px-c:var(--color-accent-strong)] hover:bg-accent-strong`
+
 export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: ReactNode }) {
   const cat = CATEGORII[e.categorie]
+  const harta = linkHarta(e)
+  const [copiat, setCopiat] = useState(false)
+  const real = e.rezervare === null
+  const copiaza = async () => {
+    try {
+      await navigator.clipboard.writeText(linkEveniment(e))
+      setCopiat(true)
+      window.setTimeout(() => setCopiat(false), 2000)
+    } catch {
+      window.prompt('Copiază linkul evenimentului:', linkEveniment(e))
+    }
+  }
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="pixel-frame-flat px-2 py-0.5 text-xs text-void" style={{ background: cat.culoare, ['--px-c' as string]: cat.culoare }}>
           {cat.titlu}
         </span>
-        {e.public ? (
-          <Insigna ton="ok">public</Insigna>
-        ) : (
-          e.publicuri.map((p) => (
-            <Insigna key={`${p.tip}:${p.valoare}`} ton="avertisment">
-              {p.eticheta}
-            </Insigna>
-          ))
-        )}
+        {e.public ? <Insigna ton="ok">pentru toată lumea</Insigna> : <Insigna ton="avertisment">privat</Insigna>}
       </div>
-      <p className="text-ink">{interval(e)}</p>
-      {(e.sala || e.loc) && (
+      {!e.public && e.publicuri.length > 0 && (
         <p className="text-ink-muted">
-          Loc:{' '}
+          Pentru: <span className="text-ink">{rezumatPublicuri(e.publicuri)}</span>
+        </p>
+      )}
+      <p className="text-ink">{interval(e)}</p>
+      {(e.sala || e.loc || e.tip_loc === 'online') && (
+        <p className="text-ink-muted">
+          {e.tip_loc === 'online' ? 'Unde: ' : 'Loc: '}
           {e.sala ? (
-            <a href={linkRuta('sala', e.sala.slug)} className="text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong">
+            <a href={linkRuta('sala', e.sala.slug)} className={LINK_EXTERN}>
               {e.sala.nume}
             </a>
           ) : (
-            <span className="text-ink">{e.loc}</span>
+            <span className="text-ink">{locScurt(e)}</span>
+          )}
+          {harta && (
+            <>
+              {' · '}
+              <a href={harta} target="_blank" rel="noopener noreferrer" className={LINK_EXTERN}>
+                vezi pe hartă ↗
+              </a>
+            </>
           )}
         </p>
       )}
       {e.descriere && <p className="whitespace-pre-line text-ink">{e.descriere}</p>}
+      {real && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {e.link && (
+            <a href={e.link} target="_blank" rel="noopener noreferrer" className={BUTON_PRIMAR}>
+              Mai multe detalii ↗
+            </a>
+          )}
+          {e.tip_loc === 'online' && e.link_loc && (
+            <a href={e.link_loc} target="_blank" rel="noopener noreferrer" className={BUTON}>
+              Intră online ↗
+            </a>
+          )}
+          <a href={linkGoogleCalendar(e)} target="_blank" rel="noopener noreferrer" className={BUTON}>
+            Adaugă în Google Calendar ↗
+          </a>
+          <button type="button" onClick={() => void copiaza()} className={BUTON} aria-live="polite">
+            {copiat ? 'Link copiat ✓' : 'Copiază linkul'}
+          </button>
+        </div>
+      )}
       {actiuni}
     </div>
   )

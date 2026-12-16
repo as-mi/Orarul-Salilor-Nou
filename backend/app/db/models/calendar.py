@@ -7,14 +7,18 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, check_in
-from ..vocabular import CATEGORII_EVENIMENT, TIPURI_PUBLIC
+from ..vocabular import CATEGORII_EVENIMENT, TIPURI_LOC, TIPURI_PUBLIC
 
 GRUP = "calendar"
 
 
 class Eveniment(Base):
     __tablename__ = "EVENIMENT"
-    __table_args__ = (check_in("CATEGORIE", tuple(CATEGORII_EVENIMENT), "categorie"), {"info": {"grup": GRUP}})
+    __table_args__ = (
+        check_in("CATEGORIE", tuple(CATEGORII_EVENIMENT), "categorie"),
+        check_in("TIP_LOC", tuple(TIPURI_LOC), "tip_loc", nullable=True),
+        {"info": {"grup": GRUP}},
+    )
 
     id: Mapped[int] = mapped_column("ID", Integer, primary_key=True)
     titlu: Mapped[str] = mapped_column("TITLU", String(160), nullable=False)
@@ -22,8 +26,14 @@ class Eveniment(Base):
     inceput: Mapped[datetime] = mapped_column("INCEPUT", DateTime, nullable=False, index=True)
     sfarsit: Mapped[datetime] = mapped_column("SFARSIT", DateTime, nullable=False, index=True)
     toata_ziua: Mapped[bool] = mapped_column("TOATA_ZIUA", Boolean, nullable=False, default=False, server_default=false())
-    #: Loc scris liber; când evenimentul rezervă o sală, sala vine din REZERVARE_SALA.
+    #: „sala” (rezervată, din REZERVARE_SALA), „online”, „extern” sau NULL (nespecificat).
+    tip_loc: Mapped[str | None] = mapped_column("TIP_LOC", String(8))
+    #: Online: platforma („Google Meet”); extern: adresa / numele locului.
     loc: Mapped[str | None] = mapped_column("LOC", String(160))
+    #: Online: linkul de intrare; extern: linkul spre hartă (Google Maps, …).
+    link_loc: Mapped[str | None] = mapped_column("LINK_LOC", String(500))
+    #: Pagina cu mai multe detalii despre eveniment (formular de înscriere, postare, site).
+    link: Mapped[str | None] = mapped_column("LINK", String(500))
     categorie: Mapped[str] = mapped_column(
         "CATEGORIE", String(16), nullable=False, default="activitate", server_default="activitate"
     )

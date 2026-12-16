@@ -2,19 +2,29 @@
 a facultății rezervată (rezervarea legată ține pasul cu evenimentul și dispare odată cu el)."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
-from ..db.models import Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala
-from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR
-from ..public.calendar import NIVELURI_AN, evenimente_in, nivel_grupe
+from ..db.models import Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
+from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR, TIPURI_LOC
+from ..domain.calendar import Public, vede
+from ..public.calendar import (
+    NIVELURI_AN,
+    Grupe,
+    evenimente_in,
+    nivel_grupe,
+    profil_cont,
+    roluri_cont,
+)
 from .deps import utilizator_conectat
 from .sali import PublicIn, conflicte, publicuri_valide
 
@@ -25,14 +35,21 @@ Admin = Annotated[dict[str, Any], Depends(utilizator_conectat)]
 
 @router.get("/optiuni")
 def optiuni(db: Session = Depends(get_db)) -> dict:
-    """Ce se poate alege în formular: categoriile, anii de studiu existenți, rolurile propuse."""
+    """Ce se poate alege în formular: categoriile, anii de studiu și specializările existente,
+    rolurile propuse, sălile, felurile de loc."""
     p = perioada_efectiva(db)
     ani: set[tuple[str, int]] = set()
+    specializari: dict[str, str] = {}
     if p is not None:
         grupe = {g.id_grupa: g for g in db.scalars(select(Grupa).where(Grupa.an_universitar == p.an_univ))}
         niveluri = nivel_grupe(grupe)
         ani = {(niveluri[g.id_grupa], g.an_studiu) for g in grupe.values() if g.tip == "grupa" and g.an_studiu}
+        coduri = {g.specializare for g in grupe.values() if g.tip == "grupa" and g.specializare}
+        nume = {g.specializare: g.nume for g in grupe.values() if g.tip == "specializare" and g.specializare}
+        specializari = {c: nume.get(c, c) for c in sorted(coduri)}
     return {
+        "tipuri_loc": TIPURI_LOC,
+        "specializari": [{"valoare": c, "eticheta": n} for c, n in specializari.items()],
         "categorii": CATEGORII_EVENIMENT,
         "ani": [
             {"valoare": f"{n}:{a}", "eticheta": f"{NIVELURI_AN[n]} anul {a}"}
@@ -52,13 +69,56 @@ def evenimente(de: date = Query(...), pana: date = Query(...), db: Session = Dep
     return evenimente_in(db, datetime.combine(de, time.min), datetime.combine(pana, time.max))
 
 
+class PublicAles(BaseModel):
+    public: bool = True
+    publicuri: list[PublicIn] = []
+
+
+@router.post("/acoperire")
+def acoperire(body: PublicAles, db: Session = Depends(get_db)) -> dict:
+    """Câte conturi din Orar ar vedea un eveniment cu aceste publicuri (după rolurile de la ultima
+    lor conectare și grupa din „Orarul meu”). Un eveniment public îl vede oricine, și fără cont."""
+    total = db.scalar(select(func.count()).select_from(User)) or 0
+    if body.public:
+        return {"conturi": total, "total": total, "fara_grupa": 0}
+    publicuri = [Public(t, v) for t, v in publicuri_valide(False, body.publicuri, "un eveniment privat")]
+    grupe = Grupe(db)
+    conturi = fara_grupa = 0
+    filtreaza_studenti = any(x.tip in ("an", "terminal", "spec") for x in publicuri)
+    for u in db.scalars(select(User)):
+        p = profil_cont(u, roluri_cont(u), grupe=grupe)
+        if vede(False, publicuri, p):
+            conturi += 1
+        elif filtreaza_studenti and p.student and u.id_grupa is None:
+            fara_grupa += 1
+    return {"conturi": conturi, "total": total, "fara_grupa": fara_grupa}
+
+
+def _link(v: str | None, ce: str) -> str | None:
+    v = (v or "").strip()
+    if not v:
+        return None
+    if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", v) and not v.lower().startswith(("http://", "https://")):
+        raise HTTPException(422, f"{ce} trebuie să înceapă cu https://")
+    if not v.lower().startswith(("http://", "https://")):
+        v = "https://" + v
+    u = urlparse(v)
+    if not u.hostname or "." not in u.hostname or any(c.isspace() for c in v):
+        raise HTTPException(422, f"{ce} nu e un link valid")
+    return v
+
+
 class EvenimentIn(BaseModel):
     titlu: str = Field(min_length=1, max_length=160)
     descriere: str | None = Field(default=None, max_length=4000)
     inceput: datetime
     sfarsit: datetime
     toata_ziua: bool = False
+    #: „sala”, „online”, „extern” sau nimic; fără el: „sala” dacă vine o sală, „extern” dacă vine un loc
+    tip_loc: str | None = None
     loc: str | None = Field(default=None, max_length=160)
+    link_loc: str | None = Field(default=None, max_length=500)
+    link: str | None = Field(default=None, max_length=500)
     categorie: str = "activitate"
     public: bool = True
     publicuri: list[PublicIn] = []
@@ -80,6 +140,15 @@ def _normalizeaza(body: EvenimentIn) -> tuple[datetime, datetime, list[tuple[str
 
 def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any]) -> dict:
     a, b, publicuri = _normalizeaza(body)
+    tip_loc = body.tip_loc or ("sala" if body.id_sala is not None else "extern" if (body.loc or "").strip() else None)
+    if tip_loc is not None and tip_loc not in TIPURI_LOC:
+        raise HTTPException(422, "fel de loc necunoscut")
+    if tip_loc == "sala" and body.id_sala is None:
+        raise HTTPException(422, "alege sala")
+    if tip_loc == "extern" and not (body.loc or "").strip():
+        raise HTTPException(422, "scrie adresa sau numele locului")
+    if tip_loc != "sala":
+        body.id_sala = None
     if body.id_sala is not None:
         if db.get(Sala, body.id_sala) is None:
             raise HTTPException(404, "sala nu există")
@@ -88,7 +157,10 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
     e.titlu = " ".join(body.titlu.split())
     e.descriere = (body.descriere or "").strip() or None
     e.inceput, e.sfarsit, e.toata_ziua = a, b, body.toata_ziua
-    e.loc = None if body.id_sala is not None else ((body.loc or "").strip() or None)
+    e.tip_loc = tip_loc
+    e.loc = None if tip_loc in (None, "sala") else ((body.loc or "").strip() or None)
+    e.link_loc = None if tip_loc in (None, "sala") else _link(body.link_loc, "linkul locului")
+    e.link = _link(body.link, "linkul cu detalii")
     e.categorie, e.public = body.categorie, body.public
     if e.id is None:
         db.add(e)

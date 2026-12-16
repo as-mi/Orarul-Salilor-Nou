@@ -110,15 +110,22 @@ CATEGORII_EVENIMENT = {
     "altul": "Altul",
 }
 
-#: Cine vede un eveniment privat. VALOARE: „licenta:1” / „master:2” pentru `an`, numele rolului
-#: Keycloak pentru `rol`, gol pentru `conectati` și `terminal`.
-TIPURI_PUBLIC = ("conectati", "an", "terminal", "rol")
+#: Cine vede un eveniment privat. VALOARE: „licenta:1” / „master:2” pentru `an`, codul specializării
+#: (CTI, INFO, …) pentru `spec`, numele rolului Keycloak pentru `rol`, gol pentru `conectati`,
+#: `studenti` și `terminal`. `studenti`, `an`, `terminal` și `spec` formează împreună publicul
+#: „studenți”: anii între ei cu SAU, specializările între ele cu SAU, iar anii cu specializările cu ȘI.
+TIPURI_PUBLIC = ("conectati", "studenti", "an", "terminal", "spec", "rol")
+
+#: Unde se ține un eveniment: o sală a facultății (o rezervă), online, sau în altă parte.
+TIPURI_LOC = {"sala": "Sală a facultății", "online": "Online", "extern": "Altă locație"}
 
 #: Rolurile Keycloak propuse în formular, cu eticheta lor; adminul poate scrie și altele.
 ROLURI_CALENDAR = {
     #: dat de SSO oricărui email @asmi.ro verificat
     "voluntar": "Voluntari ASMI",
     "asmi-member": "Membri ASMI",
+    #: rol de realm din SSO („Utilizator de CDDD”)
+    "cddd": "CDDD",
     "decanat": "Decanat",
 }
 

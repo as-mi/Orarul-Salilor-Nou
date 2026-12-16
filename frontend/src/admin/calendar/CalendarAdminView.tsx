@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, useApi } from '../../lib/http'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
-import { CATEGORII, azi, lunaCurenta, type Categorie, type Eveniment, type Luna } from '../../calendar/api'
+import { CATEGORII, azi, lunaCurenta, type Categorie, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
 import { NavLuna } from '../../calendar/CalendarView'
 import { Fereastra } from '../../calendar/Fereastra'
 import { DetaliiEveniment, GrilaLuna } from '../../calendar/GrilaLuna'
@@ -10,9 +10,13 @@ import { AlegeSala, CinePoateVedea, type Public } from '../rezervari'
 type Optiuni = {
   categorii: Record<Categorie, string>
   ani: { valoare: string; eticheta: string }[]
+  specializari: { valoare: string; eticheta: string }[]
   roluri: { valoare: string; eticheta: string }[]
   sali: { id: number; nume: string }[]
 }
+
+type FelLoc = TipLoc | 'nimic'
+
 
 type Forma = {
   id: number | null
@@ -24,8 +28,10 @@ type Forma = {
   ora_inceput: string
   zi_sfarsit: string
   ora_sfarsit: string
-  felLoc: 'text' | 'sala'
+  felLoc: FelLoc
   loc: string
+  link_loc: string
+  link: string
   id_sala: string
   public: boolean
   publicuri: Public[]
@@ -34,16 +40,24 @@ type Forma = {
 const goala = (zi: string): Forma => ({
   id: null, titlu: '', descriere: '', categorie: 'activitate', toata_ziua: false,
   zi_inceput: zi, ora_inceput: '18:00', zi_sfarsit: zi, ora_sfarsit: '20:00',
-  felLoc: 'text', loc: '', id_sala: '', public: true, publicuri: [],
+  felLoc: 'nimic', loc: '', link_loc: '', link: '', id_sala: '', public: true, publicuri: [],
 })
 
 const dinEveniment = (e: Eveniment): Forma => ({
   id: Number(e.id), titlu: e.titlu, descriere: e.descriere ?? '', categorie: e.categorie, toata_ziua: e.toata_ziua,
   zi_inceput: e.inceput.slice(0, 10), ora_inceput: e.inceput.slice(11, 16),
   zi_sfarsit: e.sfarsit.slice(0, 10), ora_sfarsit: e.sfarsit.slice(11, 16),
-  felLoc: e.sala ? 'sala' : 'text', loc: e.loc ?? '', id_sala: e.sala ? String(e.sala.id) : '',
+  felLoc: e.sala ? 'sala' : (e.tip_loc ?? (e.loc ? 'extern' : 'nimic')), loc: e.loc ?? '', link_loc: e.link_loc ?? '',
+  link: e.link ?? '', id_sala: e.sala ? String(e.sala.id) : '',
   public: e.public, publicuri: e.publicuri.map(({ tip, valoare }) => ({ tip, valoare })),
 })
+
+const FELURI_LOC: [FelLoc, string, string][] = [
+  ['sala', 'Sală a facultății', 'o rezervă în orar'],
+  ['online', 'Online', 'cu link de intrare'],
+  ['extern', 'Altă locație', 'cu adresă și hartă'],
+  ['nimic', 'Nespecificat', 'se anunță ulterior'],
+]
 
 /* Panoul „Calendar ASMI”: grila lunii cu toate evenimentele (și cele private); click pe o zi
    adaugă un eveniment, click pe un eveniment îl deschide pentru modificare. */
@@ -58,7 +72,7 @@ export function CalendarAdminView() {
     <AdminPage
       lat
       titlu="Calendar ASMI"
-      descriere="Evenimentele publice le vede oricine; cele private doar grupurile alese (anul din „Orarul meu”, rolurile din contul ASMI). Un eveniment poate rezerva o sală a facultății: atunci sala nu mai apare liberă în intervalul lui."
+      descriere="Evenimentele pentru toată lumea le vede oricine; pentru celelalte alegi grupurile: studenții (pe ani și specializări), voluntarii, CDDD… Un eveniment se poate ține într-o sală a facultății (pe care o rezervă), online sau în altă locație, și poate avea un link cu mai multe detalii."
     >
       <NavLuna
         luna={luna}
@@ -115,7 +129,10 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
       toata_ziua: f.toata_ziua,
       inceput: `${f.zi_inceput}T${f.toata_ziua ? '00:00' : f.ora_inceput}`,
       sfarsit: `${f.zi_sfarsit}T${f.toata_ziua ? '23:59' : f.ora_sfarsit}`,
-      loc: f.felLoc === 'text' ? f.loc || null : null,
+      tip_loc: f.felLoc === 'nimic' ? null : f.felLoc,
+      loc: f.felLoc === 'online' || f.felLoc === 'extern' ? f.loc || null : null,
+      link_loc: f.felLoc === 'online' || f.felLoc === 'extern' ? f.link_loc || null : null,
+      link: f.link || null,
       id_sala: f.felLoc === 'sala' && f.id_sala ? Number(f.id_sala) : null,
       public: f.public,
       publicuri: f.public ? [] : f.publicuri,
@@ -205,24 +222,25 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
         </div>
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className="mb-1.5 text-xs font-semibold text-ink">Loc</legend>
-        <div className="flex flex-wrap gap-4 text-sm">
-          {(
-            [
-              ['text', 'Scris liber'],
-              ['sala', 'Sală a facultății (o rezervă)'],
-            ] as const
-          ).map(([v, t]) => (
-            <label key={v} className="flex items-center gap-2">
-              <input type="radio" name="fel-loc" className={radio} checked={f.felLoc === v} onChange={() => set('felLoc', v)} />
-              {t}
+      <fieldset className="space-y-3">
+        <legend className="mb-1.5 text-xs font-semibold text-ink">Unde</legend>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Unde are loc">
+          {FELURI_LOC.map(([v, t, d]) => (
+            <label
+              key={v}
+              className={`flex cursor-pointer flex-col gap-0.5 p-2.5 text-left ${
+                f.felLoc === v ? 'pixel-frame-flat bg-surface-2 [--px-c:var(--color-accent)]' : 'bg-canvas text-ink-muted hover:text-ink'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <input type="radio" name="fel-loc" className={radio} checked={f.felLoc === v} onChange={() => set('felLoc', v)} />
+                {t}
+              </span>
+              <span className="text-xs">{d}</span>
             </label>
           ))}
         </div>
-        {f.felLoc === 'text' ? (
-          <input className={INPUT} value={f.loc} onChange={(e) => set('loc', e.target.value)} placeholder="ex. Cafeneaua din curte, online…" maxLength={160} aria-label="Loc" />
-        ) : (
+        {f.felLoc === 'sala' && (
           <>
             <AlegeSala
               id={f.id_sala}
@@ -237,7 +255,40 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
             {f.zi_inceput !== f.zi_sfarsit && <p className="text-xs text-coral">O sală se poate rezerva doar pentru un eveniment de o singură zi.</p>}
           </>
         )}
+        {f.felLoc === 'online' && (
+          <div className={grilaDoua}>
+            <Camp eticheta="Platforma (opțional)">
+              <input className={INPUT} value={f.loc} onChange={(e) => set('loc', e.target.value)} placeholder="Google Meet, Zoom, Discord…" maxLength={160} />
+            </Camp>
+            <Camp eticheta="Link de intrare">
+              <input type="url" inputMode="url" className={INPUT} value={f.link_loc} onChange={(e) => set('link_loc', e.target.value)} placeholder="https://meet.google.com/…" maxLength={500} />
+            </Camp>
+          </div>
+        )}
+        {f.felLoc === 'extern' && (
+          <div className={grilaDoua}>
+            <Camp eticheta="Adresa sau numele locului">
+              <input className={INPUT} value={f.loc} onChange={(e) => set('loc', e.target.value)} placeholder="ex. Bowling Mall Vitan, Calea Vitan 55" maxLength={160} required />
+            </Camp>
+            <Camp eticheta="Link spre hartă (opțional)">
+              <input type="url" inputMode="url" className={INPUT} value={f.link_loc} onChange={(e) => set('link_loc', e.target.value)} placeholder="https://maps.app.goo.gl/…" maxLength={500} />
+            </Camp>
+            {!f.link_loc && f.loc.trim() && <p className="text-xs text-ink-muted sm:col-span-2">Fără link, studenții primesc o căutare pe Google Maps după adresă.</p>}
+          </div>
+        )}
       </fieldset>
+
+      <Camp eticheta="Link cu mai multe detalii (opțional)">
+        <input
+          type="url"
+          inputMode="url"
+          className={INPUT}
+          value={f.link}
+          onChange={(e) => set('link', e.target.value)}
+          placeholder="formular de înscriere, postare, pagina evenimentului…"
+          maxLength={500}
+        />
+      </Camp>
 
       <Camp eticheta="Descriere">
         <textarea className={`${INPUT} min-h-24`} value={f.descriere} onChange={(e) => set('descriere', e.target.value)} maxLength={4000} />
@@ -276,7 +327,12 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
             </Buton>
           )}
         </div>
-        <Buton type="submit" varianta="primar" disabled={lucreaza || (!f.public && f.publicuri.length === 0) || (f.felLoc === 'sala' && !f.id_sala)} className="sm:min-w-48">
+        <Buton
+          type="submit"
+          varianta="primar"
+          disabled={lucreaza || (!f.public && f.publicuri.length === 0) || (f.felLoc === 'sala' && !f.id_sala) || (f.felLoc === 'extern' && !f.loc.trim())}
+          className="sm:min-w-48"
+        >
           {f.id ? 'Salvează' : 'Adaugă evenimentul'}
         </Buton>
       </div>
