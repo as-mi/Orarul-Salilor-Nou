@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,7 +39,7 @@ class User(Base):
         "ID_GRUPA", Integer, ForeignKey("GRUPA.ID_GRUPA", ondelete="SET NULL"), index=True
     )
     semigrupa: Mapped[str | None] = mapped_column("SEMIGRUPA", String(8))
-    #: Listă JSON.
+    #: „Orarul meu”: cheile orelor scoase (listă JSON, vezi `app/domain/personalizare.py`).
     ascunse: Mapped[str | None] = mapped_column("ASCUNSE", Text)
     #: Numele complet al profesorului, pentru rolul profesor.
     profesor: Mapped[str | None] = mapped_column("PROFESOR", String(120))
@@ -48,7 +49,7 @@ class User(Base):
     orar_ales: Mapped[int | None] = mapped_column(
         "ORAR_ALES", Integer, ForeignKey("PERIOADA.ID_PERIOADA", ondelete="SET NULL")
     )
-    #: JSON, rezervat.
+    #: „Orarul meu”: cheile tutoriatelor bifate (listă JSON); tutoriatele sunt ascunse implicit.
     tutoriate_alese: Mapped[str | None] = mapped_column("TUTORIATE_ALESE", Text)
     sso_sub: Mapped[str | None] = mapped_column("SSO_SUB", String(64), unique=True)
     #: Profesorul pentru care contul a cerut rolul de profesor; NULL = nicio cerere în așteptare.
@@ -61,6 +62,32 @@ class User(Base):
     #: JSON {"realm": [...], "client": [...]}: rolurile din SSO la ultima cerere a contului.
     #: Doar pentru afișare în „Utilizatori”; drepturile unei cereri vin din sesiunea ei.
     roluri_sso: Mapped[str | None] = mapped_column("ROLURI_SSO", Text)
+
+
+class OraAdaugata(Base):
+    """O oră a altei grupe (altă serie, alt an) adăugată în „Orarul meu”.
+
+    E o legătură, nu o copie: ora se caută la fiecare afișare în orarul curent al grupei sursă,
+    după cheia ei, deci sala sau profesorul schimbate la un reimport apar singure. Dacă ora nu
+    se mai găsește (mutată în altă zi, alt an), „Orarul meu” arată `ETICHETA` cu un avertisment."""
+
+    __tablename__ = "ORA_ADAUGATA"
+    __table_args__ = (
+        UniqueConstraint("ID_USER", "SURSA_SLUG", "CHEIE", name="uq_ora_adaugata"),
+        {"info": {"grup": GRUP}},
+    )
+
+    id: Mapped[int] = mapped_column("ID", Integer, primary_key=True)
+    id_user: Mapped[int] = mapped_column(
+        "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: Slugul grupei de la care vine ora (`/api/orar/grupa/<slug>`).
+    sursa_slug: Mapped[str] = mapped_column("SURSA_SLUG", String(200), nullable=False)
+    #: Cheia orei în orarul grupei sursă (`app/domain/personalizare.py::cheie`).
+    cheie: Mapped[str] = mapped_column("CHEIE", String(400), nullable=False)
+    #: Ce era ora la adăugare („ProgAlgo seminar · Miercuri 14–16 · Grupa 242”).
+    eticheta: Mapped[str] = mapped_column("ETICHETA", String(400), nullable=False)
+    creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False, server_default=func.now())
 
 
 class SsoSesiune(Base):

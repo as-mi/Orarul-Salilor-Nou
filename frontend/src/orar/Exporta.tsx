@@ -8,10 +8,20 @@ import type { Context } from './Grila'
    - PDF: fereastra de tipărire, cu doar orarul (`#orar-tiparit`, vezi `index.css`);
    - Adaugă în calendar: fișierul .ics, o copie fixă a semestrului, cu frecvența reală;
    - Abonare: un link pe care calendarul îl reîncarcă singur când se schimbă orarul.
-   Pe orarul unei grupe, exportul ține cont de personalizare (ce e ascuns, ce tutoriate sunt alese). */
+   Pe orarul unei grupe, exportul ține cont de personalizare (ce e ascuns, ce tutoriate sunt alese).
+   „Orarul meu” (`context = meu`) e personalizat pe cont: serverul îl citește de acolo, iar
+   abonamentul lui urmează singur orice schimbare. */
 
 type Abonament = { nume: string; url: string; webcal: string; google: string }
 type Optiune = 'pdf' | 'calendar' | 'abonare'
+
+/* Numele calendarului și al PDF-ului, ca `nume_calendar` din backend/app/public/export.py:
+   „G141 · Orarul Sălilor ASMI”, „G141 Gr1 · …”, „Amf.501 · …”, „Orarul meu · …”. */
+export function numeCalendar(context: Context | 'meu', titlu: string, semigrupa: string | null) {
+  let baza = context === 'meu' ? 'Orarul meu' : context === 'grupa' && titlu.startsWith('Grupa ') ? `G${titlu.slice(6).replace(/ /g, '')}` : titlu
+  if (context === 'grupa' && semigrupa) baza += ` ${semigrupa.replace(/_/g, '')}`
+  return `${baza} · Orarul Sălilor ASMI`
+}
 
 const OPTIUNI: { id: Optiune; titlu: string; detaliu: string }[] = [
   { id: 'pdf', titlu: 'PDF', detaliu: 'tipărește sau salvează orarul ca PDF' },
@@ -20,12 +30,12 @@ const OPTIUNI: { id: Optiune; titlu: string; detaliu: string }[] = [
 ]
 
 export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAlese }: {
-  context: Context
+  context: Context | 'meu'
   slug: string
   semigrupa: string | null
   titlu: string
-  ascunse: Set<string>
-  tutoriateAlese: Set<string>
+  ascunse?: Set<string>
+  tutoriateAlese?: Set<string>
 }) {
   const [deschis, setDeschis] = useState(false)
   const [lucreaza, setLucreaza] = useState(false)
@@ -60,20 +70,22 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
     if (deschis) optiuni.current[0]?.focus()
   }, [deschis])
 
-  const sg = semigrupa ? ` - ${semigrupa.replace('_', ' ')}` : ''
-  const corp = {
-    context,
-    slug,
-    semigrupa,
-    ascunse: context === 'grupa' ? [...ascunse] : [],
-    tutoriate_alese: context === 'grupa' ? [...tutoriateAlese] : [],
-  }
+  const corp =
+    context === 'meu'
+      ? { context }
+      : {
+          context,
+          slug,
+          semigrupa,
+          ascunse: context === 'grupa' && ascunse ? [...ascunse] : [],
+          tutoriate_alese: context === 'grupa' && tutoriateAlese ? [...tutoriateAlese] : [],
+        }
 
   const tipareste = () => {
     const vechi = document.title
     const html = document.documentElement
     const zona = document.getElementById('orar-tiparit')
-    document.title = `Orar - ${titlu}${sg}` // numele propus pentru PDF
+    document.title = numeCalendar(context, titlu, semigrupa).replace(' · ', ' - ') // numele propus pentru PDF
     // Toată săptămâna pe o singură pagină: grila se micșorează cât să încapă pe înălțimea unei
     // pagini A4 culcate (210 mm − margini ≈ 730 px), cu loc pentru titlu.
     if (zona) {
@@ -200,7 +212,14 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
             className="w-full bg-canvas px-2 py-1 font-mono text-xs text-ink-muted"
           />
           <p className="text-xs text-ink-muted">
-            Google reîncarcă abonamentele o dată la câteva ore. Dacă schimbi ce e ascuns în orar, abonează-te din nou.
+            Google reîncarcă abonamentele o dată la câteva ore.{' '}
+            {context === 'meu'
+              ? 'Ce scoți sau adaugi în „Orarul meu” apare singur și în calendar.'
+              : context === 'grupa'
+                ? 'Dacă schimbi ce e ascuns în orar, abonează-te din nou.'
+                : ''}{' '}
+            Ai un abonament mai vechi care apare cu linkul în loc de nume? Redenumește-l din setările calendarului sau
+            abonează-te din nou.
           </p>
         </div>
       )}

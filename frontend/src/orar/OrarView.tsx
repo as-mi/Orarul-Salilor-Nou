@@ -1,11 +1,12 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { api, useApi } from '../lib/http'
 import { linkRuta, type Pagina as P } from '../lib/ruta'
 import { Buton, Insigna, Mesaj, Pagina, SeIncarca } from '../components/ui'
-import type { Activitate, Orar, RaspunsGrupaMea, RezervarePublica } from './api'
+import type { Activitate, Orar, OrarulMeu, RaspunsGrupaMea, RezervarePublica } from './api'
 import { dataLunga } from '../calendar/api'
 import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
-import { PanouPersonalizare, Personalizare, usePersonalizare, type Categorie } from './Personalizare'
+import { PanouPersonalizare, Personalizare, usePersonalizare, type Categorie, type StocareCont } from './Personalizare'
+import { PanouMeu, etichetaAdaugata, useEditareMeu } from './OrarulMeuEditare'
 import { RaporteazaProblema } from './RaporteazaProblema'
 import { Exporta } from './Exporta'
 
@@ -14,6 +15,8 @@ type Filtru = 'toate' | 'curenta' | 'SI' | 'SP'
 const ETICHETE: Record<Context, string> = { grupa: 'Orarul grupei', sala: 'Orarul sălii', profesor: 'Orarul profesorului' }
 
 /* `meu`: afișat în „Orarul meu” (antet propriu; semigrupa se schimbă pe cont, nu prin URL).
+   Orarul vine atunci din `/api/eu/orar`, personalizat pe cont: ore scoase, ore adăugate din
+   alte grupe (vezi `OrarulMeuEditare.tsx`).
    `logat`: pe pagina unei grupe apare „Setează ca grupa mea”. */
 const FARA_ACTIVITATI: Activitate[] = []
 
@@ -24,11 +27,39 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   meu?: { antet: ReactNode; onSemigrupa: (s: string | null) => void }
   logat?: boolean
 }) {
-  const url = `/api/orar/${context}/${encodeURIComponent(slug)}${semigrupa ? `?semigrupa=${encodeURIComponent(semigrupa)}` : ''}`
-  const { data, eroare } = useApi<Orar>(url)
+  const url = meu
+    ? '/api/eu/orar'
+    : `/api/orar/${context}/${encodeURIComponent(slug)}${semigrupa ? `?semigrupa=${encodeURIComponent(semigrupa)}` : ''}`
+  const { data, setData, eroare } = useApi<Orar | OrarulMeu>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
   const [meniu, setMeniu] = useState<Categorie | null>(null)
-  const { ascunse, setAscunse, vizibila, ascunseSalvate, tutoriateAlese } = usePersonalizare(slug, data?.activitati ?? FARA_ACTIVITATI)
+
+  // „Orarul meu”: alegerile se salvează pe cont, iar răspunsul înlocuiește orarul afișat
+  const orarMeu = meu && data && 'lipsa' in data ? data : null
+  const [eroareCont, setEroareCont] = useState<string | null>(null)
+  const salveaza = useCallback(
+    (ascunse: string[], tutoriate_alese: string[]) =>
+      void api
+        .put<OrarulMeu>('/api/eu/orar/ascunse', { ascunse, tutoriate_alese })
+        .then((o) => {
+          setData(o)
+          setEroareCont(null)
+        })
+        .catch((e: Error) => setEroareCont(e.message)),
+    [setData],
+  )
+  const contAscunse = orarMeu?.ascunse
+  const contAlese = orarMeu?.tutoriate_alese
+  const cont = useMemo<StocareCont | undefined>(
+    () => (contAscunse && contAlese ? { ascunse: contAscunse, tutoriateAlese: contAlese, salveaza } : undefined),
+    [contAscunse, contAlese, salveaza],
+  )
+  const { ascunse, setAscunse, vizibila, ascunseSalvate, tutoriateAlese } = usePersonalizare(
+    slug,
+    data?.activitati ?? FARA_ACTIVITATI,
+    cont,
+  )
+  const editare = useEditareMeu(orarMeu, setData, ascunse, setAscunse)
   // culorile vin din tot orarul, ca să nu se schimbe când ascunzi materii
   const culori = useMemo(() => culoriMaterii(data?.activitati ?? []), [data])
   const afisate = useMemo(
@@ -69,6 +100,8 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
       ) : (
         <>
           {meu?.antet}
+          {orarMeu && <PanouMeu ed={editare} orar={orarMeu} ascunse={ascunse} />}
+          {eroareCont && <Mesaj ton="eroare">{eroareCont}</Mesaj>}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {data.semigrupe && data.semigrupe.length > 0 && (
               <Segmente
@@ -112,7 +145,14 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
                 </p>
               </div>
               <section className="pixel-frame overflow-hidden bg-surface">
-                <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
+                <Grila
+                  activitati={afisate}
+                  culori={culori}
+                  context={context}
+                  estompeaza={estompeaza}
+                  etichete={orarMeu ? etichetaAdaugata : undefined}
+                  actiune={orarMeu && editare.editez ? editare.actiune : undefined}
+                />
               </section>
             </div>
           )}
@@ -126,7 +166,7 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
               <>
                 {context === 'grupa' && logat && !meu && <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} />}
                 <Exporta
-                  context={context}
+                  context={meu ? 'meu' : context}
                   slug={slug}
                   semigrupa={semigrupa}
                   titlu={data.titlu}

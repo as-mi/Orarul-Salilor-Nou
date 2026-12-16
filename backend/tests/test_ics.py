@@ -127,6 +127,7 @@ def test_textul_e_escapat_in_proprietati():
         acum=ACUM,
     ).decode()
     assert "X-WR-CALNAME:Orar\\, 244\\; seria 24" in corp
+    assert "\r\nNAME:Orar\\, 244\\; seria 24" in corp
     assert "X-WR-CALDESC:linia 1\\nlinia 2" in corp
     assert "SUMMARY:Analiză\\; algebră\\, geometrie" in corp
 
@@ -171,6 +172,7 @@ def test_calendarul_fara_evenimente_e_valid():
         "PRODID:-//ASMI//Orarul Salilor//RO\r\n"
         "CALSCALE:GREGORIAN\r\n"
         "X-WR-CALNAME:Gol\r\n"
+        "NAME:Gol\r\n"
         "X-WR-CALDESC:nimic\r\n"
         "REFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n"
         "X-PUBLISHED-TTL:PT1H\r\n"
