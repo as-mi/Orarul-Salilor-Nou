@@ -1,6 +1,7 @@
 import { AccountIcon, CalendarIcon, CapIcon, LockIcon, RoomIcon } from './icons'
 import { Cautare, type Tab } from '../orar/Cautare'
 import { linkRuta } from '../lib/ruta'
+import asmiLogo from '../assets/asmi.png'
 
 const MODULE = [
   { icon: <CalendarIcon className="h-8 w-8" />, nume: 'calendar', titlu: 'Calendar ASMI', desc: 'Evenimente și termene', href: linkRuta('calendar') },
@@ -12,9 +13,11 @@ const MODULE = [
 export function Landing({ tab }: { tab?: Tab }) {
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 md:px-8 md:py-14">
-      <div className="hud text-gold">Alege un modul</div>
-      <h1 className="pixel-title mt-2 text-4xl leading-tight text-ink md:text-5xl">
-        Orarul <span className="text-accent">Sălilor</span>
+      <h1 className="pixel-title flex items-center gap-4 text-4xl leading-tight text-ink md:text-5xl">
+        <img src={asmiLogo} alt="ASMI" className="h-12 w-12 shrink-0 md:h-14 md:w-14" />
+        <span>
+          Orarul <span className="text-accent">Sălilor</span>
+        </span>
       </h1>
       <div className="pixel-rule mt-6" aria-hidden="true" />
 
