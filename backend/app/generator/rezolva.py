@@ -199,12 +199,14 @@ def genereaza(
         sol: dict[int, Plasare] | None = {a: Plasare(*p.timp()) for a, p in baza.items() if a in inst.acts}
         sol.update(fixe)
     else:
-        sol = None
+        # trei porniri constructive cu semințe diferite; rămâne cea cu cele mai puține încălcări,
+        # apoi cu costul cel mai mic (la egalitate, prima)
+        candidati = []
         for k in range(3):
             cand, _nep = construieste(inst, fixe=fixe, saminta=saminta + k)
             ev_c = evalueaza(inst, cand, cu_sali=False, referinta=referinta)
-            if sol is None or (len(ev_c.incalcari), ev_c.cost) < (len(ev_sol.incalcari), ev_sol.cost):
-                sol, ev_sol = cand, ev_c
+            candidati.append(((len(ev_c.incalcari), ev_c.cost, k), cand))
+        sol = min(candidati, key=lambda c: c[0])[1]
     assert sol is not None
     ev_a = evalueaza(inst, sol, cu_sali=False, referinta=referinta)
     etape.append({"etapa": "constructiv", "cost": ev_a.cost, "incalcari": len(ev_a.incalcari), "timp": round(ses.scurs(), 1)})
