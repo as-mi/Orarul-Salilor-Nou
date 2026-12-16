@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-async function cerere<T>(url: string, init?: RequestInit): Promise<T> {
+async function trimite(url: string, init?: RequestInit): Promise<Response> {
   let res: Response
   try {
     res = await fetch(url, { credentials: 'same-origin', ...init })
@@ -30,7 +30,33 @@ async function cerere<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(mesaj, res.status)
   }
-  return (await res.json()) as T
+  return res
+}
+
+async function cerere<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await (await trimite(url, init)).json()) as T
+}
+
+/* Numele fișierului din `Content-Disposition` (întâi `filename*`, cu diacritice). */
+function numeFisier(antet: string | null, implicit: string): string {
+  const utf8 = antet?.match(/filename\*=UTF-8''([^;]+)/i)
+  if (utf8) return decodeURIComponent(utf8[1])
+  return antet?.match(/filename="([^"]+)"/i)?.[1] ?? implicit
+}
+
+/* Un fișier cerut prin POST (ex. calendarul .ics), descărcat în browser. */
+async function descarca(url: string, body: unknown, implicit: string): Promise<string> {
+  const res = await trimite(url, json('POST', body))
+  const nume = numeFisier(res.headers.get('Content-Disposition'), implicit)
+  const legatura = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = legatura
+  a.download = nume
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(legatura), 1000)
+  return nume
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -45,6 +71,7 @@ export const api = {
   put: <T>(url: string, body: unknown) => cerere<T>(url, json('PUT', body)),
   del: <T>(url: string) => cerere<T>(url, json('DELETE')),
   form: <T>(url: string, data: FormData) => cerere<T>(url, { method: 'POST', body: data }),
+  descarca,
 }
 
 /* Citește un URL la montare și la `reincarca()`. */

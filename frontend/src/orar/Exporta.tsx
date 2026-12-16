@@ -1,0 +1,209 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ChevronIcon } from '../components/icons'
+import { Buton } from '../components/ui'
+import { api } from '../lib/http'
+import type { Context } from './Grila'
+
+/* „Exportă” pe orice orar (grupă, Orarul meu, profesor, sală), lângă „Raportează o problemă”:
+   - PDF: fereastra de tipărire, cu doar orarul (`#orar-tiparit`, vezi `index.css`);
+   - Adaugă în calendar: fișierul .ics, o copie fixă a semestrului, cu frecvența reală;
+   - Abonare: un link pe care calendarul îl reîncarcă singur când se schimbă orarul.
+   Pe orarul unei grupe, exportul ține cont de personalizare (ce e ascuns, ce tutoriate sunt alese). */
+
+type Abonament = { nume: string; url: string; webcal: string; google: string }
+type Optiune = 'pdf' | 'calendar' | 'abonare'
+
+const OPTIUNI: { id: Optiune; titlu: string; detaliu: string }[] = [
+  { id: 'pdf', titlu: 'PDF', detaliu: 'tipărește sau salvează orarul ca PDF' },
+  { id: 'calendar', titlu: 'Adaugă în calendar', detaliu: 'fișier .ics pentru Google, Apple, Outlook' },
+  { id: 'abonare', titlu: 'Abonare la calendar', detaliu: 'se actualizează singur când se schimbă orarul' },
+]
+
+export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAlese }: {
+  context: Context
+  slug: string
+  semigrupa: string | null
+  titlu: string
+  ascunse: Set<string>
+  tutoriateAlese: Set<string>
+}) {
+  const [deschis, setDeschis] = useState(false)
+  const [lucreaza, setLucreaza] = useState(false)
+  const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
+  const [abonament, setAbonament] = useState<Abonament | null>(null)
+  const [copiat, setCopiat] = useState(false)
+  const cutie = useRef<HTMLDivElement>(null)
+  const optiuni = useRef<(HTMLButtonElement | null)[]>([])
+
+  // clic în afară sau Escape închid meniul și panoul abonamentului
+  useEffect(() => {
+    if (!deschis && !abonament) return
+    const inchide = () => {
+      setDeschis(false)
+      setAbonament(null)
+    }
+    const afara = (e: MouseEvent) => {
+      if (cutie.current && !cutie.current.contains(e.target as Node)) inchide()
+    }
+    const tasta = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') inchide()
+    }
+    document.addEventListener('mousedown', afara)
+    document.addEventListener('keydown', tasta)
+    return () => {
+      document.removeEventListener('mousedown', afara)
+      document.removeEventListener('keydown', tasta)
+    }
+  }, [deschis, abonament])
+
+  useEffect(() => {
+    if (deschis) optiuni.current[0]?.focus()
+  }, [deschis])
+
+  const sg = semigrupa ? ` - ${semigrupa.replace('_', ' ')}` : ''
+  const corp = {
+    context,
+    slug,
+    semigrupa,
+    ascunse: context === 'grupa' ? [...ascunse] : [],
+    tutoriate_alese: context === 'grupa' ? [...tutoriateAlese] : [],
+  }
+
+  const tipareste = () => {
+    const vechi = document.title
+    const html = document.documentElement
+    const zona = document.getElementById('orar-tiparit')
+    document.title = `Orar - ${titlu}${sg}` // numele propus pentru PDF
+    // Toată săptămâna pe o singură pagină: grila se micșorează cât să încapă pe înălțimea unei
+    // pagini A4 culcate (210 mm − margini ≈ 730 px), cu loc pentru titlu.
+    if (zona) {
+      const inaltime = zona.offsetHeight + 70
+      html.style.setProperty('--zoom-tiparire', String(Math.min(1, 720 / inaltime)))
+    }
+    html.classList.add('tipareste-orar')
+    const gata = () => {
+      document.title = vechi
+      html.classList.remove('tipareste-orar')
+      html.style.removeProperty('--zoom-tiparire')
+    }
+    window.addEventListener('afterprint', gata, { once: true })
+    window.print()
+  }
+
+  const alege = async (o: Optiune) => {
+    setDeschis(false)
+    setMesaj(null)
+    if (o === 'pdf') return tipareste()
+    setLucreaza(true)
+    try {
+      if (o === 'calendar') {
+        const nume = await api.descarca('/api/export/calendar', corp, 'Orar.ics')
+        setMesaj({ ton: 'ok', text: `Am descărcat „${nume}”. Deschide-l ca să adaugi orarul în calendar.` })
+      } else {
+        setCopiat(false)
+        setAbonament(await api.post<Abonament>('/api/export/abonamente', corp))
+      }
+    } catch (e) {
+      setMesaj({ ton: 'eroare', text: (e as Error).message })
+    } finally {
+      setLucreaza(false)
+    }
+  }
+
+  // săgețile sus/jos mută focalizarea între opțiuni
+  const navigheaza = (e: KeyboardEvent, i: number) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const n = OPTIUNI.length
+    optiuni.current[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus()
+  }
+
+  const copiaza = (url: string) =>
+    navigator.clipboard
+      .writeText(url)
+      .then(() => setCopiat(true))
+      .catch(() => setMesaj({ ton: 'eroare', text: 'Nu am putut copia; selectează linkul din panou.' }))
+
+  return (
+    <div ref={cutie} className="relative flex flex-wrap items-center gap-3">
+      <Buton
+        onClick={() => {
+          setAbonament(null)
+          setDeschis((d) => !d)
+        }}
+        aria-haspopup="menu"
+        aria-expanded={deschis}
+        disabled={lucreaza}
+      >
+        {lucreaza ? 'Se pregătește…' : 'Exportă'}
+        <ChevronIcon className={`h-3 w-3 ${deschis ? '-rotate-90' : 'rotate-90'}`} />
+      </Buton>
+      {mesaj && (
+        <span role="status" className={`text-xs ${mesaj.ton === 'ok' ? 'text-grass' : 'text-coral'}`}>
+          {mesaj.text}
+        </span>
+      )}
+
+      {deschis && (
+        <div role="menu" aria-label="Exportă orarul" className="pixel-frame absolute left-0 top-full z-30 mt-2 w-72 bg-surface p-1">
+          {OPTIUNI.map((o, i) => (
+            <button
+              key={o.id}
+              ref={(el) => {
+                optiuni.current[i] = el
+              }}
+              type="button"
+              role="menuitem"
+              onClick={() => alege(o.id)}
+              onKeyDown={(e) => navigheaza(e, i)}
+              className="block min-h-11 w-full px-3 py-2 text-left hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+            >
+              <span className="block text-sm text-ink">{o.titlu}</span>
+              <span className="block text-xs text-ink-muted">{o.detaliu}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {abonament && (
+        <div
+          role="dialog"
+          aria-label="Abonare la calendar"
+          className="pixel-frame absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 bg-surface p-4"
+        >
+          <p className="text-sm text-ink">
+            Abonează-te la <span className="text-gold">{abonament.nume}</span>: calendarul se actualizează singur când se
+            schimbă orarul.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={abonament.google}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
+            >
+              Google Calendar
+            </a>
+            <a
+              href={abonament.webcal}
+              className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
+            >
+              Apple / Outlook
+            </a>
+            <Buton onClick={() => copiaza(abonament.url)}>{copiat ? '✓ Copiat' : 'Copiază linkul'}</Buton>
+          </div>
+          <input
+            readOnly
+            value={abonament.url}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="Linkul abonamentului"
+            className="w-full bg-canvas px-2 py-1 font-mono text-xs text-ink-muted"
+          />
+          <p className="text-xs text-ink-muted">
+            Google reîncarcă abonamentele o dată la câteva ore. Dacă schimbi ce e ascuns în orar, abonează-te din nou.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}

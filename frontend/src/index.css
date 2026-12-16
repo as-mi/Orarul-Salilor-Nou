@@ -213,3 +213,58 @@ body {
   /* fără mișcare, desenul care traversează stă în mijloc, nu în afara cadrului */
   .tema-traverseaza { background-position-x: center; }
 }
+
+/* ── „Exportă → PDF” ────────────────────────────────────────────────────────────────
+   `Exporta.tsx` pune clasa `tipareste-orar` pe <html> cât e deschisă fereastra de tipărire:
+   se vede doar `#orar-tiparit` (titlul + grila), pe o singură pagină A4 culcată, pe fundal
+   alb, oricare ar fi tema; culorile materiilor rămân. Restul paginii rămâne în spatele ei
+   (ascuns), iar documentul nu crește peste o pagină: altfel ar ieși pagini goale. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+
+  html.tipareste-orar,
+  html.tipareste-orar body {
+    background: #fff !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+
+  html.tipareste-orar body * {
+    visibility: hidden;
+  }
+
+  html.tipareste-orar #orar-tiparit,
+  html.tipareste-orar #orar-tiparit * {
+    visibility: visible;
+  }
+
+  html.tipareste-orar #orar-tiparit {
+    position: fixed;
+    top: 0;
+    left: 0;
+    /* micșorată (vezi `tipareste()` din Exporta.tsx) cât să încapă pe o pagină: lățimea se
+       mărește în aceeași proporție, ca după micșorare grila să umple exact lățimea paginii */
+    width: calc(100% / var(--zoom-tiparire, 1));
+    transform: scale(var(--zoom-tiparire, 1));
+    transform-origin: 0 0;
+    /* paleta deschisă, doar pentru hârtie */
+    --color-canvas: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-2: #f2f3f8;
+    --color-line: #9aa3c4;
+    --color-ink: #10132a;
+    --color-ink-muted: #44506f;
+    --color-accent: #0b6e99;
+    --color-gold: #8a6400;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* grila încape pe lățimea paginii, fără bara de derulare */
+  html.tipareste-orar #orar-tiparit .overflow-x-auto {
+    overflow: visible !important;
+  }
+}

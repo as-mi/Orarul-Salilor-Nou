@@ -94,7 +94,8 @@ export function usePersonalizare(slug: string, activitati: Activitate[]) {
 
   const vizibila = useCallback((a: Activitate) => categorie(a) === null || !ascunse.has(cheie(a)), [ascunse])
 
-  return { ascunse, setAscunse, vizibila }
+  // `ascunseSalvate` / `tutoriateAlese`: alegerile ca atare, pentru export (serverul aplică aceeași regulă)
+  return { ascunse, setAscunse, vizibila, ascunseSalvate, tutoriateAlese }
 }
 
 const minute = (hm: string) => {
