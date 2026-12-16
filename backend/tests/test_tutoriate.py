@@ -114,8 +114,8 @@ def test_pornirea_accepta_linkul_tutoriatelor_optional(client):
 # ---------------------------------------------------------------- studenții
 
 
-def test_studentii_vad_tutoriatele_seriei_lor(client, db):
-    c = _citire_cu_tutoriate(db, _tut())
+def test_studentii_vad_tutoriatele_specializarii_lor(client, db):
+    c = _citire_cu_tutoriate(db, _tut(), _rand(formatiune="MATE Grupa 101", zi="Miercuri", sala="Amf.501"))
     client.post(f"/api/admin/citire-web/{c.id_citire}/aplica")
 
     a144 = client.get("/api/orar/grupa/grupa-144").json()["activitati"]
@@ -123,8 +123,11 @@ def test_studentii_vad_tutoriatele_seriei_lor(client, db):
     assert len(tut) == 1 and tut[0]["materie"] == "ProgAlgo" and tut[0]["id"] < 0
     assert tut[0]["pentru"] == "Tutoriat INFO seriile 13, 14"
 
+    # seria 15 nu e în titlu, dar e tot INFO: tutoriatele merg pe specializare, nu doar pe serii
     a151 = client.get("/api/orar/grupa/grupa-151").json()["activitati"]
-    assert not [a for a in a151 if a["pentru_tip"] == "tutoriat"]  # seria 15 nu e vizată
+    assert [a["materie"] for a in a151 if a["pentru_tip"] == "tutoriat"] == ["ProgAlgo"]
+    a101 = client.get("/api/orar/grupa/grupa-101").json()["activitati"]
+    assert a101 and not [a for a in a101 if a["pentru_tip"] == "tutoriat"]  # altă specializare
 
     sala = client.get("/api/orar/sala/s-211").json()["activitati"]
     assert any(a["pentru_tip"] == "tutoriat" for a in sala)

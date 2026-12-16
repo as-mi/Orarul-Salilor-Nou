@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, or_, select, union
+from sqlalchemy import or_, select, union
 from sqlalchemy.orm import Session, aliased
 
 from ..db.engine import get_db
@@ -173,17 +173,13 @@ def _raspuns(
     }
 
 
-def _conditie_serii(serii: list[Grupa]):  # noqa: ANN202
-    """Tutoriatele care vizează una dintre serii (aceeași specializare, numărul în SERII)."""
+def _conditie_specializari(noduri: list[Grupa]):  # noqa: ANN202
+    """Tutoriatele specializării grupei, pentru toate seriile: nu se țin doar pe serii, iar
+    pe orar sunt ascunse până le alege studentul (din „Afișează: Tutoriate”)."""
     from sqlalchemy import false
 
-    conditii = [
-        (Tutoriat.specializare == s.specializare)
-        & func.concat(",", Tutoriat.serii, ",").contains(f",{s.nume.rsplit(' ', 1)[-1]},", autoescape=True)
-        for s in serii
-        if s.specializare
-    ]
-    return or_(*conditii) if conditii else false()
+    specializari = {g.specializare for g in noduri if g.specializare}
+    return Tutoriat.specializare.in_(specializari) if specializari else false()
 
 
 @router.get("/optiuni")
@@ -258,10 +254,9 @@ def orar_grupa(slug: str, semigrupa: str | None = None, db: Session = Depends(ge
     if g.an_studiu:
         sub += f" · anul {g.an_studiu}"
     semigr = sorted(noduri[i].nume.rsplit(" ", 1)[-1] for i in copii if noduri[i].tip == "semigrupa")
-    serii = [noduri[i] for i in vizibile if noduri[i].tip == "serie"]
     return _raspuns(
         db, p, g.nume, sub, conditie, {"semigrupe": semigr, "semigrupa": semigrupa},
-        conditie_tutoriate=_conditie_serii(serii),
+        conditie_tutoriate=_conditie_specializari([noduri[i] for i in vizibile]),
     )
 
 
