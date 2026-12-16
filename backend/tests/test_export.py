@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
 from app.db.models import AbonamentCalendar, StructuraAn
-from app.public.export import cheie
+from app.domain.personalizare import cheie
+from app.public.export import nume_calendar
 
 from .test_import import CSV
 from .test_orar_public import _incarca
@@ -91,15 +92,26 @@ def test_numele_calendarului_si_al_fisierului(client, db):
     _incarca(client)
     _structura(db)
     r = _cere(client, semigrupa="Gr_1")
-    assert "X-WR-CALNAME:Orar · Grupa 141 · Gr 1" in r.text.replace("\r\n ", "")
+    text = r.text.replace("\r\n ", "")
+    assert "X-WR-CALNAME:G141 Gr1 · Orarul Sălilor ASMI" in text
+    assert "\r\nNAME:G141 Gr1 · Orarul Sălilor ASMI" in text  # RFC 7986
     dispozitie = r.headers["content-disposition"]
-    assert dispozitie.startswith("attachment;")
-    assert unquote(dispozitie.split("filename*=UTF-8''")[1]) == "Orar - Grupa 141 - Gr 1.ics"
+    assert dispozitie.startswith('attachment; filename="G141 Gr1 - Orarul Salilor ASMI.ics"')
+    assert unquote(dispozitie.split("filename*=UTF-8''")[1]) == "G141 Gr1 - Orarul Sălilor ASMI.ics"
+    assert "X-WR-CALNAME:G141 · Orarul Sălilor ASMI" in _cere(client).text
 
     sala = client.post("/api/export/calendar", json={"context": "sala", "slug": "amf-501"})
-    assert "X-WR-CALNAME:Orar · Amf.501" in sala.text
+    assert "X-WR-CALNAME:Amf.501 · Orarul Sălilor ASMI" in sala.text
     # pe orarul unei săli/al unui profesor, titlul spune și pentru cine e ora
     assert all("· " in e["SUMMARY"] for e in _evenimente(sala.text))
+
+
+def test_nume_calendar():
+    assert nume_calendar("grupa", "Grupa 141") == "G141 · Orarul Sălilor ASMI"
+    assert nume_calendar("grupa", "Grupa 141", "Gr_2") == "G141 Gr2 · Orarul Sălilor ASMI"
+    assert nume_calendar("grupa", "Master 410 (SAL)") == "Master 410 (SAL) · Orarul Sălilor ASMI"
+    assert nume_calendar("profesor", "Popescu Andrei") == "Popescu Andrei · Orarul Sălilor ASMI"
+    assert nume_calendar("meu", "Grupa 141", "Gr_1") == "Orarul meu · Orarul Sălilor ASMI"
 
 
 def test_personalizarea_grupei(client, db):
@@ -139,7 +151,9 @@ def test_abonamentul(client, db):
     corp = {"context": "grupa", "slug": "grupa-141", "ascunse": ["b", "a", "a"]}
     r = client.post("/api/export/abonamente", json=corp).json()
     assert r["url"].endswith(".ics") and r["webcal"].startswith("webcal://")
-    assert r["google"].startswith("https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2F")
+    # Google primește adresa https, ca să citească feed-ul (și numele) chiar la abonare
+    assert r["google"] == "https://calendar.google.com/calendar/r?cid=" + quote(r["url"], safe="")
+    assert r["nume"] == "G141 · Orarul Sălilor ASMI"
     # aceeași alegere (în altă ordine) → același link, un singur rând
     r2 = client.post("/api/export/abonamente", json={**corp, "ascunse": ["a", "b"]}).json()
     assert r2["url"] == r["url"]

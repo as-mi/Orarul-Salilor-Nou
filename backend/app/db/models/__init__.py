@@ -5,7 +5,7 @@ from .generator import (
 )
 from .calendar import Eveniment, EvenimentPublic, RezervarePublic, RezervareSala
 from .citire import CitireRand, CitireWeb
-from .conturi import PermisiuneModel, SsoSesiune, User
+from .conturi import OraAdaugata, PermisiuneModel, SsoSesiune, User
 from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .interfata import FisierInterfata, TemaInterfata
 from .orar import Ora, OraGrupa, OraProfesor
@@ -51,6 +51,7 @@ __all__ = [
     "TemaInterfata",
     "Setare",
     "SsoSesiune",
+    "OraAdaugata",
     "StructuraAn",
     "SursaOrar",
     "VersiuneOrar",

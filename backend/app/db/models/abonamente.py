@@ -3,19 +3,21 @@
 Google / Apple / Outlook descarcă feed-ul de pe serverele lor, fără cookie, deci linkul e
 singura cheie. Abonamentul ține doar ce trebuie ca să refacă exportul: ce orar (grupă, sală,
 profesor), semigrupa și personalizarea de la momentul abonării. Nicio dată personală.
+Excepție: abonamentul la „Orarul meu” (`CONTEXT = meu`) ține doar contul, iar feed-ul
+reface la fiecare cerere orarul personalizat al contului.
 """
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, check_in
 
 GRUP = "abonamente"
-#: Orarele care se pot exporta (ca în `/api/orar/<context>/<slug>`).
-CONTEXTE = ("grupa", "sala", "profesor")
+#: Orarele care se pot exporta (ca în `/api/orar/<context>/<slug>`), plus „Orarul meu”.
+CONTEXTE = ("grupa", "sala", "profesor", "meu")
 
 
 class AbonamentCalendar(Base):
@@ -37,6 +39,10 @@ class AbonamentCalendar(Base):
     ascunse: Mapped[str] = mapped_column("ASCUNSE", Text, nullable=False, default="[]")
     #: Tutoriatele alese (JSON): ele sunt ascunse implicit.
     tutoriate_alese: Mapped[str] = mapped_column("TUTORIATE_ALESE", Text, nullable=False, default="[]")
+    #: Doar pentru „Orarul meu”: contul al cărui orar personalizat îl întoarce feed-ul.
+    id_user: Mapped[int | None] = mapped_column(
+        "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), index=True
+    )
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False, server_default=func.now())
     #: Ultima descărcare a feed-ului (abonamentele necitite de mult se pot curăța).
     citit_la: Mapped[datetime | None] = mapped_column("CITIT_LA", DateTime)

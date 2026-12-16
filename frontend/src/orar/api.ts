@@ -52,6 +52,19 @@ export type Activitate = {
   pentru: string
   pentru_tip: string
   se_tine: boolean | null
+  /* doar în „Orarul meu”: ora e scoasă de student (se poate repune) */
+  ascunsa?: boolean
+  /* doar în „Orarul meu”: ora e adăugată din altă grupă (urmează orarul oficial al acelei grupe) */
+  adaugata?: { id: number; sursa: string; slug: string }
+}
+
+/* „Orarul meu” personalizat (`/api/eu/orar`): orarul grupei contului, cu orele scoase marcate,
+   orele adăugate din alte grupe și cele adăugate care nu se mai găsesc (`lipsa`). */
+export type OrarulMeu = Orar & {
+  grupa: { slug: string; nume: string }
+  ascunse: string[]
+  tutoriate_alese: string[]
+  lipsa: { id: number; eticheta: string; slug: string }[]
 }
 
 export type Orar = {

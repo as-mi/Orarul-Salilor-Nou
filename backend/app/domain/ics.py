@@ -130,6 +130,8 @@ def scrie_calendar(
         "PRODID:-//ASMI//Orarul Salilor//RO",
         "CALSCALE:GREGORIAN",
         *_proprietati("X-WR-CALNAME", escapeaza(nume)),
+        # NAME (RFC 7986) pentru clienții noi, X-WR-CALNAME pentru Google / Apple / Outlook
+        *_proprietati("NAME", escapeaza(nume)),
         *_proprietati("X-WR-CALDESC", escapeaza(descriere)),
         "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
         "X-PUBLISHED-TTL:PT1H",

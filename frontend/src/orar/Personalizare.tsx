@@ -7,7 +7,9 @@ import { ZILE_AFISARE, type Activitate } from './api'
    Fiecare categorie are un buton care deschide/închide panoul ei, între butoane și orar. Alegerile se țin în localStorage, pe
    grupă; se salvează ce e ASCUNS, ca o activitate nouă dintr-un import să apară implicit.
    Excepție: tutoriatele specializării (toate seriile) sunt ASCUNSE implicit (sunt multe și opționale), deci la ele se
-   salvează ce e ALES. În afară, ambele apar ca un singur set de chei ascunse. */
+   salvează ce e ALES. În afară, ambele apar ca un singur set de chei ascunse.
+   În „Orarul meu” alegerile stau pe cont (`cont`), nu în browser, și se poate scoate orice oră,
+   nu doar din pachete; orele adăugate din alte grupe se scot ștergându-le, deci rămân vizibile. */
 
 export type Categorie = 'optionale' | 'facultative' | 'limbi' | 'tutoriate'
 
@@ -57,13 +59,41 @@ function scrie(cheieStocare: string, chei: Set<string>) {
   }
 }
 
-export function usePersonalizare(slug: string, activitati: Activitate[]) {
-  const [ascunseSalvate, setAscunseSalvate] = useState<Set<string>>(() => citeste(CHEIE_STOCARE(slug)))
-  const [tutoriateAlese, setTutoriateAlese] = useState<Set<string>>(() => citeste(CHEIE_TUTORIATE(slug)))
+/* Alegerile ținute pe cont („Orarul meu”): ce e salvat acum și cum se salvează o alegere nouă. */
+export type StocareCont = {
+  ascunse: string[]
+  tutoriateAlese: string[]
+  salveaza: (ascunse: string[], tutoriateAlese: string[]) => void
+}
+
+const CHEIE_MUTAT = (slug: string) => `orar:pe-cont:${slug}`
+
+export function usePersonalizare(slug: string, activitati: Activitate[], cont?: StocareCont) {
+  const initial = (lista: string[] | undefined, cheieStocare: string) => (cont ? new Set(lista) : citeste(cheieStocare))
+  const [ascunseSalvate, setAscunseSalvate] = useState<Set<string>>(() => initial(cont?.ascunse, CHEIE_STOCARE(slug)))
+  const [tutoriateAlese, setTutoriateAlese] = useState<Set<string>>(() => initial(cont?.tutoriateAlese, CHEIE_TUTORIATE(slug)))
+  const contAscunse = cont?.ascunse
+  const contAlese = cont?.tutoriateAlese
   useEffect(() => {
-    setAscunseSalvate(citeste(CHEIE_STOCARE(slug)))
-    setTutoriateAlese(citeste(CHEIE_TUTORIATE(slug)))
-  }, [slug])
+    setAscunseSalvate(contAscunse ? new Set(contAscunse) : citeste(CHEIE_STOCARE(slug)))
+    setTutoriateAlese(contAlese ? new Set(contAlese) : citeste(CHEIE_TUTORIATE(slug)))
+  }, [slug, contAscunse, contAlese])
+
+  // o singură dată: alegerile făcute înainte în browser pentru grupa contului trec pe cont
+  const salveazaPeCont = cont?.salveaza
+  const gol = !!cont && cont.ascunse.length === 0 && cont.tutoriateAlese.length === 0
+  useEffect(() => {
+    if (!salveazaPeCont) return
+    try {
+      if (localStorage.getItem(CHEIE_MUTAT(slug))) return
+      localStorage.setItem(CHEIE_MUTAT(slug), '1')
+    } catch {
+      return
+    }
+    const vechi = citeste(CHEIE_STOCARE(slug))
+    const alese = citeste(CHEIE_TUTORIATE(slug))
+    if (gol && (vechi.size || alese.size)) salveazaPeCont([...vechi], [...alese])
+  }, [slug, gol, salveazaPeCont])
 
   const tutoriate = useMemo(
     () => new Set(activitati.filter((a) => categorie(a) === 'tutoriate').map(cheie)),
@@ -84,15 +114,23 @@ export function usePersonalizare(slug: string, activitati: Activitate[]) {
         ...[...tutoriateAlese].filter((k) => !tutoriate.has(k)),
       ])
       const restul = new Set([...nou].filter((k) => !tutoriate.has(k)))
-      scrie(CHEIE_STOCARE(slug), restul)
-      scrie(CHEIE_TUTORIATE(slug), alese)
+      if (salveazaPeCont) salveazaPeCont([...restul], [...alese])
+      else {
+        scrie(CHEIE_STOCARE(slug), restul)
+        scrie(CHEIE_TUTORIATE(slug), alese)
+      }
       setAscunseSalvate(restul)
       setTutoriateAlese(alese)
     },
-    [slug, tutoriate, tutoriateAlese],
+    [slug, tutoriate, tutoriateAlese, salveazaPeCont],
   )
 
-  const vizibila = useCallback((a: Activitate) => categorie(a) === null || !ascunse.has(cheie(a)), [ascunse])
+  const peCont = !!cont
+  const vizibila = useCallback(
+    (a: Activitate) =>
+      peCont ? !!a.adaugata || !ascunse.has(cheie(a)) : categorie(a) === null || !ascunse.has(cheie(a)),
+    [ascunse, peCont],
+  )
 
   // `ascunseSalvate` / `tutoriateAlese`: alegerile ca atare, pentru export (serverul aplică aceeași regulă)
   return { ascunse, setAscunse, vizibila, ascunseSalvate, tutoriateAlese }

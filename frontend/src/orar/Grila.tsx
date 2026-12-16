@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { linkRuta } from '../lib/ruta'
 import { ZILE_AFISARE, type Activitate } from './api'
 
@@ -97,7 +98,7 @@ function Eticheta({ children }: { children: string }) {
   return <span className="whitespace-nowrap px-1 leading-5 text-gold">{children}</span>
 }
 
-export function Grila({ activitati, context, estompeaza, culori: culoriDate, onSelect, selectat, etichete }: {
+export function Grila({ activitati, context, estompeaza, culori: culoriDate, onSelect, selectat, etichete, actiune }: {
   activitati: Activitate[]
   /* culorile, calculate din tot orarul; altfel se calculează din `activitati` */
   culori?: Map<string, number>
@@ -107,6 +108,8 @@ export function Grila({ activitati, context, estompeaza, culori: culoriDate, onS
   onSelect?: (a: Activitate) => void
   selectat?: number | null
   etichete?: (a: Activitate) => string[]
+  /* „Orarul meu” în modul de personalizare: un buton în colțul fiecărei activități */
+  actiune?: (a: Activitate) => ReactNode
 }) {
   const zile = Object.keys(ZILE_AFISARE).filter((z, i) => i < 5 || activitati.some((a) => a.zi === z))
   const start = Math.min(8 * 60, ...activitati.map((a) => Math.floor(minute(a.inceput) / 60) * 60))
@@ -116,7 +119,8 @@ export function Grila({ activitati, context, estompeaza, culori: culoriDate, onS
   const culori = culoriDate ?? culoriMaterii(activitati)
   const stil = (a: Activitate) => {
     const h = culori.get(a.materie) ?? 0
-    return { border: `2px solid ${contur(h)}`, background: fundal(h) }
+    // orele adăugate din alte grupe („Orarul meu”) au chenarul punctat
+    return { border: `2px ${a.adaugata ? 'dashed' : 'solid'} ${contur(h)}`, background: fundal(h) }
   }
 
   return (
@@ -188,6 +192,7 @@ export function Grila({ activitati, context, estompeaza, culori: culoriDate, onS
                     >
                       <Antet a={a} extra={etichete?.(a)} />
                       <Detalii a={a} context={context} faraLinkuri={!!onSelect} />
+                      {actiune && <div className="absolute right-0.5 top-0.5 !overflow-visible">{actiune(a)}</div>}
                     </div>
                   ))}
                 </div>
