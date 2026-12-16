@@ -23,7 +23,7 @@ const eticheta = (a: Activitate) =>
 /* „Raportează o problemă”, sub orice orar (grupă, sală, profesor, „Orarul meu”): oricine, cu sau
    fără cont, semnalează ceva greșit; cine are permisiunea `sesizari` tratează din panou.
    Emailul e cerut doar vizitatorilor: un cont conectat e deja cunoscut. */
-/* `langa`: ce stă pe același rând cu butonul (pe orarul grupei, „Setează ca grupa mea”). */
+/* `langa`: ce stă pe același rând cu butonul („Setează ca grupa mea”, „Exportă”). */
 export function RaporteazaProblema({ context, slug, activitati, logat, langa }: {
   context: Context
   slug: string

@@ -7,6 +7,7 @@ import { dataLunga } from '../calendar/api'
 import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
 import { PanouPersonalizare, Personalizare, usePersonalizare, type Categorie } from './Personalizare'
 import { RaporteazaProblema } from './RaporteazaProblema'
+import { Exporta } from './Exporta'
 
 type Filtru = 'toate' | 'curenta' | 'SI' | 'SP'
 
@@ -27,7 +28,7 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   const { data, eroare } = useApi<Orar>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
   const [meniu, setMeniu] = useState<Categorie | null>(null)
-  const { ascunse, setAscunse, vizibila } = usePersonalizare(slug, data?.activitati ?? FARA_ACTIVITATI)
+  const { ascunse, setAscunse, vizibila, ascunseSalvate, tutoriateAlese } = usePersonalizare(slug, data?.activitati ?? FARA_ACTIVITATI)
   // culorile vin din tot orarul, ca să nu se schimbe când ascunzi materii
   const culori = useMemo(() => culoriMaterii(data?.activitati ?? []), [data])
   const afisate = useMemo(
@@ -98,9 +99,22 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
           {afisate.length === 0 ? (
             <p className="text-sm text-ink-muted">Nicio activitate în acest semestru.</p>
           ) : (
-            <section className="pixel-frame overflow-hidden bg-surface">
-              <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
-            </section>
+            /* la „Exportă → PDF” se tipărește doar zona asta (vezi `.tipareste-orar` în index.css) */
+            <div id="orar-tiparit">
+              <div className="mb-3 hidden print:block">
+                <h1 className="text-2xl text-ink">
+                  {data.titlu}
+                  {semigrupa ? ` · ${semigrupa.replace('_', ' ')}` : ''}
+                </h1>
+                <p className="text-sm text-ink-muted">
+                  {data.subtitlu} · {data.perioada.an}, semestrul {data.perioada.semestru} ·{' '}
+                  {filtre.find((f) => f.id === activ)?.t}
+                </p>
+              </div>
+              <section className="pixel-frame overflow-hidden bg-surface">
+                <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
+              </section>
+            </div>
           )}
           <RaporteazaProblema
             key={`${context}/${slug}`}
@@ -108,7 +122,19 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
             slug={slug}
             activitati={data.activitati}
             logat={!!logat || !!meu}
-            langa={context === 'grupa' && logat && !meu ? <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} /> : undefined}
+            langa={
+              <>
+                {context === 'grupa' && logat && !meu && <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} />}
+                <Exporta
+                  context={context}
+                  slug={slug}
+                  semigrupa={semigrupa}
+                  titlu={data.titlu}
+                  ascunse={ascunseSalvate}
+                  tutoriateAlese={tutoriateAlese}
+                />
+              </>
+            }
           />
           {data.rezervari && data.rezervari.length > 0 && <RezervariSala rezervari={data.rezervari} />}
           <LegendaMaterii activitati={afisate} culori={culori} />

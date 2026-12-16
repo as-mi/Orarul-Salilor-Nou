@@ -12,6 +12,7 @@ from .config import load_config
 from .public import router as orar_router
 from .public.calendar import router as calendar_router
 from .public.eu import router as eu_router
+from .public.export import router as export_router
 from .public.interfata import router as interfata_router
 from .public.sesizari import router as sesizari_router
 
@@ -29,6 +30,7 @@ app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(orar_router)
 app.include_router(eu_router)
+app.include_router(export_router)
 app.include_router(calendar_router)
 app.include_router(sesizari_router)
 app.include_router(interfata_router)
