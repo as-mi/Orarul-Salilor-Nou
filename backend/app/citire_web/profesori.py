@@ -144,6 +144,8 @@ class RaportProfesori:
     divergente: int = 0
     completate: int = 0
     extinse: int = 0
+    #: Materii/săli nesigure confirmate de a doua citire (aceeași zi, oră, sală și materie).
+    materii_confirmate: int = 0
     ambigue: list[str] = field(default_factory=list)
 
     def ca_text(self) -> list[str]:
@@ -154,6 +156,8 @@ class RaportProfesori:
             f"{self.divergente} cu alt profesor acolo",
             f"{self.completate} profesori nesiguri completați, {self.extinse} nume întregite",
         ]
+        if self.materii_confirmate:
+            linii.append(f"{self.materii_confirmate} activități cu materia/sala confirmată de orarul profesorilor")
         if self.ambigue:
             linii.append(f"{len(self.ambigue)} prescurtări ambigue, lăsate cum sunt")
         return linii
@@ -169,6 +173,12 @@ def aplica_pe_randuri(randuri: Iterable[RandCitit], index: IndexProfesori) -> Ra
             rap.fara_pereche += 1
         else:
             rap.confirmate += 1
+            # Două citiri independente (grupe și profesori) au găsit aceeași materie în aceeași
+            # sală, la aceeași oră: nu mai e nimic de verificat la ele.
+            nesigure = r.nesigure.split(",")
+            if "materie" in nesigure or "sala" in nesigure:
+                r.nesigure = _fara(_fara(r.nesigure, "materie"), "sala")
+                rap.materii_confirmate += 1
             if "profesor" in r.nesigure.split(","):
                 r.profesor = " / ".join(sorted(gasiti))
                 r.nesigure = _fara(r.nesigure, "profesor")

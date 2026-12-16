@@ -92,7 +92,22 @@ def test_prescurtarea_devine_numele_intreg():
 def test_profesorul_nesigur_se_completeaza_din_a_doua_sursa():
     r = _R(profesor="St4mate", nesigure="profesor,sala")
     rap = aplica_pe_randuri([r], _index("Stamate Dan"))
-    assert r.profesor == "Stamate Dan" and r.nesigure == "sala" and rap.completate == 1
+    # sala face parte din cheia potrivirii, deci e confirmată și ea
+    assert r.profesor == "Stamate Dan" and r.nesigure == "" and rap.completate == 1
+
+
+def test_materia_confirmata_de_a_doua_sursa_nu_mai_e_nesigura():
+    """Grupele și profesorii, citite independent, au aceeași materie în aceeași sală și oră."""
+    r = _R(nesigure="materie")
+    rap = aplica_pe_randuri([r], _index("Stamate Dan"))
+    assert r.nesigure == "" and rap.materii_confirmate == 1
+    assert any("confirmată" in linie for linie in rap.ca_text())
+
+
+def test_fara_pereche_materia_ramane_nesigura():
+    r = _R(nesigure="materie", ore="8-10")
+    aplica_pe_randuri([r], _index("Stamate Dan"))
+    assert r.nesigure == "materie"
 
 
 def test_prescurtarea_ambigua_ramane():

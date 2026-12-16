@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-__all__ = ["tokenuri", "se_potrivesc", "potriveste"]
+__all__ = ["tokenuri", "se_potrivesc", "potriveste", "repara_nume", "repara_materie"]
 
 #: Confuziile pe care recunoasterea le face la fontul asta si care apar in nume:
 #: `Iulia` citit `lulia`, `Ion` citit `lon`. Le colapsam doar pentru comparatie.
@@ -123,3 +123,36 @@ def se_potrivesc(prescurtat: str, intreg: str) -> bool:
 def potriveste(prescurtat: str, intregi) -> list[str]:  # noqa: ANN001
     """Toate numele intregi care se potrivesc cu prescurtarea. Mai multe = ambiguu in sursa."""
     return [x for x in intregi if se_potrivesc(prescurtat, x)]
+
+
+# ---------------------------------------------------------------------------
+# Confuziile I/l si O/0 ale fontului (Arial): `I` majuscul si `l` mic arata la fel
+# ---------------------------------------------------------------------------
+
+#: In nume, un cuvant incepe cu majuscula; `l` mic urmat de litera mica la inceput de cuvant e
+#: deci un `I` citit gresit: `lordache`, `lonescu`, `Teodor-loan`, `lova (Turlea)`.
+_RE_L_INITIAL = re.compile(r"(?<![^\s\-(/])l(?=[a-zăâîșț])")
+#: Initiala `0` singura (`Kuvshynova 0`) e `O`.
+_RE_ZERO_INITIALA = re.compile(r"(?<=\s)0(?=$|[\s/.])")
+#: Cuvinte care incep legitim cu `l` mic si pot ajunge in campul de profesor.
+_CU_L_MIC = {"lab", "lab."}
+
+#: In prescurtarile de materii (camelCase), `ln` + inceput de cuvant e `In`:
+#: `CalcNumlnfo`, `StrAlgebricelnlnfo`, `Co&ApllnVedArtif`, `CalcDifer&lntegr`. Nu atingem
+#: `ln` urmat de alta litera mica (`Vulnerab`, `Calnic`).
+_RE_LN_MATERIE = re.compile(r"l(?=n(?:[A-Z]|f|t|g|v|s|l(?=n)))")
+
+
+def repara_nume(text: str) -> str:
+    """`lordache S` -> `Iordache S`; `Kuvshynova 0` -> `Kuvshynova O`."""
+
+    def inlocuieste(m: re.Match[str]) -> str:
+        cuvant = re.match(r"\S+", text[m.start():])
+        return m.group(0) if cuvant and cuvant.group(0).lower() in _CU_L_MIC else "I"
+
+    return _RE_ZERO_INITIALA.sub("O", _RE_L_INITIAL.sub(inlocuieste, text))
+
+
+def repara_materie(text: str) -> str:
+    """`CalcNumlnfo` -> `CalcNumInfo`; un `l` la inceputul materiei, urmat de `n`, la fel."""
+    return _RE_LN_MATERIE.sub("I", text)

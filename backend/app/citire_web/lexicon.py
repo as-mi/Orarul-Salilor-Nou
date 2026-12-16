@@ -28,12 +28,15 @@ from dataclasses import dataclass, field
 from rapidfuzz import fuzz, process
 
 from .nume import potriveste, tokenuri
-from .sali import normalizeaza_sala
+from .sali import normalizeaza_sala, sala_dupa_forma
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Potrivire", "Lexicon", "PRAG_ACCEPTARE"]
+__all__ = ["Potrivire", "Lexicon", "PRAG_ACCEPTARE", "SCOR_FORMA", "imbina"]
 
+#: Increderea unei sali recunoscute dupa forma (`Amf.501`), cand nu e in vocabular: forma e
+#: inconfundabila, dar numarul poate fi citit gresit (`Amf.503` vs `Amf.508`).
+SCOR_FORMA = 0.95
 #: Sub scorul asta nu inlocuim textul citit cu un termen din vocabular.
 PRAG_ACCEPTARE = 0.80
 #: Sirurile scurte se potrivesc "bine" cu orice; le cerem un scor mai mare.
@@ -164,6 +167,14 @@ class Lexicon:
         tinta = normalizeaza_sala(brut).slug
         if tinta in self._sali_canonice:
             return Potrivire(self._sali_canonice[tinta], 1.0, True)
+        # Forma inaintea vocabularului: pe o baza goala nu exista vocabular, dar `Amf.501`
+        # tot sala e. Cu forma reparata (`Amf.5O1`) incercam si vocabularul inca o data.
+        dupa_forma = sala_dupa_forma(brut)
+        if dupa_forma:
+            slug = normalizeaza_sala(dupa_forma).slug
+            if slug in self._sali_canonice:
+                return Potrivire(self._sali_canonice[slug], 1.0, True)
+            return Potrivire(dupa_forma, SCOR_FORMA, True)
         gasit = _cel_mai_apropiat(tinta, list(self._sali_canonice))
         if gasit is None:
             return Potrivire(brut, 0.0, False)

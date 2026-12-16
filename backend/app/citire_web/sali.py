@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-__all__ = ["TipSala", "SalaNormalizata", "normalizeaza_sala"]
+__all__ = ["TipSala", "SalaNormalizata", "normalizeaza_sala", "sala_dupa_forma", "desparte_sala_din_coada"]
 
 
 class TipSala(StrEnum):
@@ -118,3 +118,66 @@ def normalizeaza_sala(raw: str | None) -> SalaNormalizata:
     # Nerecunoscut: pastram textul asa cum e, dar nu il numaram ca sala fizica.
     nume = re.sub(r"\s+", " ", original)
     return SalaNormalizata(nume=nume, slug=_slugify(nume), tip=TipSala.EXTERNA, raw=original)
+
+
+# ---------------------------------------------------------------------------
+# Sala recunoscuta dupa forma, fara vocabular
+# ---------------------------------------------------------------------------
+
+#: O sala a facultatii: prefix cunoscut + separator + trei cifre (+ o lamurire de un cuvant sau
+#: in paranteza: `L-414 Robotica`, `L-509 (iOS)`). Cifrele tolereaza confuziile OCR la fontul
+#: asta (`O`/`o` in loc de 0, `l`/`I`/`|` in loc de 1); macar doua trebuie sa fie cifre
+#: adevarate, ca un cuvant obisnuit sa nu treaca drept sala.
+_RE_FORMA_SALA = re.compile(
+    r"^(?P<prefix>amfiteatrul|amf|lab|l|s)\s*[.\-_]?\s*(?P<numar>[0-9oOlI|]{3})"
+    r"(?:\s*[\s_]\s*(?P<lamurire>[A-Za-zăâîșțĂÂÎȘȚ]{3,}|\([^()]{1,12}\)))?$",
+    re.IGNORECASE,
+)
+_CIFRE_OCR = str.maketrans({"o": "0", "O": "0", "l": "1", "I": "1", "|": "1"})
+#: Locurile din afara facultatii, scrise intreg: `Magurele, lab.`, `Fac.Fizica -Magurele`.
+_RE_FORMA_EXTERNA = re.compile(
+    r"^(?:(?:fac\.?\s*)?fizica(?:\s*-\s*m[ăa]gurele)?|m[ăa]gurele(?:\s*,?\s*lab\.?)?)$",
+    re.IGNORECASE,
+)
+
+
+def sala_dupa_forma(text: str | None) -> str | None:
+    """Numele canonic al salii daca **tot** textul arata a sala, altfel None.
+
+    Nu are nevoie de vocabular: o celula de orar nu contine nimic altceva cu forma
+    `Amf.501` / `L-509` / `S.211`. Asa merge citirea si pe o baza goala.
+
+    >>> sala_dupa_forma("Amf.5O3"), sala_dupa_forma("S-2l4"), sala_dupa_forma("Popescu S")
+    ('Amf.503', 'S.214', None)
+    """
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return None
+    if t.lower() == "online":
+        return "ONLINE"
+    if m := _RE_IMAR.match(t):
+        return normalizeaza_sala(f"IMAR (sala {m.group('numar')})").nume
+    if _RE_FORMA_EXTERNA.match(t):
+        return t
+    m = _RE_FORMA_SALA.match(t)
+    if not m or sum(c.isdigit() for c in m.group("numar")) < 2:
+        return None
+    numar = m.group("numar").translate(_CIFRE_OCR)
+    lamurire = m.group("lamurire") or ""
+    if lamurire.startswith("("):
+        lamurire = ""  # dotarea (`L-509 (iOS)`), nu alta sala
+    return normalizeaza_sala(f"{m.group('prefix')}.{numar} {lamurire}".strip()).nume
+
+
+def desparte_sala_din_coada(text: str, max_cuvinte: int = 3) -> tuple[str, str]:
+    """`Boriga R Amf.703` -> (`Boriga R`, `Amf.703`). Fara sala la coada: (text, "").
+
+    Decuparea geometrica lipeste uneori sala de grupul de dinainte (celula ingusta, gol mic).
+    Cautam cea mai lunga coada de 1..max_cuvinte cuvinte care are forma de sala.
+    """
+    cuvinte = text.split()
+    for k in range(min(max_cuvinte, len(cuvinte) - 1), 0, -1):
+        sala = sala_dupa_forma(" ".join(cuvinte[-k:]))
+        if sala:
+            return " ".join(cuvinte[:-k]).rstrip(" ,-"), sala
+    return text, ""

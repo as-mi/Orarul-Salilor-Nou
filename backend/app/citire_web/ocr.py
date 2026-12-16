@@ -40,6 +40,8 @@ import numpy as np
 from PIL import Image
 
 from .lexicon import Lexicon
+from .nume import repara_materie, repara_nume
+from .sali import desparte_sala_din_coada
 
 # Acelasi prag ca la segmentare: OCR-ul refoloseste masca de text calculata acolo.
 from .segmentare import PRAG_NEGRU, Celula, PaginaSegmentata, masca_negru, segmenteaza
@@ -79,6 +81,18 @@ _TIPURI = ("curs+seminar", "sem+Lab", "seminar", "proiect", "curs", "Lab", "sem"
 #: Cand celula e ingusta, decuparea lasa in acelasi grup si materia, si paranteza, si sala
 #: (`ManagProd&Antrepr (Lab, SP)L-509`); o expresie ancorata la `$` ar rata tot.
 _RE_PAREN = re.compile(r"\(\s*(?P<tip>[^(),]*?)\s*(?:,\s*(?P<frecventa>[^()]*?)\s*)?\)")
+#: Paranteza de tip cu o margine pierduta de OCR: `IntRobotica Lab)` (fara `(`) sau
+#: `(LabGr_1` (fara `)`, lipita de semigrupa). Acceptata doar cu un tip din `_TIPURI` inauntru,
+#: deci nu poate confunda altceva.
+_ALT_TIP = "|".join(
+    re.escape(t).replace("\\+", "\\s*\\+\\s*") for t in sorted(_TIPURI, key=len, reverse=True)
+)
+_RE_PAREN_FARA_DESCHIDERE = re.compile(
+    rf"(?<![\w(])(?P<tip>{_ALT_TIP})\s*(?:,\s*(?P<frecventa>S[IP])\s*)?\)", re.IGNORECASE
+)
+_RE_PAREN_FARA_INCHIDERE = re.compile(
+    rf"\(\s*(?P<tip>{_ALT_TIP})(?:\s*,\s*(?P<frecventa>S[IP]))?(?=\s|Gr|\[|$)", re.IGNORECASE
+)
 #: Grup care incepe cu paranteze drepte. De obicei e tot (`[sapt 1-7]`), dar la activitatile
 #: cu date punctuale aSc scrie eticheta in paranteze si saptamanile dupa: `[SE] s25, 26`.
 _RE_GRUP_SAPT = re.compile(r"^\[\s*(?P<tag>[^\]]*?)\s*\]\s*(?P<coada>.*)$")
@@ -429,6 +443,9 @@ def _desparte_sala(coada: str, lexicon: Lexicon) -> tuple[str, str]:
     Cand celula e larga, sala incape pe acelasi rand cu saptamanile si golul dintre ele
     ramane sub pragul de taiere. Ultimul cuvant e sala doar daca vocabularul o confirma.
     """
+    rest, sala = desparte_sala_din_coada(coada)
+    if sala:
+        return rest, lexicon.sala(sala).valoare
     cuvinte = coada.split()
     if len(cuvinte) >= 2 and lexicon.sala(cuvinte[-1]).din_vocabular:
         return " ".join(cuvinte[:-1]), cuvinte[-1]
@@ -436,11 +453,12 @@ def _desparte_sala(coada: str, lexicon: Lexicon) -> tuple[str, str]:
 
 
 def _paranteza_de_tip(text: str) -> tuple[re.Match[str], str] | None:
-    """Prima paranteza al carei continut e un tip cunoscut."""
-    for m in _RE_PAREN.finditer(text):
-        tip = _curata_tip(m.group("tip"))
-        if tip:
-            return m, tip
+    """Prima paranteza al carei continut e un tip cunoscut (si cu o margine pierduta)."""
+    for regex in (_RE_PAREN, _RE_PAREN_FARA_DESCHIDERE, _RE_PAREN_FARA_INCHIDERE):
+        for m in regex.finditer(text):
+            tip = _curata_tip(m.group("tip"))
+            if tip:
+                return m, tip
     return None
 
 
@@ -493,6 +511,7 @@ def _extrage_materie(
             ),
             act,
             lexicon,
+            celula,
         )
     elif ancora is not None and ancora.rand > 0:
         inainte = sorted(
@@ -500,21 +519,27 @@ def _extrage_materie(
             key=lambda b: (b.rand, b.x0),
         )
         if inainte:
-            consumate = _cea_mai_buna_reunire(inainte, act, lexicon)
+            consumate = _cea_mai_buna_reunire(inainte, act, lexicon, celula)
     if not consumate and ancora is None:
         consumate = _blocul_centrat(ramase, celula)
 
     if not consumate:
         return []
     scoruri.append(min(b.scor for b in consumate))
-    for text in _variante_text(consumate):
-        act.materie = _fara_saptamani(act, text)
-        if lexicon.materie(act.materie).din_vocabular:
-            break
+    variante = [
+        repara_materie(_scoate_forme(act, _fara_saptamani(act, text), lexicon))
+        for text in _variante_text(consumate)
+    ]
+    # cea confirmata de vocabular; altfel prima, cea mai probabila dupa asezare
+    act.materie = next((v for v in variante if lexicon.materie(v).din_vocabular), variante[0])
 
     p = lexicon.materie(act.materie)
     act.materie = p.valoare
-    if not p.din_vocabular:
+    if not p.din_vocabular and (
+        lexicon.materii  # cu vocabular, o materie necunoscută chiar e de verificat
+        or ancora is None  # fără paranteza de tip, materia e ghicită doar după așezare
+        or min(b.scor for b in consumate) < PRAG_SCOR_SIGUR
+    ):
         act.nesigure.append("materie")
     return consumate
 
@@ -529,11 +554,23 @@ def _variante_text(bucati: list[BucataText]) -> list[str]:
     texte = [b.text.strip() for b in bucati]
     if len(texte) == 1:
         return texte
-    return ["".join(texte), " ".join(texte)]
+    lipit, cu_spatiu = "".join(texte), " ".join(texte)
+    # Fara vocabular decide prima varianta: lipit cand randul de sus se termina intr-o
+    # prescurtare (majuscule in interior sau `&`: `Instr&TehBaz`) si cel de jos continua cu
+    # minuscula (`aInfo`) -- aSc a rupt cuvantul; altfel cu spatiu, ca la textele obisnuite
+    # (`SS - Algebra` + `comutativa`, `SS - Logica, Optimizare si` + `Securitate`).
+    def prescurtare(cuvant: str) -> bool:
+        return "&" in cuvant or any(c.isupper() for c in cuvant[1:])
+
+    rupt_in_cuvant = all(
+        a.split()[-1:] and prescurtare(a.split()[-1]) and a[-1:].isalpha() and b[:1].islower()
+        for a, b in zip(texte, texte[1:], strict=False)
+    )
+    return [lipit, cu_spatiu] if rupt_in_cuvant else [cu_spatiu, lipit]
 
 
 def _cea_mai_buna_reunire(
-    inainte: list[BucataText], act: ActivitateCitita, lexicon: Lexicon
+    inainte: list[BucataText], act: ActivitateCitita, lexicon: Lexicon, celula: Celula | None = None
 ) -> list[BucataText]:
     """Ultimul grup dinaintea ancorei, extins spre stanga cat timp asta ajuta.
 
@@ -548,6 +585,20 @@ def _cea_mai_buna_reunire(
         for text in _variante_text(candidat):
             if lexicon.materie(_fara_saptamani(act, text, doar_test=True)).din_vocabular:
                 return candidat
+    # Fara confirmare din vocabular (baza goala, materie noua): dupa asezare. aSc centreaza
+    # materia, iar cand e lunga o rupe pe randurile de deasupra parantezei -- deci urcam peste
+    # randurile imediat de deasupra care sunt si ele centrate (nu si randul 0, al profesorului).
+    if celula is not None:
+        centrate = {id(b) for b in _blocul_centrat(inainte, celula)}
+        k = len(inainte) - 1
+        while (
+            k > 0
+            and inainte[k - 1].rand > 0
+            and inainte[k - 1].rand == ales[0].rand - 1
+            and id(inainte[k - 1]) in centrate
+        ):
+            k -= 1
+            ales = [inainte[k], *ales]
     return ales
 
 
@@ -613,6 +664,42 @@ def _extrage_sala(
     return bucata
 
 
+_RE_GR_IN_TEXT = re.compile(r"(?:^|(?<=\s))Gr\s*[_. ]?\s*(?P<n>[1-4])(?=\s|$)", re.IGNORECASE)
+
+
+#: Pe o bază goală (fără vocabular), un câmp găsit după structură e sigur dacă recunoașterea
+#: l-a citit cu cel puțin atâta încredere.
+PRAG_SCOR_SIGUR = 0.75  # același prag ca al cozii de verificare (`admin.citire_web.PRAG_INCREDERE`)
+#: Un profesor, așa cum îl scrie aSc: `Popescu A`, `Banu-Demergian I`, `Marin Li`, `Chirita CE`,
+#: `Diaconescu Denisa`, `Iova (Turlea) Ana Cristina`, `BanuDem. I`.
+_RE_FORMA_NUME = re.compile(
+    r"^[A-ZĂÂÎȘȚ][a-zăâîșț]+(?:[\-.]?[A-ZĂÂÎȘȚ][a-zăâîșț]*)*\.?"
+    r"(?:\s+(?:\([A-ZĂÂÎȘȚ][a-zăâîșț]+\)|[A-ZĂÂÎȘȚ][A-Za-zăâîșț]{0,2}\.?|[A-ZĂÂÎȘȚ][a-zăâîșț]+(?:-[A-ZĂÂÎȘȚ][a-zăâîșț]+)?))+$"
+)
+
+
+def _scoate_forme(act: ActivitateCitita, text: str, lexicon: Lexicon) -> str:
+    """Forma inaintea geometriei (ca la citirea tutoriatelor din aplicatia veche): ce are forma
+    de sala sau de semigrupa nu e nici profesor, nici materie, oriunde l-ar fi lasat decuparea.
+
+    `Boriga R Amf.703` -> sala `Amf.703`, ramane `Boriga R`; `Gr_1 Ciocan I` -> semigrupa
+    `Gr_1`, ramane `Ciocan I`. O sala deja gasita nu e inlocuita: o a doua, diferita, ramane in
+    text (ca adminul s-o vada), iar aceeasi sala, repetata, se scoate.
+    """
+    m = _RE_GR_IN_TEXT.search(text)
+    if m and not act.semigrupa:
+        act.semigrupa = _curata_semigrupa(m.group(0)) or act.semigrupa
+        text = (text[: m.start()] + text[m.end() :]).strip()
+    rest, sala = desparte_sala_din_coada(text)
+    if sala:
+        valoare = lexicon.sala(sala).valoare
+        if not act.sala:
+            act.sala = valoare
+        if act.sala == valoare:
+            text = rest
+    return " ".join(text.split()).strip(" ,-")
+
+
 def _extrage_profesor(
     act: ActivitateCitita, ramase: list[BucataText], lexicon: Lexicon, scoruri: list[float]
 ) -> None:
@@ -624,10 +711,17 @@ def _extrage_profesor(
     # Lipim cu spatiu, nu cu `/`: separatorul dintre profesori e deja scris in orar, iar
     # grupurile de aici sunt bucati ale aceluiasi text, rupte de latimea celulei
     # (`Iftimie S / Tazlaoanu` + `C`). Impartirea pe profesori o face lexiconul, pe `/`.
-    p = lexicon.profesor(" ".join(b.text.strip() for b in ramase))
+    text = _scoate_forme(act, " ".join(b.text.strip() for b in ramase), lexicon)
+    if not text:
+        return
+    p = lexicon.profesor(repara_nume(text))
     act.profesor = p.valoare
     scoruri.append(min(b.scor for b in ramase))
-    if not p.din_vocabular:
+    if not p.din_vocabular and (
+        lexicon.profesori
+        or min(b.scor for b in ramase) < PRAG_SCOR_SIGUR
+        or not all(_RE_FORMA_NUME.match(x.strip()) for x in act.profesor.split("/"))
+    ):
         act.nesigure.append("profesor")
 
 
