@@ -12,7 +12,7 @@ Portat din aplicația veche (`ingest/crosscheck.py`). Acolo verificarea lucra pe
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -93,21 +93,32 @@ class IndexProfesori:
 
 
 def citeste_orarul_profesorilor(
-    pagini: Iterable[Path], motor: MotorRecunoastere, lexicon: Lexicon
+    pagini: Iterable[Path],
+    motor: MotorRecunoastere,
+    lexicon: Lexicon,
+    anunta: Callable[..., None] | None = None,
 ) -> IndexProfesori:
-    """Segmentează și citește paginile orarului profesorilor."""
+    """Segmentează și citește paginile orarului profesorilor.
+
+    `anunta(mesaj, pas, total)` află fiecare pagină citită (al cui e orarul, câte activități).
+    """
     index = IndexProfesori()
-    for cale in pagini:
+    pagini = list(pagini)
+    anunta = anunta or (lambda *_: None)
+    for i, cale in enumerate(pagini, 1):
         try:
             pagina = citeste_fisier(cale, motor, lexicon)
         except EroareSegmentare:
+            anunta(f"pagina {i} din {len(pagini)}: fără tabel (copertă sau cuprins), sărită", i, len(pagini))
             continue  # copertă / cuprins
         index.pagini += 1
         nume = pagina.titlu.strip()
         if not nume:
             index.avertismente.append(f"{cale.name}: pagină fără titlu")
+            anunta(f"pagina {i} din {len(pagini)}: fără titlu, sărită", i, len(pagini))
             continue
         index.nume.append(nume)
+        anunta(f"pagina {i} din {len(pagini)}: {nume} · {len(pagina.activitati)} activități", i, len(pagini))
         for a in pagina.activitati:
             inceput, sfarsit = _interval(a.ore)
             if inceput is None:

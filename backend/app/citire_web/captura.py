@@ -39,6 +39,7 @@ import hashlib
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -125,10 +126,19 @@ def _amprenta(cale: Path) -> str:
     return hashlib.sha256(cale.read_bytes()).hexdigest()
 
 
-def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None) -> RezultatCaptura:
+#: Primeste ce face captura acum, plus (optional) cate pagini sunt gata din cate.
+Anunta = Callable[..., None]
+
+
+def _tacut(mesaj: str, pas: int | None = None, total: int | None = None) -> None:
+    pass
+
+
+def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None, anunta: Anunta = _tacut) -> RezultatCaptura:
     """Deschide orarul in Drive si salveaza fiecare pagina ca PNG.
 
-    `url` poate fi bit.ly-ul de pe pagina FMI sau linkul Drive direct.
+    `url` poate fi bit.ly-ul de pe pagina FMI sau linkul Drive direct. `anunta(mesaj, pas, total)`
+    afla fiecare pas (deschiderea, cate pagini sunt, fiecare pagina capturata).
     """
     try:
         from playwright.sync_api import TimeoutError as PWTimeout
@@ -153,6 +163,7 @@ def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None) -> Rezultat
         )
         page = context.new_page()
         try:
+            anunta(f"deschid linkul {url}")
             page.goto(url, wait_until="domcontentloaded", timeout=45_000)
             try:
                 page.wait_for_url("**drive.google.com/**", timeout=30_000)
@@ -161,6 +172,7 @@ def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None) -> Rezultat
                     f"linkul nu a ajuns la Google Drive (a ramas la {page.url!r})"
                 ) from e
 
+            anunta(f"am ajuns în Google Drive; aștept {opt.pauza_incarcare:.0f} s să se încarce vizualizatorul")
             time.sleep(opt.pauza_incarcare)
             pagini = _pagini(page)
             # Locator-ul nu suporta len(); numarul de elemente se cere cu .count().
@@ -173,11 +185,20 @@ def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None) -> Rezultat
 
             nr_pagini = min(total, opt.limita) if opt.limita is not None else total
             log.info("am gasit %d pagini, capturez %d", total, nr_pagini)
+            anunta(f"documentul are {total} pagini; le capturez pe rând", 0, nr_pagini)
 
             for i in range(nr_pagini):
+                anunta(f"pagina {i + 1} din {nr_pagini}: o aduc în cadru și aștept randarea Drive", i, nr_pagini)
+                avertismente = len(rezultat.avertismente)
                 pagina = _captureaza_pagina(page, pagini, i, opt, rezultat)
+                for a in rezultat.avertismente[avertismente:]:
+                    anunta(f"atenție: {a}", i + 1, nr_pagini)
                 if pagina is not None:
                     rezultat.pagini.append(pagina)
+                    anunta(
+                        f"pagina {i + 1} din {nr_pagini} capturată ({pagina.latime}×{pagina.inaltime} px)",
+                        i + 1, nr_pagini,
+                    )
         finally:
             context.close()
             browser.close()

@@ -150,6 +150,17 @@ export type CitireWeb = {
   url_profesori: string
   stare: 'asteapta' | 'ruleaza' | 'gata' | 'esuat'
   progres: string | null
+  /* etapa curentă (de la 1, în `etape`) și cât din ea e gata */
+  etapa: number | null
+  etape: string[]
+  pas: number | null
+  total: number | null
+  /* „HH:MM:SS mesaj”; în listă doar pentru citirile care rulează */
+  jurnal: string[]
+  inceput_la: string | null
+  /* calculate de server: de cât timp rulează (sau cât a durat), de când n-a mai scris nimic */
+  durata_s: number | null
+  ultimul_pas_s: number | null
   eroare: string | null
   raport: string[]
   creat_la: string

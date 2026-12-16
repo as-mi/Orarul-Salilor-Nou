@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from ..citire_web import site_fmi
 from ..citire_web.csv_din_citire import csv_din_randuri
 from ..citire_web.linkuri import valideaza_link
-from ..citire_web.worker import director_citire
+from ..citire_web.worker import ETAPE, director_citire
 from ..db.engine import get_db
 from ..db.models import CitireRand, CitireWeb
 from ..domain.an_universitar import valideaza_an
@@ -67,8 +67,23 @@ def _rand_json(r: CitireRand) -> dict:
     }
 
 
-def _citire_json(db: Session, c: CitireWeb) -> dict:
+def _secunde(de_la: datetime | None, pana_la: datetime | None) -> int | None:
+    return max(0, int((pana_la - de_la).total_seconds())) if de_la and pana_la else None
+
+
+def _de_la_ultimul_pas(jurnal: str | None, acum: datetime) -> int | None:
+    """Câte secunde au trecut de la ultima linie a jurnalului („HH:MM:SS …”, ora serverului)."""
+    try:
+        h, m, s = (int(x) for x in (jurnal or "").rsplit("\n", 1)[-1][:8].split(":"))
+    except ValueError:
+        return None
+    return (acum.hour * 3600 + acum.minute * 60 + acum.second - (h * 3600 + m * 60 + s)) % 86400
+
+
+def _citire_json(db: Session, c: CitireWeb, cu_jurnal: bool = True) -> dict:
+    """`cu_jurnal=False` (lista): jurnalul doar pentru citirile în curs, ca lista să rămână mică."""
     baza = select(func.count()).select_from(CitireRand).where(CitireRand.id_citire == c.id_citire)
+    acum = datetime.now()
     return {
         "id": c.id_citire,
         "an": c.an_univ,
@@ -77,6 +92,18 @@ def _citire_json(db: Session, c: CitireWeb) -> dict:
         "url_profesori": c.url_profesori,
         "stare": c.stare,
         "progres": c.progres,
+        "etapa": c.etapa,
+        "etape": list(ETAPE),
+        "pas": c.pas,
+        "total": c.total,
+        "jurnal": (c.jurnal or "").split("\n") if c.jurnal and (cu_jurnal or c.stare == "ruleaza") else [],
+        "inceput_la": c.inceput_la.isoformat() if c.inceput_la else None,
+        # duratele le calculează serverul: ora lui și a browserului pot fi în fusuri diferite
+        "durata_s": _secunde(
+            c.creat_la if c.stare == "asteapta" else c.inceput_la,
+            c.terminat_la or (acum if c.stare in ("asteapta", "ruleaza") else None),
+        ),
+        "ultimul_pas_s": _de_la_ultimul_pas(c.jurnal, acum) if c.stare == "ruleaza" else None,
         "eroare": c.eroare,
         "raport": [x for x in (c.raport or "").split("\n") if x],
         "creat_la": c.creat_la.isoformat(),
@@ -147,7 +174,7 @@ def porneste(cerere: CerereCitire, db: Session = Depends(get_db), user: dict = D
 @router.get("/citire-web")
 def istoric(db: Session = Depends(get_db)) -> list[dict]:
     return [
-        _citire_json(db, c)
+        _citire_json(db, c, cu_jurnal=False)
         for c in db.scalars(select(CitireWeb).order_by(CitireWeb.id_citire.desc()).limit(20))
     ]
 

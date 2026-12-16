@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { ListaProbleme } from '../incarcare/IncarcareView'
 import { AdminPage, Buton, Camp, Cifra, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
+import { JurnalCitire, ProgresCitire } from './ProgresCitire'
 
 const STARI: Record<CitireWeb['stare'], { text: string; ton: 'info' | 'ok' | 'eroare' | 'avertisment' }> = {
   asteapta: { text: 'în așteptare', ton: 'info' },
@@ -40,11 +41,11 @@ export function CitireWebView() {
   const citire = istoric.data?.find((c) => c.id === aleasa) ?? istoric.data?.[0] ?? null
   const inCurs = istoric.data?.some((c) => c.stare === 'asteapta' || c.stare === 'ruleaza') ?? false
 
-  // cât timp o citire așteaptă sau rulează, starea se cere din nou la 4 s
+  // cât timp o citire așteaptă sau rulează, starea se cere din nou la 2 s
   const { reincarca } = istoric
   useEffect(() => {
     if (!inCurs) return
-    const t = setInterval(reincarca, 4000)
+    const t = setInterval(reincarca, 2000)
     return () => clearInterval(t)
   }, [inCurs, reincarca])
 
@@ -181,7 +182,15 @@ export function CitireWebView() {
                       {c.randuri} activități · {c.de_verificat} de verificat
                     </span>
                   )}
-                  {(c.stare === 'asteapta' || c.stare === 'ruleaza') && c.progres && <span className="text-sm">{c.progres}</span>}
+                  {c.stare === 'ruleaza' && c.etapa !== null && (
+                    <span className="font-mono text-sm">
+                      etapa {c.etapa}/{c.etape.length}
+                      {c.total !== null && ` · ${c.pas ?? 0}/${c.total}`}
+                    </span>
+                  )}
+                  {(c.stare === 'asteapta' || c.stare === 'ruleaza') && c.progres && (
+                    <span className="min-w-0 flex-1 truncate text-sm">{c.progres}</span>
+                  )}
                 </button>
               </li>
             ))}
@@ -237,20 +246,12 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
       setPrev(null)
     })
 
-  if (citire.stare === 'asteapta' || citire.stare === 'ruleaza') {
-    return (
-      <Sectiune titlu={`Citirea #${citire.id}`}>
-        <Mesaj ton="info">
-          {citire.stare === 'asteapta' ? 'Așteaptă serviciul cititor.' : citire.progres ?? 'Rulează.'} Captura și citirea durează
-          câteva minute; pagina se actualizează singură.
-        </Mesaj>
-      </Sectiune>
-    )
-  }
+  if (citire.stare === 'asteapta' || citire.stare === 'ruleaza') return <ProgresCitire citire={citire} />
   if (citire.stare === 'esuat') {
     return (
       <Sectiune titlu={`Citirea #${citire.id}`}>
         <Mesaj ton="eroare">Citirea a eșuat: {citire.eroare}</Mesaj>
+        <JurnalCitire id={citire.id} durata={citire.durata_s} />
       </Sectiune>
     )
   }
@@ -281,6 +282,7 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
             ))}
           </ul>
         )}
+        <JurnalCitire id={citire.id} durata={citire.durata_s} />
         {eroare && (
           <div className="mt-4">
             <Mesaj ton="eroare">{eroare}</Mesaj>

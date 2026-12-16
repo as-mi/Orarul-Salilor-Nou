@@ -49,7 +49,7 @@ def ia_citire() -> int | None:
         )
         if c is None:
             return None
-        c.stare, c.progres = "ruleaza", "pornesc"
+        c.stare, c.progres, c.inceput_la = "ruleaza", "pornesc", _acum()
         db.commit()
         return c.id_citire
 
@@ -58,6 +58,44 @@ def _scrie(id_citire: int, **valori: object) -> None:
     with sesiune() as db:
         db.execute(update(CitireWeb).where(CitireWeb.id_citire == id_citire).values(**valori))
         db.commit()
+
+
+#: Etapele unei citiri, în ordine (CITIRE_WEB.ETAPA e indexul de la 1).
+ETAPE = (
+    "capturez orarul grupelor din Drive",
+    "capturez orarul profesorilor din Drive",
+    "citesc orarul grupelor (OCR)",
+    "citesc orarul profesorilor și îl compar cu al grupelor",
+)
+#: Câte linii păstrează jurnalul (cele mai noi).
+LINII_JURNAL = 400
+
+
+class Jurnal:
+    """Ce face citirea acum: etapa, cât din ea e gata și un jurnal cu ora fiecărui pas.
+
+    Fiecare mesaj ajunge imediat în CITIRE_WEB, ca adminul să vadă citirea înaintând.
+    """
+
+    def __init__(self, scrie: Callable[..., None]) -> None:
+        self._scrie = scrie
+        self.linii: list[str] = []
+        self.etapa: int | None = None
+        self.pas: int | None = None
+        self.total: int | None = None
+
+    def incepe(self, etapa: int) -> None:
+        self.etapa, self.pas, self.total = etapa, None, None
+        self(f"etapa {etapa} din {len(ETAPE)}: {ETAPE[etapa - 1]}")
+
+    def __call__(self, mesaj: str, pas: int | None = None, total: int | None = None) -> None:
+        if total is not None:
+            self.pas, self.total = pas, total
+        self.linii = [*self.linii, f"{datetime.now():%H:%M:%S} {mesaj}"][-LINII_JURNAL:]
+        log.info("%s", mesaj)
+        self._scrie(
+            progres=mesaj[:200], etapa=self.etapa, pas=self.pas, total=self.total, jurnal="\n".join(self.linii)
+        )
 
 
 def randuri_din_pagina(pagina, fisier: str) -> list[CitireRand]:  # noqa: ANN001
@@ -86,7 +124,7 @@ def randuri_din_pagina(pagina, fisier: str) -> list[CitireRand]:  # noqa: ANN001
     ]
 
 
-def citeste(c: CitireWeb, progres: Callable[[str], None]) -> tuple[list[CitireRand], list[str]]:
+def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str]]:
     """Captura și citirea propriu-zisă. Întoarce rândurile (încă neadăugate) și raportul."""
     from .captura import OptiuniCaptura, captureaza_orar
     from .lexicon import Lexicon
@@ -98,36 +136,58 @@ def citeste(c: CitireWeb, progres: Callable[[str], None]) -> tuple[list[CitireRa
     shutil.rmtree(radacina, ignore_errors=True)
     raport: list[str] = []
 
-    progres("capturez orarul grupelor din Drive (câteva minute)")
-    grupe = captureaza_orar(rezolva_link(c.url_grupe), OptiuniCaptura(director=radacina / "grupe"))
+    progres.incepe(1)
+    url = rezolva_link(c.url_grupe)
+    if url != c.url_grupe:
+        progres(f"linkul grupelor duce la {url}")
+    grupe = captureaza_orar(url, OptiuniCaptura(director=radacina / "grupe"), progres)
     raport += grupe.avertismente
-    progres("capturez orarul profesorilor din Drive (câteva minute)")
-    profesori = captureaza_orar(rezolva_link(c.url_profesori), OptiuniCaptura(director=radacina / "profesori"))
-    raport += profesori.avertismente
+    progres(f"orarul grupelor: {len(grupe.pagini)} pagini capturate")
 
+    progres.incepe(2)
+    url = rezolva_link(c.url_profesori)
+    if url != c.url_profesori:
+        progres(f"linkul profesorilor duce la {url}")
+    profesori = captureaza_orar(url, OptiuniCaptura(director=radacina / "profesori"), progres)
+    raport += profesori.avertismente
+    progres(f"orarul profesorilor: {len(profesori.pagini)} pagini capturate")
+
+    progres.incepe(3)
+    progres("încarc dicționarul (săli, profesori, materii) și motorul OCR")
     with sesiune() as db:
         lexicon = Lexicon.din_baza(db)
     motor = RapidOCR()
 
     randuri: list[CitireRand] = []
+    n = len(grupe.pagini)
+    progres(f"citesc {n} pagini", 0, n)
     for i, pagina in enumerate(grupe.pagini, 1):
-        if i == 1 or i % 5 == 0:
-            progres(f"citesc orarul grupelor: pagina {i} din {len(grupe.pagini)}")
         try:
             citita = citeste_fisier(pagina.cale, motor, lexicon)
         except EroareSegmentare:
-            continue  # copertă, tabelul sălilor
+            progres(f"pagina {i} din {n}: fără tabel de orar (copertă sau tabelul sălilor), sărită", i, n)
+            continue
         if not citita.titlu.strip():
             raport.append(f"{pagina.cale.name}: pagină fără titlu, sărită")
+            progres(f"pagina {i} din {n}: fără titlu, sărită", i, n)
             continue
-        randuri += randuri_din_pagina(citita, str(pagina.cale.relative_to(radacina)))
+        noi = randuri_din_pagina(citita, str(pagina.cale.relative_to(radacina)))
+        randuri += noi
+        nesigure = sum(1 for r in noi if r.nesigure)
+        progres(
+            f"pagina {i} din {n}: {noi[0].formatiune if noi else citita.titlu.strip()} · {len(noi)} activități"
+            + (f", {nesigure} cu câmpuri nesigure" if nesigure else "")
+            + f" · {len(randuri)} în total",
+            i, n,
+        )
     if not randuri:
         raise RuntimeError("orarul grupelor nu are nicio pagină citibilă")
 
-    progres("citesc orarul profesorilor și îl compar cu cel al grupelor")
-    index = citeste_orarul_profesorilor([p.cale for p in profesori.pagini], motor, lexicon)
+    progres.incepe(4)
+    index = citeste_orarul_profesorilor([p.cale for p in profesori.pagini], motor, lexicon, progres)
     if not index.nume:
         raise RuntimeError("orarul profesorilor nu are nicio pagină citibilă")
+    progres(f"am citit orarul a {len(index.nume)} profesori; îi potrivesc pe activitățile grupelor")
     raport += aplica_pe_randuri(randuri, index).ca_text()
     raport += index.avertismente
     return randuri, raport
@@ -138,8 +198,10 @@ def executa(id_citire: int) -> None:
         c = db.get(CitireWeb, id_citire)
         assert c is not None
         db.expunge(c)
+    jurnal = Jurnal(lambda **v: _scrie(id_citire, **v))
     try:
-        randuri, raport = citeste(c, lambda etapa: _scrie(id_citire, progres=etapa[:200]))
+        randuri, raport = citeste(c, jurnal)
+        jurnal(f"salvez {len(randuri)} activități pentru verificare")
         with sesiune() as db:
             for r in randuri:
                 r.id_citire = id_citire
@@ -149,12 +211,16 @@ def executa(id_citire: int) -> None:
                 .where(CitireWeb.id_citire == id_citire)
                 .values(
                     stare="gata", progres=f"{len(randuri)} activități citite",
-                    raport="\n".join(raport), terminat_la=_acum(),
+                    raport="\n".join(raport), terminat_la=_acum(), etapa=None, pas=None, total=None,
                 )
             )
             db.commit()
     except Exception as e:  # noqa: BLE001  # orice eșec ajunge la admin, nu oprește serviciul
         log.error("citirea %s a eșuat:\n%s", id_citire, traceback.format_exc())
+        try:
+            jurnal(f"eroare: {str(e)[:300] or type(e).__name__}")
+        except Exception:  # noqa: BLE001  # jurnalul nu are voie să ascundă eroarea
+            pass
         _scrie(id_citire, stare="esuat", eroare=str(e)[:2000] or type(e).__name__, terminat_la=_acum())
 
 

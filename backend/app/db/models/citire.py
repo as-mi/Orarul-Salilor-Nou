@@ -29,6 +29,14 @@ class CitireWeb(Base):
     stare: Mapped[str] = mapped_column("STARE", String(10), nullable=False, default="asteapta", index=True)
     #: Etapa curentă, în cuvinte („citesc paginile: 40 din 98”).
     progres: Mapped[str | None] = mapped_column("PROGRES", String(200))
+    #: Etapa curentă (1–4, vezi `citire_web.worker.ETAPE`) și cât s-a făcut din ea (PAS din TOTAL).
+    etapa: Mapped[int | None] = mapped_column("ETAPA", Integer)
+    pas: Mapped[int | None] = mapped_column("PAS", Integer)
+    total: Mapped[int | None] = mapped_column("TOTAL", Integer)
+    #: Jurnalul rulării, câte o linie „HH:MM:SS mesaj” (ultimele linii, plafonat de worker).
+    jurnal: Mapped[str | None] = mapped_column("JURNAL", Text)
+    #: Când a luat-o serviciul cititor (CREAT_LA e momentul cererii).
+    inceput_la: Mapped[datetime | None] = mapped_column("INCEPUT_LA", DateTime)
     eroare: Mapped[str | None] = mapped_column("EROARE", Text)
     #: Ce a ieșit din verificarea cu orarul profesorilor și avertismentele capturii, pe rânduri.
     raport: Mapped[str | None] = mapped_column("RAPORT", Text)

@@ -214,3 +214,62 @@ def test_decupajul_nu_iese_din_directorul_citirii(client, db, tmp_path, monkeypa
     c = _citire(db, [_rand(pagina=pagina)])
     rid = db.scalar(select(CitireRand.id_rand))
     assert client.get(f"/api/admin/citire-web/{c.id_citire}/decupaj/{rid}").status_code == 404
+
+
+# ---------------------------------------------------------------- progresul detaliat
+
+
+def test_jurnalul_tine_etapa_pasul_si_ora_fiecarui_mesaj():
+    from app.citire_web.worker import ETAPE, LINII_JURNAL, Jurnal
+
+    scrise: list[dict] = []
+    j = Jurnal(lambda **v: scrise.append(v))
+    j.incepe(1)
+    j("pagina 3 din 40 capturată", 3, 40)
+    j("atenție: ceva")  # fără pas: rămâne cel de dinainte
+    assert scrise[0]["progres"] == f"etapa 1 din {len(ETAPE)}: {ETAPE[0]}"
+    assert (scrise[-1]["etapa"], scrise[-1]["pas"], scrise[-1]["total"]) == (1, 3, 40)
+    linii = scrise[-1]["jurnal"].split("\n")
+    assert len(linii) == 3 and linii[1].endswith("pagina 3 din 40 capturată")
+    assert linii[1][2] == ":" and linii[1][5] == ":"  # HH:MM:SS în față
+
+    j.incepe(2)  # o etapă nouă pornește de la zero
+    assert (scrise[-1]["etapa"], scrise[-1]["pas"], scrise[-1]["total"]) == (2, None, None)
+
+    for i in range(LINII_JURNAL + 50):
+        j(f"m{i}")
+    assert len(scrise[-1]["jurnal"].split("\n")) == LINII_JURNAL
+    assert scrise[-1]["jurnal"].endswith(f"m{LINII_JURNAL + 49}")
+
+
+def test_api_arata_progresul_si_jurnalul_doar_unde_trebuie(client, db):
+    c = _citire(db, [], stare="ruleaza")
+    c.etapa, c.pas, c.total, c.jurnal = 3, 12, 40, "10:00:00 a\n10:00:05 b"
+    c.inceput_la = datetime(2026, 12, 16, 10, 0, 0)
+    terminata = _citire(db, [_rand()], stare="gata")
+    terminata.jurnal = "09:00:00 vechi"
+    db.commit()
+
+    lista = {x["id"]: x for x in client.get("/api/admin/citire-web").json()}
+    x = lista[c.id_citire]
+    assert (x["etapa"], x["pas"], x["total"], x["jurnal"]) == (3, 12, 40, ["10:00:00 a", "10:00:05 b"])
+    assert len(x["etape"]) == 4 and x["inceput_la"] == "2026-12-16T10:00:00"
+    # lista nu cară jurnalul citirilor terminate; detaliul îl are
+    assert lista[terminata.id_citire]["jurnal"] == []
+    assert client.get(f"/api/admin/citire-web/{terminata.id_citire}").json()["jurnal"] == ["09:00:00 vechi"]
+
+
+def test_duratele_le_calculeaza_serverul(client, db):
+    from datetime import timedelta
+
+    acum = datetime.now().replace(microsecond=0)
+    c = _citire(db, [], stare="ruleaza")
+    c.inceput_la = acum - timedelta(minutes=3)
+    c.jurnal = f"{(acum - timedelta(seconds=70)):%H:%M:%S} a\n{(acum - timedelta(seconds=20)):%H:%M:%S} b"
+    gata = _citire(db, [], stare="gata")
+    gata.inceput_la, gata.terminat_la = acum - timedelta(minutes=10), acum - timedelta(minutes=4)
+    db.commit()
+    x = client.get(f"/api/admin/citire-web/{c.id_citire}").json()
+    assert 180 <= x["durata_s"] <= 185 and 20 <= x["ultimul_pas_s"] <= 25
+    y = client.get(f"/api/admin/citire-web/{gata.id_citire}").json()
+    assert y["durata_s"] == 360 and y["ultimul_pas_s"] is None
