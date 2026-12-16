@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError } from '../lib/http'
 import { Buton, Camp, INPUT, Mesaj } from '../components/ui'
 import { ZILE_AFISARE, type Activitate } from './api'
@@ -23,11 +23,13 @@ const eticheta = (a: Activitate) =>
 /* „Raportează o problemă”, sub orice orar (grupă, sală, profesor, „Orarul meu”): oricine, cu sau
    fără cont, semnalează ceva greșit; cine are permisiunea `sesizari` tratează din panou.
    Emailul e cerut doar vizitatorilor: un cont conectat e deja cunoscut. */
-export function RaporteazaProblema({ context, slug, activitati, logat }: {
+/* `langa`: ce stă pe același rând cu butonul (pe orarul grupei, „Setează ca grupa mea”). */
+export function RaporteazaProblema({ context, slug, activitati, logat, langa }: {
   context: Context
   slug: string
   activitati: Activitate[]
   logat: boolean
+  langa?: ReactNode
 }) {
   const [deschis, setDeschis] = useState(false)
   const [idOra, setIdOra] = useState('')
@@ -78,11 +80,17 @@ export function RaporteazaProblema({ context, slug, activitati, logat }: {
   return (
     <div className="space-y-3">
       {trimisa && <Mesaj ton="ok">Mulțumim! Sesizarea a ajuns la administratori.</Mesaj>}
-      {!deschis ? (
-        <Buton onClick={() => { setDeschis(true); setTrimisa(false) }} aria-expanded={false}>
-          ⚑ Raportează o problemă
-        </Buton>
-      ) : (
+      {(!deschis || langa) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {!deschis && (
+            <Buton onClick={() => { setDeschis(true); setTrimisa(false) }} aria-expanded={false}>
+              ⚑ Raportează o problemă
+            </Buton>
+          )}
+          {langa}
+        </div>
+      )}
+      {deschis && (
         <form onSubmit={trimiteSesizarea} className="pixel-frame relative space-y-4 bg-surface p-4 md:p-5" aria-label="Raportează o problemă">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="hud text-accent">⚑ Raportează o problemă</h2>

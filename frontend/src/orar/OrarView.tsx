@@ -5,7 +5,7 @@ import { Buton, Insigna, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import type { Activitate, Orar, RaspunsGrupaMea, RezervarePublica } from './api'
 import { dataLunga } from '../calendar/api'
 import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
-import { Personalizare, usePersonalizare } from './Personalizare'
+import { PanouPersonalizare, Personalizare, usePersonalizare, type Categorie } from './Personalizare'
 import { RaporteazaProblema } from './RaporteazaProblema'
 
 type Filtru = 'toate' | 'curenta' | 'SI' | 'SP'
@@ -26,6 +26,7 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   const url = `/api/orar/${context}/${encodeURIComponent(slug)}${semigrupa ? `?semigrupa=${encodeURIComponent(semigrupa)}` : ''}`
   const { data, eroare } = useApi<Orar>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
+  const [meniu, setMeniu] = useState<Categorie | null>(null)
   const { ascunse, setAscunse, vizibila } = usePersonalizare(slug, data?.activitati ?? FARA_ACTIVITATI)
   // culorile vin din tot orarul, ca să nu se schimbe când ascunzi materii
   const culori = useMemo(() => culoriMaterii(data?.activitati ?? []), [data])
@@ -80,16 +81,20 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
             )}
             <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
             {context === 'grupa' && (
-              <Personalizare
-                activitati={data.activitati}
-                culori={culori}
-                ascunse={ascunse}
-                setAscunse={setAscunse}
-                slug={slug}
-              />
+              <Personalizare activitati={data.activitati} ascunse={ascunse} deschis={meniu} setDeschis={setMeniu} />
             )}
-            {context === 'grupa' && logat && !meu && <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} />}
           </div>
+          {context === 'grupa' && (
+            <PanouPersonalizare
+              activitati={data.activitati}
+              culori={culori}
+              ascunse={ascunse}
+              setAscunse={setAscunse}
+              slug={slug}
+              deschis={meniu}
+              setDeschis={setMeniu}
+            />
+          )}
           {afisate.length === 0 ? (
             <p className="text-sm text-ink-muted">Nicio activitate în acest semestru.</p>
           ) : (
@@ -97,7 +102,14 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
               <Grila activitati={afisate} culori={culori} context={context} estompeaza={estompeaza} />
             </section>
           )}
-          <RaporteazaProblema key={`${context}/${slug}`} context={context} slug={slug} activitati={data.activitati} logat={!!logat || !!meu} />
+          <RaporteazaProblema
+            key={`${context}/${slug}`}
+            context={context}
+            slug={slug}
+            activitati={data.activitati}
+            logat={!!logat || !!meu}
+            langa={context === 'grupa' && logat && !meu ? <SeteazaGrupaMea slug={slug} semigrupa={semigrupa} /> : undefined}
+          />
           {data.rezervari && data.rezervari.length > 0 && <RezervariSala rezervari={data.rezervari} />}
           <LegendaMaterii activitati={afisate} culori={culori} />
           <p className="text-xs text-ink-muted">
@@ -149,7 +161,7 @@ function SeteazaGrupaMea({ slug, semigrupa }: { slug: string; semigrupa: string 
   const aceeasi = data.grupa?.slug === slug && !data.invechita && (data.semigrupa ?? null) === (semigrupa ?? null)
   if (aceeasi)
     return (
-      <a href={linkRuta('orarul-meu')} className="text-sm text-grass hover:text-gold md:ml-auto">
+      <a href={linkRuta('orarul-meu')} className="text-sm text-grass hover:text-gold">
         ✓ grupa ta
       </a>
     )
@@ -162,9 +174,9 @@ function SeteazaGrupaMea({ slug, semigrupa }: { slug: string; semigrupa: string 
       })
       .catch((e: Error) => setEroare(e.message))
   return (
-    <div className="flex items-center gap-3 md:ml-auto">
-      {eroare && <span className="text-xs text-coral">{eroare}</span>}
+    <div className="flex items-center gap-3">
       <Buton onClick={salveaza}>Setează ca grupa mea</Buton>
+      {eroare && <span className="text-xs text-coral">{eroare}</span>}
     </div>
   )
 }
