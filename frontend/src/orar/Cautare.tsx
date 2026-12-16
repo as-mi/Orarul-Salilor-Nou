@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { useApi } from '../lib/http'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { Buton, Camp, INPUT, SeIncarca } from '../components/ui'
+import { ChevronIcon } from '../components/icons'
 import { dataRo } from '../admin/api'
 import type { Optiuni, SaliLibere } from './api'
 
@@ -306,39 +307,107 @@ function TabFereastra() {
 }
 
 /* Sălile libere, de la cea mai mare la cea mai mică; fiecare duce la orarul ei. */
+const INALTIME_SALA = 36 // px, h-9
+const LATIME_MIN_SALA = 120 // px
+const SPATIU = 8 // px, gap-2
+
+/* Câte carduri de sală încap în spațiul dat (coloane × rânduri), măsurat la fiecare redimensionare. */
+function useIncap() {
+  // ref prin callback: containerul apare abia după ce sosesc rezultatele
+  const [el, ref] = useState<HTMLDivElement | null>(null)
+  const [loc, setLoc] = useState({ coloane: 2, randuri: 1 })
+  useEffect(() => {
+    if (!el) return
+    const masoara = () => {
+      const { width, height } = el.getBoundingClientRect()
+      const coloane = Math.max(1, Math.floor((width + SPATIU) / (LATIME_MIN_SALA + SPATIU)))
+      const randuri = Math.max(1, Math.floor((height + SPATIU) / (INALTIME_SALA + SPATIU)))
+      setLoc((v) => (v.coloane === coloane && v.randuri === randuri ? v : { coloane, randuri }))
+    }
+    masoara()
+    const ro = new ResizeObserver(masoara)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return { ref, ...loc }
+}
+
+/* Sălile libere, de la cea mai mare la cea mai mică; fiecare duce la orarul ei. Câte încap în
+   căsuță, pe pagini: săgețile din stânga și din dreapta arată sălile anterioare și următoare. */
 function RezultatLibere({ rez, eroare }: { rez: SaliLibere | null; eroare: string | null }) {
+  const { ref, coloane, randuri } = useIncap()
+  const [pagina, setPagina] = useState(0)
+  const sali = useMemo(
+    () =>
+      [...(rez?.libere ?? [])].sort(
+        (a, b) => (b.nr_locuri ?? -1) - (a.nr_locuri ?? -1) || a.nume.localeCompare(b.nume, 'ro', { numeric: true }),
+      ),
+    [rez],
+  )
+  useEffect(() => setPagina(0), [rez])
+  const pePagina = coloane * randuri
+  const pagini = Math.max(1, Math.ceil(sali.length / pePagina))
+  const p = Math.min(pagina, pagini - 1)
+
   if (eroare) return <p className="text-sm text-coral">{eroare}</p>
   if (!rez) return <SeIncarca />
-  const sali = [...rez.libere].sort(
-    (a, b) => (b.nr_locuri ?? -1) - (a.nr_locuri ?? -1) || a.nume.localeCompare(b.nume, 'ro', { numeric: true }),
-  )
   const sapt = rez.nedidactica
     ? `zi fără activitate didactică${rez.perioada_zilei ? ` (${rez.perioada_zilei})` : ''}`
     : rez.saptamana
       ? `săpt. ${rez.saptamana.numar}, ${rez.saptamana.paritate === 'SI' ? 'impară' : 'pară'}${rez.saptamana.exact ? '' : ' (aprox.)'}`
-      : 'săptămână necunoscută: orele din două în două săptămâni sunt socotite ocupate'
+      : 'săptămână necunoscută'
+  const sageata = (dir: -1 | 1) => (
+    <button
+      type="button"
+      aria-label={dir < 0 ? 'Sălile anterioare' : 'Sălile următoare'}
+      disabled={dir < 0 ? p === 0 : p >= pagini - 1}
+      onClick={() => setPagina(p + dir)}
+      className="flex w-9 shrink-0 items-center justify-center bg-surface-2 text-accent hover:text-gold disabled:text-line disabled:hover:text-line"
+    >
+      <ChevronIcon className={`h-4 w-4 ${dir < 0 ? 'rotate-180' : ''}`} />
+    </button>
+  )
   return (
     <div aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-3">
-      <p className="text-sm text-ink-muted">
-        <span className={sali.length ? 'text-grass' : 'text-gold'}>
-          {sali.length === 0 ? 'Nicio sală liberă' : `${sali.length} ${sali.length === 1 ? 'sală liberă' : 'săli libere'}`}
-        </span>{' '}
-        · {sapt}
+      <p className="flex justify-between gap-3 text-sm text-ink-muted">
+        <span
+          className="min-w-0 truncate"
+          title={rez.saptamana || rez.nedidactica ? undefined : 'Orele din două în două săptămâni sunt socotite ocupate.'}
+        >
+          <span className={sali.length ? 'text-grass' : 'text-gold'}>
+            {sali.length === 0 ? 'Nicio sală liberă' : `${sali.length} ${sali.length === 1 ? 'sală liberă' : 'săli libere'}`}
+          </span>{' '}
+          · {sapt}
+        </span>
+        {pagini > 1 && (
+          <span className="shrink-0 font-mono text-base leading-none">
+            {p + 1}/{pagini}
+          </span>
+        )}
       </p>
       {sali.length > 0 && (
-        <ul className="grid min-h-0 grid-cols-2 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
-          {sali.map((s) => (
-            <li key={s.slug}>
-              <a
-                href={linkRuta('sala', s.slug)}
-                className="flex items-baseline justify-between gap-2 bg-surface-2 px-3 py-2 hover:bg-canvas hover:text-accent"
-              >
-                <span className="truncate text-base text-ink">{s.nume}</span>
-                <span className="shrink-0 font-mono text-sm text-ink-muted">{s.nr_locuri ? `${s.nr_locuri} loc.` : '–'}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="flex min-h-0 flex-1 gap-2">
+          {sageata(-1)}
+          <div ref={ref} className="relative min-h-0 min-w-0 flex-1">
+            <ul
+              className="absolute inset-0 grid content-start gap-2"
+              style={{ gridTemplateColumns: `repeat(${coloane}, minmax(0, 1fr))` }}
+            >
+              {sali.slice(p * pePagina, (p + 1) * pePagina).map((s) => (
+                <li key={s.slug}>
+                  <a
+                    href={linkRuta('sala', s.slug)}
+                    className="flex h-9 items-center justify-between gap-2 bg-surface-2 px-3 hover:bg-canvas hover:text-accent"
+                  >
+                    <span className="truncate text-base text-ink">{s.nume}</span>
+                    <span className="shrink-0 font-mono text-sm text-ink-muted">{s.nr_locuri ? `${s.nr_locuri} loc.` : '–'}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {sageata(1)}
+        </div>
       )}
     </div>
   )

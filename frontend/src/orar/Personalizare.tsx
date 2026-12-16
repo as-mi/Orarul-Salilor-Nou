@@ -140,7 +140,6 @@ export function Personalizare({ activitati, ascunse, deschis, setDeschis }: {
       {CATEGORII.filter((c) => grupe.has(c.id)).map((c) => {
         const materii = grupe.get(c.id)!
         const peMaterii = [...materii.values()].filter((l) => l.some((a) => !ascunse.has(cheie(a)))).length
-        const toate = [...materii.values()].flat()
         const activ = deschis === c.id
         return (
           <button
@@ -149,12 +148,9 @@ export function Personalizare({ activitati, ascunse, deschis, setDeschis }: {
             aria-expanded={activ}
             aria-controls="panou-personalizare"
             onClick={() => setDeschis(activ ? null : c.id)}
+            // toate butoanele închise arată la fel; ce e ales spune contorul, deschis = colorat
             className={`inline-flex min-h-11 items-center gap-2 px-3 text-sm ${
-              activ
-                ? 'bg-accent text-void'
-                : toate.some((a) => ascunse.has(cheie(a)))
-                  ? 'pixel-frame-flat bg-surface-2 text-ink [--px-c:var(--color-accent)]'
-                  : 'bg-surface-2 text-ink-muted hover:text-ink'
+              activ ? 'bg-accent text-void' : 'bg-surface-2 text-ink hover:text-accent'
             }`}
           >
             {c.titlu}
@@ -224,6 +220,9 @@ function Bifa({ stare, onChange, eticheta }: {
   )
 }
 
+/* Panoul unei categorii: în stânga materiile, într-o grilă fixă; săgeata unei materii îi
+   deschide orele într-un submeniu (în dreapta pe ecran lat, dedesubt pe telefon), deci lista
+   de materii nu se mută. Încă un click pe aceeași săgeată închide submeniul. */
 function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
   titlu: string
   materii: Map<string, Activitate[]>
@@ -234,7 +233,7 @@ function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
 }) {
   // ciornă: se aplică doar la „Aplică”
   const [ciorna, setCiorna] = useState(() => new Set(ascunse))
-  const [extinse, setExtinse] = useState<Set<string>>(new Set())
+  const [aleasa, setAleasa] = useState<string | null>(null)
   const nume = [...materii.keys()].sort((a, b) => a.localeCompare(b, 'ro'))
   const toate = [...materii.values()].flat()
 
@@ -248,6 +247,7 @@ function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
       lista.forEach((a) => (vizibile ? n.delete(cheie(a)) : n.add(cheie(a))))
       return n
     })
+  const ore = aleasa ? materii.get(aleasa) : undefined
 
   return (
     <section id="panou-personalizare" aria-label={`Alege ${titlu.toLowerCase()}`} className="pixel-frame flex flex-col bg-surface">
@@ -258,75 +258,92 @@ function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
           <span className="text-sm font-semibold text-ink">Selectează tot</span>
         </label>
       </div>
-      <ul className="max-h-[60vh] gap-x-6 overflow-y-auto px-2 py-2 md:columns-2 xl:columns-3">
-        {nume.map((m) => {
-          const lista = materii.get(m)!
-          const s = stare(lista)
-          const extinsa = extinse.has(m)
-          const h = culori.get(m) ?? 0
-          const pornite = lista.filter((a) => !ciorna.has(cheie(a))).length
-          return (
-            <li key={m} className="break-inside-avoid">
-              <div className="flex items-center gap-3 px-2">
-                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
-                  <Bifa stare={s} onChange={(v) => seteaza(lista, v)} eticheta={m} />
-                  <span aria-hidden="true" className="h-3 w-3 shrink-0" style={{ background: `hsl(${h} 80% 62%)` }} />
-                  <span className="truncate text-ink" title={lista[0].denumire ?? undefined}>
-                    {m}
-                  </span>
-                </label>
-                <button
-                  type="button"
-                  aria-expanded={extinsa}
-                  aria-label={`${extinsa ? 'Ascunde' : 'Arată'} orele pentru ${m}`}
-                  onClick={() =>
-                    setExtinse((e) => {
-                      const n = new Set(e)
-                      if (extinsa) n.delete(m)
-                      else n.add(m)
-                      return n
-                    })
-                  }
-                  className="flex min-h-9 shrink-0 items-center gap-1.5 bg-surface-2 px-2 font-mono text-base text-ink-muted hover:text-ink"
-                >
-                  {pornite}/{lista.length}
-                  <ChevronIcon className={`h-3 w-3 ${extinsa ? '-rotate-90' : 'rotate-90'}`} />
-                </button>
-              </div>
-              {extinsa && (
-                <ul className="mb-2 ml-[1.15rem] border-l-[3px] border-line pl-4">
-                  {lista.map((a) => (
-                    <li key={cheie(a)}>
-                      <label className="flex cursor-pointer items-start gap-3 py-1.5">
-                        <span className="mt-0.5">
-                          <Bifa
-                            stare={ciorna.has(cheie(a)) ? 'nu' : 'da'}
-                            onChange={(v) => seteaza([a], v)}
-                            eticheta={`${a.tip ?? m}, ${ZILE_AFISARE[a.zi]} ${a.inceput}`}
-                          />
-                        </span>
-                        <span className="min-w-0 text-sm leading-tight">
-                          <span className="block font-semibold text-ink">
-                            {a.pentru_tip === 'tutoriat' ? a.pentru : a.tip ?? m}
-                            {a.semigrupa && <span className="ml-2 text-gold">{a.semigrupa.replace('_', ' ')}</span>}
-                            {a.sectiune && <span className="ml-2 text-gold">{a.sectiune.replace('_', ' ')}</span>}
-                            {a.frecventa && <span className="ml-2 text-gold">{a.frecventa === 'SI' ? 'impar' : 'par'}</span>}
-                          </span>
-                          <span className="block text-ink-muted">
-                            {ZILE_AFISARE[a.zi]} {a.inceput}–{a.sfarsit}
-                            {a.sala ? ` · ${a.sala}` : ''}
-                          </span>
-                          {a.profesor && <span className="block text-ink-muted">{a.profesor}</span>}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+      <div className={`grid min-h-0 ${ore ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
+        {/* coloanele după lățimea listei, nu a ecranului: cu submeniul deschis, lista e mai îngustă */}
+        <div className="@container min-w-0">
+          <ul className="grid max-h-[60vh] content-start gap-x-6 overflow-y-auto px-2 py-2 @lg:grid-cols-2 @4xl:grid-cols-3">
+            {nume.map((m) => {
+              const lista = materii.get(m)!
+              const deschisa = aleasa === m
+              const h = culori.get(m) ?? 0
+              const pornite = lista.filter((a) => !ciorna.has(cheie(a))).length
+              return (
+                <li key={m} className={`flex items-center gap-3 px-2 ${deschisa ? 'bg-surface-2' : ''}`}>
+                  <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                    <Bifa stare={stare(lista)} onChange={(v) => seteaza(lista, v)} eticheta={m} />
+                    <span aria-hidden="true" className="h-3 w-3 shrink-0" style={{ background: `hsl(${h} 80% 62%)` }} />
+                    <span className="truncate text-ink" title={lista[0].denumire ?? undefined}>
+                      {m}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    aria-expanded={deschisa}
+                    aria-controls="ore-materie"
+                    aria-label={`${deschisa ? 'Ascunde' : 'Arată'} orele pentru ${m}`}
+                    onClick={() => setAleasa(deschisa ? null : m)}
+                    className={`flex min-h-9 shrink-0 items-center gap-1.5 px-2 font-mono text-base ${
+                      deschisa ? 'bg-accent text-void' : 'bg-surface-2 text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {pornite}/{lista.length}
+                    <ChevronIcon className="h-3 w-3" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+        {aleasa && ore && (
+          <div
+            id="ore-materie"
+            className="flex max-h-[60vh] min-h-0 flex-col border-t-[3px] border-line lg:border-l-[3px] lg:border-t-0"
+          >
+            <div className="flex items-center gap-3 border-b-[3px] border-line px-4 py-2">
+              <Bifa stare={stare(ore)} onChange={(v) => seteaza(ore, v)} eticheta={`Toate orele pentru ${aleasa}`} />
+              <span className="min-w-0 flex-1 truncate font-semibold text-ink" title={ore[0].denumire ?? undefined}>
+                {aleasa}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAleasa(null)}
+                aria-label="Închide orele"
+                className="min-h-9 shrink-0 px-2 text-sm text-ink-muted hover:text-gold"
+              >
+                ✕
+              </button>
+            </div>
+            <ul className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+              {ore.map((a) => (
+                <li key={cheie(a)}>
+                  <label className="flex cursor-pointer items-start gap-3 py-1.5">
+                    <span className="mt-0.5">
+                      <Bifa
+                        stare={ciorna.has(cheie(a)) ? 'nu' : 'da'}
+                        onChange={(v) => seteaza([a], v)}
+                        eticheta={`${a.tip ?? aleasa}, ${ZILE_AFISARE[a.zi]} ${a.inceput}`}
+                      />
+                    </span>
+                    <span className="min-w-0 text-sm leading-tight">
+                      <span className="block font-semibold text-ink">
+                        {a.pentru_tip === 'tutoriat' ? a.pentru : a.tip ?? aleasa}
+                        {a.semigrupa && <span className="ml-2 text-gold">{a.semigrupa.replace('_', ' ')}</span>}
+                        {a.sectiune && <span className="ml-2 text-gold">{a.sectiune.replace('_', ' ')}</span>}
+                        {a.frecventa && <span className="ml-2 text-gold">{a.frecventa === 'SI' ? 'impar' : 'par'}</span>}
+                      </span>
+                      <span className="block text-ink-muted">
+                        {ZILE_AFISARE[a.zi]} {a.inceput}–{a.sfarsit}
+                        {a.sala ? ` · ${a.sala}` : ''}
+                      </span>
+                      {a.profesor && <span className="block text-ink-muted">{a.profesor}</span>}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-3 border-t-[3px] border-line px-4 py-3">
         <button
           type="button"
