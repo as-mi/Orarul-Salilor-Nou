@@ -56,6 +56,90 @@ export function MesajTermen({ t }: { t: Termen }) {
   )
 }
 
+/* Perioadele unui an dintr-un CSV. Totul sau nimic: un rând greșit și nu se salvează nimic. */
+function ImportCsv({ an, onImportat }: { an: string; onImportat: (s: Structura) => void }) {
+  const [fisier, setFisier] = useState<File | null>(null)
+  const [inlocuieste, setInlocuieste] = useState(false)
+  const [lucreaza, setLucreaza] = useState(false)
+  const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
+  const [cheieInput, setCheieInput] = useState(0)
+
+  useEffect(() => {
+    setFisier(null)
+    setMesaj(null)
+    setCheieInput((k) => k + 1)
+  }, [an])
+
+  const importa = async () => {
+    if (!fisier) return
+    if (inlocuieste && !window.confirm(`Ștergi toate perioadele anului ${an} și le pui pe cele din fișier?`)) return
+    const date = new FormData()
+    date.set('an', an)
+    date.set('fisier', fisier)
+    date.set('inlocuieste', String(inlocuieste))
+    setLucreaza(true)
+    try {
+      const rez = await api.form<Structura & { importate: number }>('/api/admin/structura/import', date)
+      onImportat(rez)
+      setMesaj({
+        ton: 'ok',
+        text: `Am importat ${rez.importate} ${rez.importate === 1 ? 'perioadă' : 'perioade'}${inlocuieste ? ', în locul celor de dinainte' : ''}.`,
+      })
+      setFisier(null)
+      setCheieInput((k) => k + 1)
+    } catch (e) {
+      setMesaj({ ton: 'eroare', text: (e as Error).message })
+    } finally {
+      setLucreaza(false)
+    }
+  }
+
+  return (
+    <Sectiune
+      titlu="Import din CSV"
+      actiuni={
+        <a className="text-sm text-accent hover:text-gold" href={`/api/admin/structura/sablon.csv?an=${encodeURIComponent(an)}`}>
+          descarcă șablonul
+        </a>
+      }
+    >
+      <p className="mb-3 text-sm text-ink-muted">
+        Un rând pe perioadă: <code className="font-mono text-ink">fel;semestru;nume;inceput;sfarsit;saptamana;pentru</code>.
+        Felul e <code className="font-mono text-ink">didactica</code>, <code className="font-mono text-ink">vacanta</code>,{' '}
+        <code className="font-mono text-ink">sesiune</code>, <code className="font-mono text-ink">restante</code>,{' '}
+        <code className="font-mono text-ink">licenta</code> sau <code className="font-mono text-ink">liber</code>; datele
+        zz.ll.aaaa; semestrul, numele, săptămâna și „pentru” pot rămâne goale. Șablonul e un an {an} complet, de ajustat.
+        Dacă un rând e greșit, nu se importă nimic.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          key={cheieInput}
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="Fișierul CSV"
+          className="text-sm text-ink-muted file:mr-3 file:min-h-11 file:border-0 file:bg-surface-2 file:px-4 file:text-ink"
+          onChange={(e) => {
+            setFisier(e.target.files?.[0] ?? null)
+            setMesaj(null)
+          }}
+        />
+        <label className="flex min-h-11 items-center gap-2 text-sm text-ink-muted">
+          <input type="checkbox" className="h-4 w-4" checked={inlocuieste} onChange={(e) => setInlocuieste(e.target.checked)} />
+          înlocuiește perioadele existente ale anului
+        </label>
+        <Buton varianta="primar" disabled={!fisier || lucreaza} onClick={importa}>
+          {lucreaza ? 'Se importă…' : 'Importă'}
+        </Buton>
+      </div>
+      {mesaj && (
+        <div className="mt-3">
+          <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>
+        </div>
+      )}
+    </Sectiune>
+  )
+}
+
 /* Structura anului universitar: perioadele (didactică, vacanțe, sesiuni...) și săptămânile rezultate. */
 export function StructuraView() {
   const ani = useApi<AniStructura>('/api/admin/structura/ani')
@@ -204,7 +288,7 @@ export function StructuraView() {
         <>
           <Sectiune titlu={`Perioadele anului ${s.an}`}>
             {s.perioade.length === 0 ? (
-              <p className="text-sm text-ink-muted">Nicio perioadă încă. Adaugă-le cu formularul de mai jos.</p>
+              <p className="text-sm text-ink-muted">Nicio perioadă încă. Importă-le dintr-un CSV sau adaugă-le cu formularul de mai jos.</p>
             ) : (
               <div className="space-y-5">
                 {GRUPURI.map((g) => {
@@ -245,6 +329,16 @@ export function StructuraView() {
               </div>
             )}
           </Sectiune>
+
+          <ImportCsv
+            an={s.an}
+            onImportat={(rez) => {
+              structura.setData(rez)
+              setEditez(null)
+              setFormular(GOL)
+              ani.reincarca()
+            }}
+          />
 
           <Sectiune titlu={editez === null ? 'Adaugă o perioadă' : 'Editează perioada'}>
             <form id="formular-perioada" onSubmit={trimite} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

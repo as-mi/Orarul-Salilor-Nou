@@ -125,3 +125,47 @@ def test_versiuni_orar_descarcare_diferente_restaurare(client):
     v = client.get(f"/api/admin/perioade/{pid}/versiuni").json()
     assert v["versiuni"][0]["numar"] == 3 and v["versiuni"][0]["restaurata_din"] == 1 and v["ore_acum"] == 7
     assert client.get("/api/admin/versiuni/999/fisier").status_code == 404
+
+
+def test_structura_import_csv(client):
+    an = "2026-2027"
+    r = client.get(f"/api/admin/structura/sablon.csv?an={an}")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    sablon = r.content
+    assert sablon.decode().startswith("fel;semestru;nume;inceput;sfarsit;saptamana;pentru")
+    assert client.get("/api/admin/structura/sablon.csv?an=2026").status_code == 422
+
+    def importa(continut: bytes, inlocuieste: bool = False):
+        return client.post(
+            "/api/admin/structura/import",
+            data={"an": an, "inlocuieste": str(inlocuieste).lower()},
+            files={"fisier": ("s.csv", continut, "text/csv")},
+        )
+
+    # șablonul, importat neschimbat, e un an complet
+    r = importa(sablon)
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["importate"] == 9 and s["configurat"]
+    assert [w["numar"] for w in s["saptamani"]] == [*range(1, 15)] * 2
+
+    # etichetele cu diacritice, datele ISO și virgula ca separator merg și ele;
+    # fără „înlocuiește”, perioadele se adaugă
+    r = importa("Fel,Semestru,Început,Sfârșit\nZi liberă,,2026-12-01,2026-12-01\n".encode())
+    assert r.status_code == 200, r.text
+    assert len(r.json()["perioade"]) == 10
+
+    # un rând greșit: nu se salvează nimic, iar eroarea spune rândul
+    r = importa(b"fel;semestru;inceput;sfarsit\nvacanta;;01.07.2027;02.07.2027\ndidactica;;01.10.2026;02.10.2026\n")
+    assert r.status_code == 422
+    assert "rândul 3" in r.json()["detail"] and "semestrul" in r.json()["detail"]
+    assert len(client.get(f"/api/admin/structura?an={an}").json()["perioade"]) == 10
+
+    r = importa(b"fel;inceput;sfarsit\nvacanta;01.07.2028;02.07.2028\n")
+    assert r.status_code == 422 and "trebuie să cadă între" in r.json()["detail"]
+    assert importa(b"nume;semestru\nx;1\n").status_code == 422
+
+    # „înlocuiește”: fișierul devine structura întreagă a anului
+    r = importa(b"fel;semestru;inceput;sfarsit\ndidactica;1;05.10.2026;11.10.2026\n", inlocuieste=True)
+    assert r.status_code == 200
+    assert len(r.json()["perioade"]) == 1
