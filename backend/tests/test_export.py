@@ -151,8 +151,8 @@ def test_abonamentul(client, db):
     corp = {"context": "grupa", "slug": "grupa-141", "ascunse": ["b", "a", "a"]}
     r = client.post("/api/export/abonamente", json=corp).json()
     assert r["url"].endswith(".ics") and r["webcal"].startswith("webcal://")
-    # Google primește adresa https, ca să citească feed-ul (și numele) chiar la abonare
-    assert r["google"] == "https://calendar.google.com/calendar/r?cid=" + quote(r["url"], safe="")
+    # Google primește adresa webcal:// (cu https:// refuză abonarea)
+    assert r["google"] == "https://calendar.google.com/calendar/r?cid=" + quote(r["webcal"], safe="")
     assert r["nume"] == "G141 · Orarul Sălilor ASMI"
     # aceeași alegere (în altă ordine) → același link, un singur rând
     r2 = client.post("/api/export/abonamente", json={**corp, "ascunse": ["a", "b"]}).json()
@@ -174,3 +174,24 @@ def test_abonamentul(client, db):
 
     assert client.get("/api/export/abonamente/necunoscut-dar-destul-de-lung.ics").status_code == 404
     assert client.get("/api/export/abonamente/x.ics").status_code == 404
+
+
+def test_pe_toata_ziua(client, db):
+    _incarca(client)
+    _structura(db)
+    r = _cere(client, toata_ziua=True)
+    assert r.status_code == 200, r.text
+    text = r.text.replace("\r\n ", "")
+    assert "DTSTART;VALUE=DATE:" in text and "DTSTART:" not in text
+    # aceleași zile ca exportul obișnuit, cu ora (și sala) în titlu
+    geom = [e for e in text.split("BEGIN:VEVENT")[1:] if "Geom&AlgLin" in e]
+    assert len(geom) == 13
+    assert "SUMMARY:10:00–12:00 Geom&AlgLin (curs) · Amf.501" in geom[0]
+
+    # abonamentul ține minte alegerea; e alt link decât varianta cu ore
+    corp = {"context": "grupa", "slug": "grupa-141"}
+    cu_ore = client.post("/api/export/abonamente", json=corp).json()
+    zi = client.post("/api/export/abonamente", json={**corp, "toata_ziua": True}).json()
+    assert zi["url"] != cu_ore["url"]
+    feed = client.get("/api/export/abonamente/" + zi["url"].rsplit("/", 1)[1]).text
+    assert "DTSTART;VALUE=DATE:" in feed and "DTSTART:" not in feed

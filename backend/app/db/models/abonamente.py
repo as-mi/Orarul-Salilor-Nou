@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, check_in
@@ -39,6 +39,10 @@ class AbonamentCalendar(Base):
     ascunse: Mapped[str] = mapped_column("ASCUNSE", Text, nullable=False, default="[]")
     #: Tutoriatele alese (JSON): ele sunt ascunse implicit.
     tutoriate_alese: Mapped[str] = mapped_column("TUTORIATE_ALESE", Text, nullable=False, default="[]")
+    #: Orele ca evenimente pe toată ziua, cu ora în titlu (bifa din meniul „Exportă”).
+    toata_ziua: Mapped[bool] = mapped_column(
+        "TOATA_ZIUA", Boolean, nullable=False, default=False, server_default=false()
+    )
     #: Doar pentru „Orarul meu”: contul al cărui orar personalizat îl întoarce feed-ul.
     id_user: Mapped[int | None] = mapped_column(
         "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), index=True

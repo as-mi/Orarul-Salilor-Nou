@@ -62,6 +62,8 @@ class CerereExport(BaseModel):
     #: Cheile activităților ascunse și ale tutoriatelor alese (vezi `Personalizare.tsx`).
     ascunse: list[Cheie] = Field(default_factory=list, max_length=500)
     tutoriate_alese: list[Cheie] = Field(default_factory=list, max_length=500)
+    #: Fiecare oră ca eveniment pe toată ziua (în banda de sus a zilei), cu ora în titlu.
+    toata_ziua: bool = False
 
 
 # ── zilele semestrului și evenimentele ─────────────────────────────────────────────────
@@ -117,7 +119,8 @@ def _descriere(a: dict, context: str, link: str) -> str:
 
 
 def evenimente(
-    activitati: list[dict], zile: list[tuple[date, Saptamana]], context: str, link: str, domeniu: str
+    activitati: list[dict], zile: list[tuple[date, Saptamana]], context: str, link: str, domeniu: str,
+    *, toata_ziua: bool = False,
 ) -> list[IntrareCalendar]:
     rezultat = []
     for a in activitati:
@@ -129,6 +132,10 @@ def evenimente(
         titlu = a["materie"] + (f" ({a['tip']})" if a.get("tip") else "")
         if context not in ("grupa", "meu"):
             titlu += f" · {a['pentru']}"
+        if toata_ziua:
+            # în banda „toată ziua” nu se vede ora: o scriem în titlu (și ordonează orele zilei),
+            # iar sala la final, ca să se vadă fără să deschizi evenimentul
+            titlu = f"{a['inceput']}–{a['sfarsit']} {titlu}" + (f" · {a['sala']}" if a.get("sala") else "")
         for zi, sapt in zile:
             if zi.weekday() != zi_saptamana or not se_tine(a.get("frecventa"), a.get("saptamani"), sapt):
                 continue
@@ -136,11 +143,12 @@ def evenimente(
             uid = hashlib.sha1(f"{context}|{cheie(a)}|{a['pentru']}|{zi.isoformat()}".encode()).hexdigest()[:24]
             rezultat.append(IntrareCalendar(
                 uid=f"{uid}@{domeniu}",
-                inceput=datetime.combine(zi, inceput),
-                sfarsit=datetime.combine(zi, sfarsit),
+                inceput=zi if toata_ziua else datetime.combine(zi, inceput),
+                sfarsit=zi if toata_ziua else datetime.combine(zi, sfarsit),
                 titlu=titlu,
                 loc=a.get("sala") or "",
                 descriere=_descriere(a, context, link),
+                toata_ziua=toata_ziua,
             ))
     return rezultat
 
@@ -195,7 +203,7 @@ def calendar_ics(
         raise HTTPException(409, FARA_STRUCTURA)
     nume = nume_calendar(c.context, orar["titlu"], c.semigrupa)
     domeniu = urlsplit(load_config().frontend_url).hostname or "orar"
-    intrari = evenimente(activitati, zile, c.context, _link_orar(c), domeniu)
+    intrari = evenimente(activitati, zile, c.context, _link_orar(c), domeniu, toata_ziua=c.toata_ziua)
     descriere = f"{orar['subtitlu']} · {per['an']}, semestrul {per['semestru']}"
     return scrie_calendar(nume, descriere, intrari), nume
 
@@ -238,20 +246,23 @@ def _personalizare(c: CerereExport) -> tuple[list[str], list[str]]:
 
 
 def _amprenta(c: CerereExport, cont: User | None) -> str:
-    if cont is not None:  # „Orarul meu”: un singur abonament pe cont, oricum s-ar personaliza
-        return hashlib.sha256(f"meu|{cont.id}".encode()).hexdigest()
+    # `toata_ziua` intră doar când e bifat, ca abonamentele de dinainte să-și păstreze amprenta
+    if cont is not None:  # „Orarul meu”: un abonament pe cont (pe variantă), oricum s-ar personaliza
+        return hashlib.sha256(f"meu|{cont.id}{'|toata_ziua' if c.toata_ziua else ''}".encode()).hexdigest()
     ascunse, alese = _personalizare(c)
     config = {"context": c.context, "slug": c.slug, "semigrupa": c.semigrupa or None,
               "ascunse": ascunse, "tutoriate_alese": alese}
+    if c.toata_ziua:
+        config["toata_ziua"] = True
     return hashlib.sha256(json.dumps(config, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def linkuri(token: str) -> dict:
     url = f"{load_config().frontend_url}/api/export/abonamente/{token}.ics"
     webcal = "webcal://" + url.split("://", 1)[1]
-    # Google primește adresa https (nu webcal://): așa descarcă feed-ul chiar la abonare și
-    # ia numele calendarului din el, în loc să-l numească după URL.
-    return {"url": url, "webcal": webcal, "google": "https://calendar.google.com/calendar/r?cid=" + quote(url, safe="")}
+    # Google acceptă în `cid` doar webcal:// (cu https:// refuză: „Nu s-a putut adăuga
+    # calendarul”); numele îl ia din X-WR-CALNAME după ce descarcă feed-ul.
+    return {"url": url, "webcal": webcal, "google": "https://calendar.google.com/calendar/r?cid=" + quote(webcal, safe="")}
 
 
 @router.post("/abonamente")
@@ -267,6 +278,7 @@ def aboneaza(c: CerereExport, request: Request, db: Session = Depends(get_db)) -
             token=secrets.token_urlsafe(24), amprenta=amprenta, context=c.context,
             slug="orarul-meu" if cont else c.slug, semigrupa=None if cont else c.semigrupa or None,
             ascunse=json.dumps(ascunse), tutoriate_alese=json.dumps(alese), id_user=cont.id if cont else None,
+            toata_ziua=c.toata_ziua,
         )
         db.add(ab)
         db.commit()
@@ -284,7 +296,7 @@ def feed_abonament(fisier: str, request: Request, db: Session = Depends(get_db))
         raise HTTPException(404, "abonamentul nu există")
     c = CerereExport(
         context=ab.context, slug=ab.slug, semigrupa=ab.semigrupa,  # type: ignore[arg-type]
-        ascunse=json.loads(ab.ascunse), tutoriate_alese=json.loads(ab.tutoriate_alese),
+        ascunse=json.loads(ab.ascunse), tutoriate_alese=json.loads(ab.tutoriate_alese), toata_ziua=ab.toata_ziua,
     )
     # „Orarul meu”: personalizarea de acum a contului (fără cookie: contul vine din abonament)
     cont = db.get(User, ab.id_user) if ab.context == "meu" and ab.id_user else None

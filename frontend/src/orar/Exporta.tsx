@@ -10,7 +10,9 @@ import type { Context } from './Grila'
    - Abonare: un link pe care calendarul îl reîncarcă singur când se schimbă orarul.
    Pe orarul unei grupe, exportul ține cont de personalizare (ce e ascuns, ce tutoriate sunt alese).
    „Orarul meu” (`context = meu`) e personalizat pe cont: serverul îl citește de acolo, iar
-   abonamentul lui urmează singur orice schimbare. */
+   abonamentul lui urmează singur orice schimbare.
+   Bifa „Pe toată ziua” (ținută în browser) pune fiecare oră în banda de sus a zilei, cu ora în
+   titlu, pentru „Adaugă în calendar” și pentru „Abonare”. */
 
 type Abonament = { nume: string; url: string; webcal: string; google: string }
 type Optiune = 'pdf' | 'calendar' | 'abonare'
@@ -22,6 +24,8 @@ export function numeCalendar(context: Context | 'meu', titlu: string, semigrupa:
   if (context === 'grupa' && semigrupa) baza += ` ${semigrupa.replace(/_/g, '')}`
   return `${baza} · Orarul Sălilor ASMI`
 }
+
+const CHEIE_TOATA_ZIUA = 'orar:export:toata-ziua'
 
 const OPTIUNI: { id: Optiune; titlu: string; detaliu: string }[] = [
   { id: 'pdf', titlu: 'PDF', detaliu: 'tipărește sau salvează orarul ca PDF' },
@@ -42,6 +46,23 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
   const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
   const [abonament, setAbonament] = useState<Abonament | null>(null)
   const [copiat, setCopiat] = useState(false)
+  const [toataZiua, setToataZiua] = useState(() => {
+    try {
+      return localStorage.getItem(CHEIE_TOATA_ZIUA) === '1'
+    } catch {
+      return false
+    }
+  })
+  const comutaToataZiua = () => {
+    const nou = !toataZiua
+    setToataZiua(nou)
+    try {
+      if (nou) localStorage.setItem(CHEIE_TOATA_ZIUA, '1')
+      else localStorage.removeItem(CHEIE_TOATA_ZIUA)
+    } catch {
+      /* fără stocare: bifa ține cât e deschisă pagina */
+    }
+  }
   const cutie = useRef<HTMLDivElement>(null)
   const optiuni = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -72,13 +93,14 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
 
   const corp =
     context === 'meu'
-      ? { context }
+      ? { context, toata_ziua: toataZiua }
       : {
           context,
           slug,
           semigrupa,
           ascunse: context === 'grupa' && ascunse ? [...ascunse] : [],
           tutoriate_alese: context === 'grupa' && tutoriateAlese ? [...tutoriateAlese] : [],
+          toata_ziua: toataZiua,
         }
 
   const tipareste = () => {
@@ -126,7 +148,7 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
   const navigheaza = (e: KeyboardEvent, i: number) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
-    const n = OPTIUNI.length
+    const n = OPTIUNI.length + 1 // + bifa „Pe toată ziua”
     optiuni.current[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus()
   }
 
@@ -174,6 +196,28 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
               <span className="block text-xs text-ink-muted">{o.detaliu}</span>
             </button>
           ))}
+          <button
+            ref={(el) => {
+              optiuni.current[OPTIUNI.length] = el
+            }}
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={toataZiua}
+            onClick={comutaToataZiua}
+            onKeyDown={(e) => navigheaza(e, OPTIUNI.length)}
+            className="mt-1 flex min-h-11 w-full items-start gap-3 border-t-2 border-line px-3 py-2 text-left hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center border-2 text-[10px] leading-none ${toataZiua ? 'border-accent bg-accent text-void' : 'border-line'}`}
+            >
+              {toataZiua ? '✓' : ''}
+            </span>
+            <span>
+              <span className="block text-sm text-ink">Pe toată ziua</span>
+              <span className="block text-xs text-ink-muted">în calendar, orele apar sus pe zi, cu ora în titlu</span>
+            </span>
+          </button>
         </div>
       )}
 
