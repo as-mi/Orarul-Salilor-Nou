@@ -242,3 +242,20 @@ def test_rezervare_vizibila_in_calendar_si_pe_sala(client, date_baza):
     # grila lui noiembrie ține până duminică 06.12: marțile 24.11 și 01.12
     cal, sala = vede(_cookie("boboc"))
     assert cal == ["2026-11-24T18:00", "2026-12-01T18:00"] and sala == ["Training anul 1"]
+
+
+
+def test_eveniment_pentru_voluntarii_din_sso(client, date_baza):
+    """Rolul de realm `voluntar` (orice email @asmi.ro verificat) e un public al calendarului."""
+    roluri = client.get("/api/admin/calendar/optiuni").json()["roluri"]
+    assert {"valoare": "voluntar", "eticheta": "Voluntari ASMI"} in roluri
+    r = client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Training voluntari", public=False, publicuri=[{"tip": "rol", "valoare": "voluntar"}]))
+    assert r.status_code == 200, r.text
+
+    def titluri(cookie: str) -> set[str]:
+        client.cookies.set(COOKIE_NAME, cookie)
+        return {e["titlu"] for e in client.get("/api/calendar", params={"luna": "2026-11"}).json()["evenimente"]}
+
+    assert "Training voluntari" in titluri(_cookie("ana", ["student", "voluntar"]))
+    assert "Training voluntari" not in titluri(_cookie("ion", ["student"]))

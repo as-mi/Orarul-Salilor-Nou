@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db.models import Profesor, User
+from .permisiuni import ROL_REALM_VOLUNTAR
 
 
 def _roluri(sesiune: dict[str, Any]) -> str:
@@ -49,6 +50,10 @@ def asigura_cont(db: Session, sesiune: dict[str, Any]) -> User:
         u.nume = nume
     if u.roluri_sso != roluri:
         u.roluri_sso = roluri
+    # voluntar ASMI (email @asmi.ro verificat, din SSO): doar un „student” urcă; un profesor
+    # rămâne profesor, iar rolul nu se retrage automat (asta rămâne decizia unui admin)
+    if ROL_REALM_VOLUNTAR in (sesiune.get("roluri_realm") or ()) and u.rol in (None, "student"):
+        u.rol = "voluntar"
     if db.new or db.dirty:
         try:
             db.commit()
