@@ -10,11 +10,13 @@ export function durataRo(s: number): string {
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
 }
 
-/* Secundele venite de la server, numărate mai departe în browser între două cereri. */
-function useCeas(secunde: number | null): number | null {
+/* Secundele venite de la server, numărate mai departe în browser între două cereri. Baza se
+   pune din nou la fiecare răspuns (`sursa` e obiectul nou primit), nu doar când valoarea se
+   schimbă: două răspunsuri la rând cu „ultimul pas acum 1 s” înseamnă 1 s, nu 1 s + 2 s. */
+function useCeas(secunde: number | null, sursa: object): number | null {
   const [, setTic] = useState(0)
-  const baza = useRef({ secunde, la: Date.now() })
-  if (baza.current.secunde !== secunde) baza.current = { secunde, la: Date.now() }
+  const baza = useRef({ sursa, la: Date.now() })
+  if (baza.current.sursa !== sursa) baza.current = { sursa, la: Date.now() }
   useEffect(() => {
     if (secunde === null) return
     const t = setInterval(() => setTic((x) => x + 1), 1000)
@@ -28,8 +30,8 @@ const VIZIBILE = 14
 /* Ce face acum o citire care așteaptă sau rulează: etapele bifate, bara etapei curente,
    ceasul și ultimele linii din jurnal, ca să se vadă că lucrează. */
 export function ProgresCitire({ citire }: { citire: CitireWeb }) {
-  const durata = useCeas(citire.durata_s)
-  const tacere = useCeas(citire.ultimul_pas_s)
+  const durata = useCeas(citire.durata_s, citire)
+  const tacere = useCeas(citire.ultimul_pas_s, citire)
   const [tot, setTot] = useState(false)
 
   if (citire.stare === 'asteapta') {

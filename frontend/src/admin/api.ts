@@ -71,8 +71,9 @@ export type RezultatImport = {
   }
   avertismente: number
   /* doar la citirile de pe site */
-  locuri?: { completate: number; adaugate: string[] }
+  locuri?: { completate: number; adaugate: string[] } | null
   tutoriate_aplicate?: number | null
+  eroare_extra?: string
 }
 
 export type Perioade = {

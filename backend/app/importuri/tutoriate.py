@@ -114,13 +114,14 @@ def completeaza_locuri(db: Session, sali: list[tuple[str, int | None]]) -> dict:
     completate, adaugate = 0, []
     for nume, locuri in sali:
         norm = normalizeaza_sala(nume)
-        if norm is None:
+        if norm is None or len(norm.nume) > 80:
             continue
         exista = db.scalar(select(Sala.id_sala).where(Sala.nume == norm.nume)) is not None
         s = _sala(db, cache, norm)
         if not exista:
             adaugate.append(norm.nume)
-        if s is not None and locuri is not None:
+        # doar unde lipsesc: un număr pus de admin (sau din CSV) nu e suprascris de OCR
+        if s is not None and locuri is not None and s.nr_locuri is None:
             s.nr_locuri = locuri
             completate += 1
     return {"completate": completate, "adaugate": adaugate}

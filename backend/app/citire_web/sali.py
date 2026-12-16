@@ -133,10 +133,11 @@ _RE_FORMA_SALA = re.compile(
     r"(?:\s*[\s_]\s*(?P<lamurire>[A-Za-zăâîșțĂÂÎȘȚ]{3,}|\([^()]{1,12}\)))?$",
     re.IGNORECASE,
 )
-_CIFRE_OCR = str.maketrans({"o": "0", "O": "0", "l": "1", "I": "1", "|": "1"})
+_CIFRE_OCR = str.maketrans({"o": "0", "O": "0", "l": "1", "I": "1", "i": "1", "|": "1"})
 #: Locurile din afara facultatii, scrise intreg: `Magurele, lab.`, `Fac.Fizica -Magurele`.
 _RE_FORMA_EXTERNA = re.compile(
-    r"^(?:(?:fac\.?\s*)?fizica(?:\s*-\s*m[ăa]gurele)?|m[ăa]gurele(?:\s*,?\s*lab\.?)?)$",
+    # „Fizica” singur e materia, nu locul: locul are mereu „Fac.” sau „Magurele” lângă
+    r"^(?:fac\.?\s*fizica(?:\s*-\s*m[ăa]gurele)?|fizica\s*-\s*m[ăa]gurele|m[ăa]gurele(?:\s*,?\s*lab\.?)?)$",
     re.IGNORECASE,
 )
 

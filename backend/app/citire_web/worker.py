@@ -102,6 +102,7 @@ class Jurnal:
     def __call__(self, mesaj: str, pas: int | None = None, total: int | None = None) -> None:
         if total is not None:
             self.pas, self.total = pas, total
+        mesaj = " ".join(mesaj.split())  # o eroare pe mai multe rânduri rămâne o singură linie
         self.linii = [*self.linii, f"{datetime.now():%H:%M:%S} {mesaj}"][-LINII_JURNAL:]
         log.info("%s", mesaj)
         self._scrie(
@@ -160,7 +161,10 @@ def _tabelul_salilor(cale: Path, motor, progres: Jurnal, i: int, n: int) -> list
         progres(f"pagina {i} din {n}: n-am putut citi tabelul de pe ea ({e})", i, n)
         return []
     # un tabel de săli are mai multe rânduri care chiar arată a săli (nu antetul orarului)
-    return gasite if sum(1 for c in gasite if sala_dupa_forma(c.nume)) >= 5 else []
+    # Un tabel de săli are mai multe rânduri care chiar arată a săli (nu antetul orarului). Din el
+    # păstrăm doar rândurile cu formă de sală: o notă sau o celulă zgomotoasă nu devine o sală nouă.
+    sali = [c for c in gasite if sala_dupa_forma(c.nume)]
+    return sali if len(sali) >= 5 else []
 
 
 def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str], list]:

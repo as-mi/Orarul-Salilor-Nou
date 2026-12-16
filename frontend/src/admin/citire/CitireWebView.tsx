@@ -44,13 +44,15 @@ export function CitireWebView() {
   const citire = istoric.data?.find((c) => c.id === aleasa) ?? istoric.data?.[0] ?? null
   const inCurs = istoric.data?.some((c) => c.stare === 'asteapta' || c.stare === 'ruleaza') ?? false
 
-  // cât timp o citire așteaptă sau rulează, starea se cere din nou la 2 s
-  const { reincarca } = istoric
+  // cât timp o citire așteaptă sau rulează, starea se cere din nou la 2 s după ce a sosit
+  // răspunsul anterior: cu un interval fix, un server lent (> 2 s) ar avea fiecare răspuns
+  // anulat de cererea următoare, iar progresul n-ar mai apărea deloc
+  const { reincarca, seIncarca } = istoric
   useEffect(() => {
-    if (!inCurs) return
-    const t = setInterval(reincarca, 2000)
-    return () => clearInterval(t)
-  }, [inCurs, reincarca])
+    if (!inCurs || seIncarca) return
+    const t = setTimeout(reincarca, 2000)
+    return () => clearTimeout(t)
+  }, [inCurs, seIncarca, reincarca])
 
   const cautaLinkuri = async () => {
     setEroare(null)
@@ -348,15 +350,18 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
 
       <Sectiune titlu="4 · Import">
         {rezultat ? (
-          <Mesaj ton="ok">
-            Import aplicat: {rezultat.rezultat.ore_inserate} ore (înlocuite {rezultat.rezultat.ore_sterse}),{' '}
-            {rezultat.rezultat.noduri_create} formațiuni noi, {rezultat.rezultat.profesori_noi} profesori,{' '}
-            {rezultat.rezultat.sali_noi} săli și {rezultat.rezultat.materii_noi} materii noi.
-            {rezultat.locuri && rezultat.locuri.completate > 0 && (
-              <> Locurile a {rezultat.locuri.completate} săli completate din tabelul sălilor.</>
-            )}
-            {rezultat.tutoriate_aplicate != null && <> {rezultat.tutoriate_aplicate} tutoriate publicate.</>}
-          </Mesaj>
+          <>
+            <Mesaj ton="ok">
+              Import aplicat: {rezultat.rezultat.ore_inserate} ore (înlocuite {rezultat.rezultat.ore_sterse}),{' '}
+              {rezultat.rezultat.noduri_create} formațiuni noi, {rezultat.rezultat.profesori_noi} profesori,{' '}
+              {rezultat.rezultat.sali_noi} săli și {rezultat.rezultat.materii_noi} materii noi.
+              {rezultat.locuri && rezultat.locuri.completate > 0 && (
+                <> Locurile a {rezultat.locuri.completate} săli completate din tabelul sălilor.</>
+              )}
+              {rezultat.tutoriate_aplicate != null && <> {rezultat.tutoriate_aplicate} tutoriate publicate.</>}
+            </Mesaj>
+            {rezultat.eroare_extra && <Mesaj ton="eroare">{rezultat.eroare_extra}</Mesaj>}
+          </>
         ) : (
           <>
             <Buton onClick={verifica} disabled={lucreaza !== null}>
@@ -380,8 +385,8 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
                       </li>
                     )}
                     {prev.tutoriate && <li>{prev.tutoriate.de_aplicat} tutoriate de publicat (le înlocuiesc pe cele din citirea anterioară)</li>}
-                    {prev.tutoriate?.avertismente.map((a) => (
-                      <li key={a} className="text-gold">
+                    {prev.tutoriate?.avertismente.map((a, i) => (
+                      <li key={`${i}-${a}`} className="text-gold">
                         {a}
                       </li>
                     ))}

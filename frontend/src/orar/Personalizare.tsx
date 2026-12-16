@@ -78,14 +78,18 @@ export function usePersonalizare(slug: string, activitati: Activitate[]) {
 
   const setAscunse = useCallback(
     (nou: Set<string>) => {
-      const alese = new Set([...tutoriate].filter((k) => !nou.has(k)))
+      // tutoriatele alese care nu sunt în orarul de acum (alt semestru, reimport) rămân alese
+      const alese = new Set([
+        ...[...tutoriate].filter((k) => !nou.has(k)),
+        ...[...tutoriateAlese].filter((k) => !tutoriate.has(k)),
+      ])
       const restul = new Set([...nou].filter((k) => !tutoriate.has(k)))
       scrie(CHEIE_STOCARE(slug), restul)
       scrie(CHEIE_TUTORIATE(slug), alese)
       setAscunseSalvate(restul)
       setTutoriateAlese(alese)
     },
-    [slug, tutoriate],
+    [slug, tutoriate, tutoriateAlese],
   )
 
   const vizibila = useCallback((a: Activitate) => categorie(a) === null || !ascunse.has(cheie(a)), [ascunse])

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..citire_web import site_fmi
@@ -29,6 +31,7 @@ from ..importuri.tutoriate import aplica_tutoriate, completeaza_locuri, planific
 from .deps import cere_permisiune
 from .incarcare import aplica_plan, previzualizare_plan
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["admin: citire de pe site"])
 #: Pornirea unei citiri și importul ei; coada de verificare e deschisă și pentru „review”.
 INCARCARE = [Depends(cere_permisiune("incarcare"))]
@@ -344,8 +347,18 @@ def aplica(id_citire: int, db: Session = Depends(get_db)) -> dict:
     plan_tut = planifica_tutoriate(_randuri(db, c.id_citire))
     amprenta = hashlib.sha256(text.encode()).hexdigest()
     rezultat = aplica_plan(db, plan, c.an_univ, c.semestru, c.url_grupe, amprenta, text, fel="web")
-    # orarul e deja salvat (aplica_plan face commit); urmează sălile din tabel și tutoriatele
-    locuri = completeaza_locuri(db, sali_din_tabel(c))
-    tutoriate = aplica_tutoriate(db, c, plan_tut) if c.url_tutoriate else None
-    db.commit()
+    # Orarul e deja salvat (aplica_plan face commit); urmează sălile din tabel și tutoriatele.
+    # Dacă pasul ăsta cade, orarul rămâne aplicat și adminul află ce n-a mers, nu un 500.
+    try:
+        locuri = completeaza_locuri(db, sali_din_tabel(c))
+        tutoriate = aplica_tutoriate(db, c, plan_tut) if c.url_tutoriate else None
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        log.exception("citirea %s: locurile sălilor / tutoriatele nu s-au aplicat", c.id_citire)
+        return {
+            **rezultat, **_extra(c, plan_tut), "locuri": None, "tutoriate_aplicate": None,
+            "eroare_extra": "Orarul a fost aplicat, dar locurile sălilor și tutoriatele nu (eroare la salvare; "
+            "detaliile sunt în jurnalul serverului). Poți încerca din nou „Aplică”.",
+        }
     return {**rezultat, **_extra(c, plan_tut), "locuri": locuri, "tutoriate_aplicate": tutoriate}

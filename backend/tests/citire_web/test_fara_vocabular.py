@@ -12,6 +12,7 @@ import pytest
 pytest.importorskip("numpy")
 
 from app.citire_web.lexicon import Lexicon, imbina
+from app.citire_web.ocr import ActivitateCitita, _scoate_forme
 from app.citire_web.nume import repara_materie, repara_nume
 from app.citire_web.sali import desparte_sala_din_coada, sala_dupa_forma
 
@@ -221,3 +222,34 @@ def test_sala_din_tabel_corecteaza_lamurirea_cu_acelasi_numar():
     lex = Lexicon(sali=["L.414 Robotica", "Amf.503"])
     assert lex.sala("L.414 Robotia").valoare == "L.414 Robotica"
     assert lex.sala("Amf.508").valoare == "Amf.508"  # alt număr: altă sală, nu „corectăm”
+
+
+# ------------------------------------------------------------------ din recenzia de cod
+
+
+def test_fizica_singura_e_materie_nu_sala():
+    assert sala_dupa_forma("Fizica") is None
+    assert sala_dupa_forma("Fac.Fizica -Magurele")
+    assert sala_dupa_forma("Fizica - Magurele")
+    assert sala_dupa_forma("Amf.5i1") == "Amf.511"
+
+
+def test_a_doua_varianta_de_materie_scoate_si_ea_sectiunea():
+    act = ActivitateCitita(zi="Luni", ore="8-10", bbox=(0, 0, 1, 1), brut=[])
+    assert _scoate_forme(act, "OptDezvAplWeb sgr_11", GOL) == "OptDezvAplWeb"
+    assert _scoate_forme(act, "OptDezvApl Web sgr_11", GOL) == "OptDezvApl Web"
+    assert act.sectiune == "sgr_11"
+
+
+def test_sala_lipsa_din_tabelul_oficial_se_verifica():
+    lex = Lexicon(sali=["Amf.503", "S.203"])
+    act = _citeste([(0, 20, "Popescu A"), (1, 20, "Algebra (curs)"), (2, 370, "Amf.508")], lex)
+    assert act.sala == "Amf.508" and "sala" in act.nesigure
+    act = _citeste([(0, 20, "Popescu A"), (1, 20, "Algebra (curs)"), (2, 370, "Amf.503")], lex)
+    assert "sala" not in act.nesigure
+    # locurile din afară nu sunt în tabelul facultății, prin definiție
+    act = _citeste([(0, 20, "Popescu A"), (1, 20, "Algebra (curs)"), (2, 370, "ONLINE")], lex)
+    assert act.sala == "ONLINE" and "sala" not in act.nesigure
+    # fără tabel (bază goală) nu avem cu ce compara: sala după formă e acceptată
+    act = _citeste([(0, 20, "Popescu A"), (1, 20, "Algebra (curs)"), (2, 370, "Amf.508")], GOL)
+    assert "sala" not in act.nesigure

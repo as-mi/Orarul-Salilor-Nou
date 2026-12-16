@@ -179,7 +179,7 @@ def _conditie_serii(serii: list[Grupa]):  # noqa: ANN202
 
     conditii = [
         (Tutoriat.specializare == s.specializare)
-        & func.concat(",", Tutoriat.serii, ",").contains(f",{s.nume.rsplit(' ', 1)[-1]},")
+        & func.concat(",", Tutoriat.serii, ",").contains(f",{s.nume.rsplit(' ', 1)[-1]},", autoescape=True)
         for s in serii
         if s.specializare
     ]

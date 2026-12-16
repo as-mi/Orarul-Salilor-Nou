@@ -85,6 +85,15 @@ def test_tabelul_salilor_completeaza_locurile(client, db):
     assert "L.414 Robotica" in locuri and locuri["L.414 Robotica"] is None
 
 
+def test_locurile_puse_de_mana_raman(client, db):
+    db.add(Sala(nume="Amf.501", slug="amf-501", tip="fizica", nr_locuri=150))
+    db.commit()
+    c = _citire_cu_tutoriate(db)
+    assert client.post(f"/api/admin/citire-web/{c.id_citire}/aplica").json()["locuri"]["completate"] == 1
+    db.expire_all()
+    assert db.scalar(select(Sala.nr_locuri).where(Sala.nume == "Amf.501")) == 150
+
+
 def test_titlul_neinteles_nu_se_aplica(client, db):
     c = _citire_cu_tutoriate(db, _tut(formatiune="Tutoriat ???", nesigure="materie"))
     baza = f"/api/admin/citire-web/{c.id_citire}"

@@ -41,7 +41,7 @@ from PIL import Image
 
 from .lexicon import Lexicon
 from .nume import repara_materie, repara_nume
-from .sali import desparte_sala_din_coada
+from .sali import TipSala, desparte_sala_din_coada, normalizeaza_sala
 
 # Acelasi prag ca la segmentare: OCR-ul refoloseste masca de text calculata acolo.
 from .segmentare import PRAG_NEGRU, Celula, PaginaSegmentata, masca_negru, segmenteaza
@@ -371,6 +371,18 @@ def _atribuie(celula: Celula, bucati: list[BucataText], lexicon: Lexicon) -> Act
     ramase = [b for b in ramase if b not in materie and not _consumat(act, b)]
     _extrage_profesor(act, ramase, lexicon, scoruri)
 
+    # Cu tabelul oficial al sălilor în vocabular, o sală a facultății care nu e în el (`Amf.508`
+    # citit în loc de `Amf.503`) e acceptată după formă, dar adminul trebuie s-o vadă. Locurile
+    # din afară (Măgurele, IMAR, ONLINE) nu sunt în tabel prin definiție.
+    if (
+        act.sala
+        and lexicon.sali
+        and normalizeaza_sala(act.sala).tip == TipSala.FIZICA
+        and lexicon.sala(act.sala).scor < 1.0
+        and "sala" not in act.nesigure
+    ):
+        act.nesigure.append("sala")
+
     act.incredere = min(scoruri) if scoruri else 0.0
     return act
 
@@ -693,13 +705,18 @@ def _scoate_forme(act: ActivitateCitita, text: str, lexicon: Lexicon) -> str:
     `Gr_1`, ramane `Ciocan I`. O sala deja gasita nu e inlocuita: o a doua, diferita, ramane in
     text (ca adminul s-o vada), iar aceeasi sala, repetata, se scoate.
     """
+    # Se cheamă o dată pe fiecare variantă de reunire a materiei: a doua variantă găsește aceeași
+    # secțiune deja pusă și trebuie s-o scoată la fel, altfel ar rămâne în textul ei.
     m = _RE_SECTIUNE.search(text)
-    if m and not act.sectiune:
-        act.sectiune = f"{m.group('fel').lower()}_{m.group('n')}"
-        text = (text[: m.start()] + text[m.end() :]).strip()
+    if m:
+        sectiune = f"{m.group('fel').lower()}_{m.group('n')}"
+        if act.sectiune in ("", sectiune):
+            act.sectiune = sectiune
+            text = (text[: m.start()] + text[m.end() :]).strip()
     m = _RE_GR_IN_TEXT.search(text)
-    if m and not act.semigrupa:
-        act.semigrupa = _curata_semigrupa(m.group(0)) or act.semigrupa
+    semigrupa = _curata_semigrupa(m.group(0)) if m else ""
+    if m and semigrupa and act.semigrupa in ("", semigrupa):
+        act.semigrupa = semigrupa
         text = (text[: m.start()] + text[m.end() :]).strip()
     rest, sala = desparte_sala_din_coada(text)
     if sala:
