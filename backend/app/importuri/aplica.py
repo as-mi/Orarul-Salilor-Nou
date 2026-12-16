@@ -207,6 +207,7 @@ def aplica(
             frecventa=r.frecventa,
             saptamani=r.saptamani,
             semigrupa=r.semigrupa,
+            sectiune=r.sectiune,
             sursa_pagina=f"{sursa}:L{act.linii[0]}"[:60],
         )
         db.add(o)

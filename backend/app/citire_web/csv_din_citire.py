@@ -14,6 +14,7 @@ from ..db.models import CitireRand
 
 COLOANE = (
     "formatiune", "zi", "ore", "profesor", "materie", "tip", "frecventa", "saptamani", "semigrupa", "sala",
+    "sectiune",
 )
 
 

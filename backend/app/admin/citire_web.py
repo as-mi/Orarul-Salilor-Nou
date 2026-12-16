@@ -35,7 +35,9 @@ INCARCARE = [Depends(cere_permisiune("incarcare"))]
 
 #: Sub pragul ăsta o activitate intră în coada de verificare, ca în aplicația veche.
 PRAG_INCREDERE = 0.75
-CAMPURI = ("formatiune", "zi", "ore", "profesor", "materie", "tip", "frecventa", "saptamani", "semigrupa", "sala")
+CAMPURI = (
+    "formatiune", "zi", "ore", "profesor", "materie", "tip", "frecventa", "saptamani", "semigrupa", "sala", "sectiune",
+)
 
 
 def _nesigur():  # noqa: ANN202  # expresie SQL
@@ -223,6 +225,7 @@ class CorecturaRand(BaseModel):
     saptamani: str | None = None
     semigrupa: str | None = None
     sala: str | None = None
+    sectiune: str | None = None
     confirmat: bool | None = None
     omis: bool | None = None
 

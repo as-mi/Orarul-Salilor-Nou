@@ -51,6 +51,9 @@ class Ora(Base):
     #: Textul brut, de exemplu „sapt 1-7”.
     saptamani: Mapped[str | None] = mapped_column("SAPTAMANI", String(80))
     semigrupa: Mapped[str | None] = mapped_column("SEMIGRUPA", String(8))
+    #: Diviziunea internă a unui opțional (`seria_1`, `sgr_11`), cum o scrie orarul facultății;
+    #: doar de afișat, nu e o semigrupă (nu filtrează orarul grupei).
+    sectiune: Mapped[str | None] = mapped_column("SECTIUNE", String(16))
     #: Proveniența rândului: fișierul și linia din CSV.
     sursa_pagina: Mapped[str | None] = mapped_column("SURSA_PAGINA", String(60))
 

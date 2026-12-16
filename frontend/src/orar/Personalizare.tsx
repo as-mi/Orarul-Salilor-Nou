@@ -31,7 +31,9 @@ export function categorie(a: Activitate): Categorie | null {
 }
 
 /* Cheie stabilă între importuri (ID-urile se schimbă la fiecare import). */
-export const cheie = (a: Activitate) => [a.materie, a.tip ?? '', a.zi, a.inceput, a.sfarsit, a.semigrupa ?? ''].join('|')
+/* Secțiunea doar când există, ca alegerile salvate înainte de ea să rămână valabile. */
+export const cheie = (a: Activitate) =>
+  [a.materie, a.tip ?? '', a.zi, a.inceput, a.sfarsit, a.semigrupa ?? '', ...(a.sectiune ? [a.sectiune] : [])].join('|')
 
 const CHEIE_STOCARE = (slug: string) => `orar:ascunse:${slug}`
 const CHEIE_TUTORIATE = (slug: string) => `orar:tutoriate:${slug}`
@@ -301,6 +303,7 @@ function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
                           <span className="block font-semibold text-ink">
                             {a.pentru_tip === 'tutoriat' ? a.pentru : a.tip ?? m}
                             {a.semigrupa && <span className="ml-2 text-gold">{a.semigrupa.replace('_', ' ')}</span>}
+                            {a.sectiune && <span className="ml-2 text-gold">{a.sectiune.replace('_', ' ')}</span>}
                             {a.frecventa && <span className="ml-2 text-gold">{a.frecventa === 'SI' ? 'impar' : 'par'}</span>}
                           </span>
                           <span className="block text-ink-muted">

@@ -83,6 +83,7 @@ function Antet({ a, extra = [] }: { a: Activitate; extra?: string[] }) {
       <span className="flex min-w-0 flex-wrap justify-end gap-1 overflow-hidden" style={{ maxHeight: '1.25rem' }}>
         {a.frecventa && <Eticheta>{a.frecventa === 'SI' ? 'impar' : 'par'}</Eticheta>}
         {a.semigrupa && <Eticheta>{a.semigrupa.replace('_', ' ')}</Eticheta>}
+        {a.sectiune && <Eticheta>{a.sectiune.replace('_', ' ')}</Eticheta>}
         {a.saptamani && <Eticheta>{a.saptamani}</Eticheta>}
         {extra.map((e) => (
           <Eticheta key={e}>{e}</Eticheta>

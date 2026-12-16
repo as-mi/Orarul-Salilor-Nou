@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .lexicon import Lexicon
-from .nume import potriveste
+from .nume import cheie_confuzii, potriveste, potriveste_tolerant, repara_nume
 from .ocr import MotorRecunoastere, citeste_fisier
 from .sali import normalizeaza_sala
 from .segmentare import EroareSegmentare
@@ -45,7 +45,8 @@ def _cheie(zi: str, inceput: int, sfarsit: int, sala: str | None, materie: str |
         inceput,
         sfarsit,
         normalizeaza_sala(sala).slug if sala else "",
-        (materie or "").strip().lower(),
+        # I/l, O/0 și majusculele nu despart sursele: `OptDezvApIWeb` = `OptDezvAplWeb`
+        cheie_confuzii(materie or ""),
     )
 
 
@@ -112,7 +113,7 @@ def citeste_orarul_profesorilor(
             anunta(f"pagina {i} din {len(pagini)}: fără tabel (copertă sau cuprins), sărită", i, len(pagini))
             continue  # copertă / cuprins
         index.pagini += 1
-        nume = pagina.titlu.strip()
+        nume = repara_nume(" ".join(pagina.titlu.split()))
         if not nume:
             index.avertismente.append(f"{cale.name}: pagină fără titlu")
             anunta(f"pagina {i} din {len(pagini)}: fără titlu, sărită", i, len(pagini))
@@ -188,15 +189,14 @@ def aplica_pe_randuri(randuri: Iterable[RandCitit], index: IndexProfesori) -> Ra
                 rap.divergente += 1
 
         parti = [p.strip() for p in (r.profesor or "").split("/") if p.strip()]
+        # Fiecare nume se întregește separat: o prescurtare ambiguă sau fără pagină (un profesor
+        # din afara facultății) nu le mai ține pe loc pe celelalte din aceeași celulă.
         rezolvate: list[str] = []
         for parte in parti:
-            gasit = potriveste(parte, intregi)
-            if len(gasit) != 1:
-                if len(gasit) > 1:
-                    rap.ambigue.append(f"{parte!r} -> {gasit}")
-                rezolvate = []
-                break
-            rezolvate.append(gasit[0])
+            gasit = potriveste(parte, intregi) or potriveste_tolerant(parte, intregi)
+            if len(gasit) > 1:
+                rap.ambigue.append(f"{parte!r} -> {gasit}")
+            rezolvate.append(gasit[0] if len(gasit) == 1 else parte)
         nou = " / ".join(rezolvate)
         if rezolvate and nou != r.profesor:
             r.profesor = nou

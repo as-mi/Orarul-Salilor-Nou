@@ -132,3 +132,10 @@ def test_tutoriatul_ocupa_sala(client, db):
     assert "S.211" not in [s["nume"] for s in libere]
     libere = client.get(f"/api/orar/sali-libere?data={luni}&de_la=12:00&pana_la=14:00").json()["libere"]
     assert "S.211" in [s["nume"] for s in libere]
+
+
+def test_sectiunea_optionalului_ajunge_pe_orar(client, db):
+    c = _citire(db, [_rand(formatiune="INFO Grupa 144", sectiune="sgr_11", tip="Lab", sala="L.508")])
+    assert client.post(f"/api/admin/citire-web/{c.id_citire}/aplica").status_code == 200
+    a = client.get("/api/orar/grupa/grupa-144").json()["activitati"]
+    assert [x["sectiune"] for x in a] == ["sgr_11"]

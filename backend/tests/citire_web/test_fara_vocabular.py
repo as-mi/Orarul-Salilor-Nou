@@ -185,3 +185,39 @@ def test_pe_baza_goala_ramane_nesigur_ce_e_ciudat():
     # fără paranteza de tip, materia e ghicită doar după așezare
     act = _citeste([(0, 20, "Leustean L"), (1, 190, "SS - IA neurosimbolica"), (2, 370, "S.203")], GOL)
     assert "materie" in act.nesigure
+
+
+# --------------------------------------------------------------- citirea #2 din producție
+
+
+def test_sectiunea_optionalului_nu_e_profesor():
+    """Pagina de opționale an 2 scrie diviziunea opționalului lângă profesor."""
+    act = _citeste([(0, 20, "Benegui C sgr_11"), (1, 20, "OptDezvAplWeb ASP.NET (Lab)"), (2, 370, "L-508")], GOL)
+    assert (act.profesor, act.sectiune, act.sala) == ("Benegui C", "sgr_11", "L.508")
+    act = _citeste([(0, 20, "Voicu Pl seria_4"), (1, 20, "OptDezvAplWeb GoLang (curs)"), (2, 370, "Amf.501")], GOL)
+    assert (act.profesor, act.sectiune) == ("Voicu Pl", "seria_4")
+
+
+def test_titlul_ss_lipit_de_profesor_se_intoarce_la_materie():
+    act = _citeste(
+        [
+            (0, 20, "Leustean L / Irofti P / Patrascu A sS - Logica, Optimizare si"),
+            (1, 190, "Securitate"),
+            (2, 370, "S.203"),
+        ],
+        GOL,
+    )
+    assert act.profesor == "Leustean L / Irofti P / Patrascu A"
+    assert act.materie == "SS - Logica, Optimizare si Securitate"
+
+
+def test_numele_intregi_din_titlurile_profesorilor_se_repara():
+    assert repara_nume("Banu-Demergian lulia") == "Banu-Demergian Iulia"
+    assert repara_nume("lonescu Costin-loan") == "Ionescu Costin-Ioan"
+    assert repara_nume("Neagu Mario-lustin") == "Neagu Mario-Iustin"
+
+
+def test_sala_din_tabel_corecteaza_lamurirea_cu_acelasi_numar():
+    lex = Lexicon(sali=["L.414 Robotica", "Amf.503"])
+    assert lex.sala("L.414 Robotia").valoare == "L.414 Robotica"
+    assert lex.sala("Amf.508").valoare == "Amf.508"  # alt număr: altă sală, nu „corectăm”

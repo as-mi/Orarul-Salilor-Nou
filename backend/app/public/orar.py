@@ -103,6 +103,7 @@ def _activitati(db: Session, p: Perioada, conditie, curenta: Saptamana | None) -
             "frecventa": o.frecventa,
             "saptamani": o.saptamani,
             "semigrupa": o.semigrupa,
+            "sectiune": o.sectiune,
             "pentru": g.nume,
             "pentru_tip": g.tip,
             "se_tine": None if curenta is None else se_tine(o.frecventa, o.saptamani, curenta),
@@ -142,6 +143,7 @@ def _tutoriate(db: Session, p: Perioada, conditie, curenta: Saptamana | None) ->
             "frecventa": None,
             "saptamani": None,
             "semigrupa": None,
+            "sectiune": None,
             "pentru": _eticheta_tutoriat(t),
             "pentru_tip": "tutoriat",
             # se țin în fiecare săptămână didactică

@@ -32,6 +32,7 @@ function caActivitate(p: PlasareV): Activitate {
     saptamani: null,
     semigrupa: null,
     pentru: p.eticheta,
+    sectiune: null,
     pentru_tip: p.pachet ? 'optional' : 'grupa',
     se_tine: null,
   }

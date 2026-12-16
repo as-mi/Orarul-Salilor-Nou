@@ -37,7 +37,7 @@ MAX_RANDURI = 20_000
 OBLIGATORII = ("formatiune", "zi", "ore", "materie")
 COLOANE = (
     "formatiune", "zi", "ore", "profesor", "materie", "tip", "frecventa", "saptamani",
-    "semigrupa", "sala", "tinte", "titlu", "nr_locuri", "denumire", "credite", "tip_materie",
+    "semigrupa", "sectiune", "sala", "tinte", "titlu", "nr_locuri", "denumire", "credite", "tip_materie",
     "forma_evaluare", "tip_disciplina", "an_materie", "semestru_materie",
     "nr_ore_c", "nr_ore_s", "nr_ore_l", "nr_ore_p",
 )
@@ -51,7 +51,7 @@ ALIASURI = {
 #: Lungimi maxime, ca erorile să apară pe linie, nu ca excepții din bază.
 LUNGIMI = {
     "formatiune": 160, "profesor": 120, "materie": 160, "tip": 24, "saptamani": 80,
-    "sala": 80, "titlu": 40, "denumire": 200, "tip_materie": 40, "forma_evaluare": 40,
+    "sala": 80, "sectiune": 16, "titlu": 40, "denumire": 200, "tip_materie": 40, "forma_evaluare": 40,
     "tip_disciplina": 40,
 }
 NUMERICE_MATERIE = {
@@ -93,6 +93,8 @@ class RandOrar:
     semigrupa: str | None
     sala: SalaNormalizata | None
     tinte: tuple[str, ...] | None  # None = coloana lipsă sau goală
+    #: diviziunea internă a unui opțional (`seria_1`, `sgr_11`); doar afișată
+    sectiune: str | None = None
     titlu_profesor: str | None = None
     nr_locuri: int | None = None
     meta_materie: dict[str, object] = field(default_factory=dict)
@@ -315,6 +317,7 @@ def _rand(linie: int, d: dict[str, str], plan: PlanImport) -> RandOrar | None:
         semigrupa=semigrupa,
         sala=normalizeaza_sala(d.get("sala")),
         tinte=tuple(t.strip() for t in tinte_text.split(";") if t.strip()) or None,
+        sectiune=" ".join(d.get("sectiune", "").split()) or None,
         titlu_profesor=d.get("titlu") or None,
         nr_locuri=numere.get("nr_locuri"),
         meta_materie=meta,
@@ -398,7 +401,7 @@ def rezolva_tinta(plan: PlanImport, text: str) -> list[CheieNod]:
 def _cheie_activitate(r: RandOrar) -> tuple:
     return (
         r.zi, r.inceput, r.sfarsit, r.profesor, r.materie.lower(), (r.tip or "").lower(),
-        r.sala.nume if r.sala else None, r.frecventa, r.saptamani, r.semigrupa,
+        r.sala.nume if r.sala else None, r.frecventa, r.saptamani, r.semigrupa, r.sectiune,
     )
 
 

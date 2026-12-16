@@ -50,7 +50,7 @@ def test_randurile_devin_un_csv_valid():
         [_rand(), _rand(zi="Marti", ore="18-20", materie="BD", tip="Lab", semigrupa="Gr_1", sala="L.410")]
     )
     assert fara == 0
-    assert text.splitlines()[0] == "formatiune,zi,ore,profesor,materie,tip,frecventa,saptamani,semigrupa,sala,tinte"
+    assert text.splitlines()[0] == "formatiune,zi,ore,profesor,materie,tip,frecventa,saptamani,semigrupa,sala,sectiune,tinte"
     plan = construieste_plan(text)
     assert plan.valid and len(plan.activitati) == 2
 
@@ -110,6 +110,19 @@ def test_fara_pereche_materia_ramane_nesigura():
     assert r.nesigure == "materie"
 
 
+def test_fiecare_nume_se_intregeste_separat():
+    """Un nume fără pagină în orarul profesorilor nu-i mai ține pe loc pe ceilalți din celulă."""
+    r = _R(profesor="Stamate D / Extern X")
+    aplica_pe_randuri([r], _index("Stamate Dan"))
+    assert r.profesor == "Stamate Dan / Extern X"
+
+
+def test_sursele_se_leaga_peste_confuziile_i_l():
+    r = _R(materie="Geom&AIgLin", nesigure="materie")  # I citit în loc de l
+    rap = aplica_pe_randuri([r], _index("Stamate Dan"))
+    assert rap.confirmate == 1 and r.nesigure == ""
+
+
 def test_prescurtarea_ambigua_ramane():
     r = _R(profesor="Popescu A", materie="Alt", ore="8-10")
     rap = aplica_pe_randuri([r], _index("Popescu Ana", "Popescu Adrian"))
@@ -130,6 +143,7 @@ class _Activitate:
     saptamani: str = ""
     semigrupa: str = ""
     sala: str = "Amf.501"
+    sectiune: str = ""
     incredere: float = 0.6
     nesigure: list = field(default_factory=lambda: ["materie"])
     bbox: tuple = (1, 2, 3, 4)

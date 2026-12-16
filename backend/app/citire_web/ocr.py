@@ -246,6 +246,9 @@ class ActivitateCitita:
     saptamani: str = ""
     semigrupa: str = ""
     sala: str = ""
+    #: Diviziunea interna a unui optional, scrisa de aSc langa profesor: `seria_1` (cursul
+    #: seriei 1 a optionalului), `sgr_11` (laboratorul subgrupei 11). Nu e o semigrupa a facultatii.
+    sectiune: str = ""
     #: Formatiunile scrise in celula (orarul profesorilor le pune in mijloc).
     formatiuni: list[str] = field(default_factory=list)
     #: Increderea minima peste campurile citite (0..1).
@@ -664,6 +667,10 @@ def _extrage_sala(
     return bucata
 
 
+_RE_SECTIUNE = re.compile(r"(?:^|(?<=\s))(?P<fel>seria|sgr)\s*[_ .]?\s*(?P<n>\d{1,3})(?=\s|$)", re.IGNORECASE)
+#: Pe pagina de conferinte, primul rand al titlului (`SS - Logica, ...`) ajunge uneori in
+#: acelasi grup cu ultimul profesor: `Patrascu A sS - Logica, Optimizare si`.
+_RE_INCEPUT_SS = re.compile(r"\s(?=[sS]S\s*-\s)")
 _RE_GR_IN_TEXT = re.compile(r"(?:^|(?<=\s))Gr\s*[_. ]?\s*(?P<n>[1-4])(?=\s|$)", re.IGNORECASE)
 
 
@@ -686,6 +693,10 @@ def _scoate_forme(act: ActivitateCitita, text: str, lexicon: Lexicon) -> str:
     `Gr_1`, ramane `Ciocan I`. O sala deja gasita nu e inlocuita: o a doua, diferita, ramane in
     text (ca adminul s-o vada), iar aceeasi sala, repetata, se scoate.
     """
+    m = _RE_SECTIUNE.search(text)
+    if m and not act.sectiune:
+        act.sectiune = f"{m.group('fel').lower()}_{m.group('n')}"
+        text = (text[: m.start()] + text[m.end() :]).strip()
     m = _RE_GR_IN_TEXT.search(text)
     if m and not act.semigrupa:
         act.semigrupa = _curata_semigrupa(m.group(0)) or act.semigrupa
@@ -712,6 +723,10 @@ def _extrage_profesor(
     # grupurile de aici sunt bucati ale aceluiasi text, rupte de latimea celulei
     # (`Iftimie S / Tazlaoanu` + `C`). Impartirea pe profesori o face lexiconul, pe `/`.
     text = _scoate_forme(act, " ".join(b.text.strip() for b in ramase), lexicon)
+    if m := _RE_INCEPUT_SS.search(text):
+        inceput = text[m.end() :].strip()
+        text = text[: m.start()].strip()
+        act.materie = " ".join(f"S{inceput[1:]} {act.materie}".split())
     if not text:
         return
     p = lexicon.profesor(repara_nume(text))

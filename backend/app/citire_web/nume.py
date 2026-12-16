@@ -31,7 +31,9 @@ from __future__ import annotations
 import re
 import unicodedata
 
-__all__ = ["tokenuri", "se_potrivesc", "potriveste", "repara_nume", "repara_materie"]
+__all__ = [
+    "tokenuri", "se_potrivesc", "potriveste", "potriveste_tolerant", "repara_nume", "repara_materie", "cheie_confuzii",
+]
 
 #: Confuziile pe care recunoasterea le face la fontul asta si care apar in nume:
 #: `Iulia` citit `lulia`, `Ion` citit `lon`. Le colapsam doar pentru comparatie.
@@ -125,6 +127,32 @@ def potriveste(prescurtat: str, intregi) -> list[str]:  # noqa: ANN001
     return [x for x in intregi if se_potrivesc(prescurtat, x)]
 
 
+def _o_litera_diferenta(a: str, b: str) -> bool:
+    """Exact o litera inlocuita (aceeasi lungime): `eloroiu` / `floroiu`."""
+    return len(a) == len(b) and sum(x != y for x, y in zip(a, b, strict=True)) == 1
+
+
+def potriveste_tolerant(prescurtat: str, intregi) -> list[str]:  # noqa: ANN001
+    """Ca `potriveste`, dar numele de familie poate avea **o** litera citita gresit
+    (`Eloroiu M` <- `Floroiu Miruna`: F citit E). Doar pentru familii de cel putin 5 litere si
+    doar cand initialele se potrivesc, ca sa nu legam doi oameni diferiti (`Popa` / `Pope`)."""
+    fam, initiale = _prescurtat(prescurtat)
+    if len(fam) < 5:
+        return []
+    gasite = []
+    for x in intregi:
+        fam_lung, prenume = _intreg(x)
+        if _o_litera_diferenta(fam, fam_lung) and (not initiale or _initialele_se_potrivesc(initiale, prenume)):
+            gasite.append(x)
+    return gasite
+
+
+def cheie_confuzii(text: str) -> str:
+    """Forma de comparatie a unui text citit: fara diferentele pe care fontul nu le face
+    (I/l/1, O/0) si fara majuscule. `OptDezvApIWeb` si `OptDezvAplWeb` au aceeasi cheie."""
+    return " ".join(text.split()).lower().translate(_CONFUZII)
+
+
 # ---------------------------------------------------------------------------
 # Confuziile I/l si O/0 ale fontului (Arial): `I` majuscul si `l` mic arata la fel
 # ---------------------------------------------------------------------------
@@ -153,6 +181,6 @@ def repara_nume(text: str) -> str:
     return _RE_ZERO_INITIALA.sub("O", _RE_L_INITIAL.sub(inlocuieste, text))
 
 
-def repara_materie(text: str) -> str:
+def repara_materie(text: str) -> str:  # noqa: D401
     """`CalcNumlnfo` -> `CalcNumInfo`; un `l` la inceputul materiei, urmat de `n`, la fel."""
     return _RE_LN_MATERIE.sub("I", text)

@@ -109,6 +109,19 @@ class Jurnal:
         )
 
 
+def uniformizeaza_materiile(randuri: list[CitireRand]) -> int:
+    """Aceeași materie, scrisă la fel în toată citirea (vezi `consens`). Întoarce câte grafii
+    au fost înlocuite."""
+    from .consens import repara_romane, variante_canonice
+
+    for r in randuri:
+        r.materie = repara_romane(r.materie)
+    schimbari = variante_canonice(r.materie for r in randuri)
+    for r in randuri:
+        r.materie = schimbari.get(r.materie, r.materie)
+    return len(schimbari)
+
+
 def randuri_din_pagina(pagina, fisier: str) -> list[CitireRand]:  # noqa: ANN001
     """Rândurile unei pagini citite (`ocr.PaginaCitita`), cu titlul reparat ca formațiune."""
     formatiune = curata_titlu(pagina.titlu)
@@ -124,6 +137,7 @@ def randuri_din_pagina(pagina, fisier: str) -> list[CitireRand]:  # noqa: ANN001
             saptamani=a.saptamani[:80],
             semigrupa=a.semigrupa[:12],
             sala=a.sala[:80],
+            sectiune=a.sectiune[:16],
             incredere=float(a.incredere),
             nesigure=",".join(a.nesigure)[:120],
             bbox=",".join(str(v) for v in a.bbox),
@@ -223,6 +237,9 @@ def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str],
         )
     if not randuri:
         raise RuntimeError("orarul grupelor nu are nicio pagină citibilă")
+    uniformizate = uniformizeaza_materiile(randuri)
+    if uniformizate:
+        progres(f"am uniformizat {uniformizate} grafii ale aceleiași materii (confuzii I/l, O/0 ale fontului)")
 
     progres.incepe(4)
     index = citeste_orarul_profesorilor([p.cale for p in profesori.pagini], motor, lexicon, progres)

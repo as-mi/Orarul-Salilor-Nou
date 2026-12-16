@@ -73,6 +73,8 @@ class CitireRand(Base):
     saptamani: Mapped[str] = mapped_column("SAPTAMANI", String(80), nullable=False, default="")
     semigrupa: Mapped[str] = mapped_column("SEMIGRUPA", String(12), nullable=False, default="")
     sala: Mapped[str] = mapped_column("SALA", String(80), nullable=False, default="")
+    #: `seria_1` / `sgr_11` la opționale (vezi ORA.SECTIUNE).
+    sectiune: Mapped[str] = mapped_column("SECTIUNE", String(16), nullable=False, default="", server_default="")
     incredere: Mapped[float] = mapped_column("INCREDERE", Float, nullable=False, default=0.0)
     #: Câmpurile pe care OCR-ul nu le-a putut confirma, separate prin virgulă.
     nesigure: Mapped[str] = mapped_column("NESIGURE", String(120), nullable=False, default="")

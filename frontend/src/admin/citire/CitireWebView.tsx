@@ -23,7 +23,7 @@ const STARI: Record<CitireWeb['stare'], { text: string; ton: 'info' | 'ok' | 'er
   esuat: { text: 'eșuată', ton: 'eroare' },
 }
 
-const CAMPURI: (keyof RandCitit & string)[] = ['zi', 'ore', 'materie', 'profesor', 'tip', 'sala', 'semigrupa', 'frecventa', 'saptamani']
+const CAMPURI: (keyof RandCitit & string)[] = ['zi', 'ore', 'materie', 'profesor', 'tip', 'sala', 'semigrupa', 'frecventa', 'saptamani', 'sectiune']
 /* un tutoriat are doar materie și sală; titlul paginii (seria) se poate corecta */
 const CAMPURI_TUTORIAT: (keyof RandCitit & string)[] = ['formatiune', 'zi', 'ore', 'materie', 'sala']
 

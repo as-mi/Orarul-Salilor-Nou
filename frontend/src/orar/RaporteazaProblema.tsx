@@ -15,6 +15,7 @@ const eticheta = (a: Activitate) =>
     a.sala,
     a.frecventa === 'SI' ? 'săpt. impare' : a.frecventa === 'SP' ? 'săpt. pare' : null,
     a.semigrupa,
+    a.sectiune,
   ]
     .filter(Boolean)
     .join(' · ')

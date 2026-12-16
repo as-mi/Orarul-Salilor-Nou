@@ -47,6 +47,8 @@ export type Activitate = {
   frecventa: 'SI' | 'SP' | null
   saptamani: string | null
   semigrupa: string | null
+  /* diviziunea internă a unui opțional: `seria_1` (cursul), `sgr_11` (laboratorul subgrupei) */
+  sectiune: string | null
   pentru: string
   pentru_tip: string
   se_tine: boolean | null

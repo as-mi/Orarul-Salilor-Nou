@@ -194,6 +194,7 @@ export type RandCitit = {
   saptamani: string
   semigrupa: string
   sala: string
+  sectiune: string
   incredere: number
   nesigure: string[]
   pagina: string

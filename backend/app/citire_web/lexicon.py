@@ -174,6 +174,12 @@ class Lexicon:
             slug = normalizeaza_sala(dupa_forma).slug
             if slug in self._sali_canonice:
                 return Potrivire(self._sali_canonice[slug], 1.0, True)
+            # `L.414 Robotia` e `L.414 Robotica` din tabel: același număr, lămurirea citită prost.
+            # Numai cu numărul identic, ca `Amf.508` să nu devină niciodată `Amf.503`.
+            numar = re.findall(r"\d+", slug)
+            gasit = _cel_mai_apropiat(slug, [k for k in self._sali_canonice if re.findall(r"\d+", k) == numar])
+            if numar and gasit is not None and gasit[1] >= PRAG_ACCEPTARE:
+                return Potrivire(self._sali_canonice[gasit[0]], gasit[1], True)
             return Potrivire(dupa_forma, SCOR_FORMA, True)
         gasit = _cel_mai_apropiat(tinta, list(self._sali_canonice))
         if gasit is None:
