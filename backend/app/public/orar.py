@@ -173,15 +173,18 @@ def _raspuns(
     }
 
 
-def _conditie_serii(serii: list[Grupa]):  # noqa: ANN202
-    """Tutoriatele care vizează una dintre serii (aceeași specializare, numărul în SERII)."""
+def _conditie_tutoriate(noduri: list[Grupa]):  # noqa: ANN202
+    """Tutoriatele specializării și anului grupei, pentru toate seriile acelui an: nu se țin
+    doar pe serii, iar pe orar sunt ascunse până le alege studentul („Afișează: Tutoriate”).
+    Anul e prima cifră a seriei (Seria 13 → anul 1), ca în seriile din titlul tutoriatului.
+    Grupele fără serie (masterul) nu primesc tutoriate."""
     from sqlalchemy import false
 
     conditii = [
         (Tutoriat.specializare == s.specializare)
-        & func.concat(",", Tutoriat.serii, ",").contains(f",{s.nume.rsplit(' ', 1)[-1]},", autoescape=True)
-        for s in serii
-        if s.specializare
+        & func.concat(",", Tutoriat.serii).contains(f",{numar[0]}", autoescape=True)
+        for s in noduri
+        if s.tip == "serie" and s.specializare and (numar := s.nume.rsplit(" ", 1)[-1]).isdigit()
     ]
     return or_(*conditii) if conditii else false()
 
@@ -258,10 +261,9 @@ def orar_grupa(slug: str, semigrupa: str | None = None, db: Session = Depends(ge
     if g.an_studiu:
         sub += f" · anul {g.an_studiu}"
     semigr = sorted(noduri[i].nume.rsplit(" ", 1)[-1] for i in copii if noduri[i].tip == "semigrupa")
-    serii = [noduri[i] for i in vizibile if noduri[i].tip == "serie"]
     return _raspuns(
         db, p, g.nume, sub, conditie, {"semigrupe": semigr, "semigrupa": semigrupa},
-        conditie_tutoriate=_conditie_serii(serii),
+        conditie_tutoriate=_conditie_tutoriate([noduri[i] for i in vizibile]),
     )
 
 

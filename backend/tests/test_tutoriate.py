@@ -114,8 +114,14 @@ def test_pornirea_accepta_linkul_tutoriatelor_optional(client):
 # ---------------------------------------------------------------- studenții
 
 
-def test_studentii_vad_tutoriatele_seriei_lor(client, db):
-    c = _citire_cu_tutoriate(db, _tut())
+def test_studentii_vad_tutoriatele_specializarii_si_anului_lor(client, db):
+    c = _citire_cu_tutoriate(
+        db,
+        _tut(),
+        _tut(formatiune="Tutoriat (INFO seriile 23, 24)", materie="ProgFunc", zi="Joi"),
+        _rand(formatiune="MATE Grupa 101", zi="Miercuri", sala="Amf.501"),
+        _rand(formatiune="INFO Grupa 241", zi="Vineri", sala="Amf.501"),
+    )
     client.post(f"/api/admin/citire-web/{c.id_citire}/aplica")
 
     a144 = client.get("/api/orar/grupa/grupa-144").json()["activitati"]
@@ -123,14 +129,21 @@ def test_studentii_vad_tutoriatele_seriei_lor(client, db):
     assert len(tut) == 1 and tut[0]["materie"] == "ProgAlgo" and tut[0]["id"] < 0
     assert tut[0]["pentru"] == "Tutoriat INFO seriile 13, 14"
 
-    a151 = client.get("/api/orar/grupa/grupa-151").json()["activitati"]
-    assert not [a for a in a151 if a["pentru_tip"] == "tutoriat"]  # seria 15 nu e vizată
+    def tutoriate(grupa: str) -> list[str]:
+        a = client.get(f"/api/orar/grupa/{grupa}").json()["activitati"]
+        assert a
+        return [x["materie"] for x in a if x["pentru_tip"] == "tutoriat"]
+
+    # seria 15 nu e în titlu, dar e tot INFO anul 1: merg pe specializare și an, nu doar pe serii
+    assert tutoriate("grupa-151") == ["ProgAlgo"]
+    assert tutoriate("grupa-241") == ["ProgFunc"]  # anul 2: doar al anului lui
+    assert tutoriate("grupa-101") == []  # altă specializare
 
     sala = client.get("/api/orar/sala/s-211").json()["activitati"]
     assert any(a["pentru_tip"] == "tutoriat" for a in sala)
 
     lista = client.get("/api/orar/tutoriate").json()["tutoriate"]
-    assert [a["materie"] for a in lista] == ["ProgAlgo"]
+    assert [a["materie"] for a in lista] == ["ProgAlgo", "ProgFunc"]
 
 
 def test_tutoriatul_ocupa_sala(client, db):

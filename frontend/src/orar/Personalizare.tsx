@@ -6,7 +6,7 @@ import { ZILE_AFISARE, type Activitate } from './api'
    pachetelor), studentul alege ce vrea să vadă: o materie întreagă sau doar unele ore ale ei.
    Fiecare categorie e un meniu derulant, închis implicit. Alegerile se țin în localStorage, pe
    grupă; se salvează ce e ASCUNS, ca o activitate nouă dintr-un import să apară implicit.
-   Excepție: tutoriatele seriei sunt ASCUNSE implicit (sunt multe și opționale), deci la ele se
+   Excepție: tutoriatele specializării (toate seriile) sunt ASCUNSE implicit (sunt multe și opționale), deci la ele se
    salvează ce e ALES. În afară, ambele apar ca un singur set de chei ascunse. */
 
 export type Categorie = 'optionale' | 'facultative' | 'limbi' | 'tutoriate'
