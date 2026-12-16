@@ -14,7 +14,7 @@ export function LibereView({ params }: { params: URLSearchParams }) {
 
   return (
     <Pagina
-      eticheta={<a href={linkRuta('acasa', null, { tab: 'fereastra' })} className="hover:text-ink">← Fereastră</a>}
+      eticheta={<a href={linkRuta('acasa', null, { tab: 'fereastra' })} className="hover:text-ink">← Săli disponibile</a>}
       titlu="Săli libere"
       descriere={data && `${ZILE_AFISARE[data.zi]}, ${dataRo(data.data)}, ${data.de_la}–${data.pana_la}`}
     >

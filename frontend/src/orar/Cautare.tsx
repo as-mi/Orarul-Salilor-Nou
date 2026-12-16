@@ -7,16 +7,17 @@ import type { Optiuni } from './api'
 export type Tab = 'grupe' | 'sali' | 'fereastra' | 'profesori'
 
 const TABURI: { id: Tab; titlu: string }[] = [
-  { id: 'grupe', titlu: 'Grupe' },
-  { id: 'sali', titlu: 'Săli' },
   { id: 'fereastra', titlu: 'Săli disponibile' },
+  { id: 'grupe', titlu: 'Grupe' },
   { id: 'profesori', titlu: 'Profesori' },
+  { id: 'sali', titlu: 'Săli' },
 ]
 
 const NIVELURI = { licenta: 'Licență', master: 'Master' } as const
 
 /* Căutarea de pe prima pagină: grupă, sală, săli libere într-o fereastră, profesor. */
-export function Cautare({ tabInitial = 'grupe' }: { tabInitial?: Tab }) {
+// primul tab e și cel deschis implicit
+export function Cautare({ tabInitial = 'fereastra' }: { tabInitial?: Tab }) {
   const [tab, setTab] = useState<Tab>(tabInitial)
   const { data, eroare } = useApi<Optiuni>('/api/orar/optiuni')
   const baza = useId()
