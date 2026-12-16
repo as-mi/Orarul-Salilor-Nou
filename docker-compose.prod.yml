@@ -1,0 +1,71 @@
+# Producția:  docker compose -f docker-compose.prod.yml up -d --build
+# Variabilele vin din `.env` (vezi .env.example; URL-urile https://…).
+# Situl răspunde pe 127.0.0.1:${ORAR_PORT:-8347}; în fața lui, reverse proxy-ul serverului (HTTPS),
+# care pune IP-ul vizitatorului la finalul X-Forwarded-For.
+# Generatorul de orare nu rulează aici: e blocat în interfață deocamdată.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: orar
+      POSTGRES_PASSWORD: ${ORAR_DB_PASSWORD:?seteaza ORAR_DB_PASSWORD in .env}
+      POSTGRES_DB: orar
+    volumes:
+      - orar-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orar -d orar"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    # migrările rulează la fiecare pornire (idempotent), apoi serverul
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8347"
+    volumes:
+      - ./data/capturi:/app/data/capturi
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD}@db:5432/orar
+      ORAR_CAPTURI: /app/data/capturi
+      ORAR_SSO_ISSUER: ${ORAR_SSO_ISSUER:?seteaza ORAR_SSO_ISSUER in .env}
+      ORAR_SSO_CLIENT_ID: ${ORAR_SSO_CLIENT_ID:-orarul-salilor-web}
+      ORAR_SSO_CLIENT_SECRET: ${ORAR_SSO_CLIENT_SECRET:?seteaza ORAR_SSO_CLIENT_SECRET in .env}
+      ORAR_SSO_ROL_ADMIN: ${ORAR_SSO_ROL_ADMIN:-cddd}
+      ORAR_SECRET: ${ORAR_SECRET:?seteaza ORAR_SECRET in .env (openssl rand -hex 32)}
+      ORAR_BACKEND_URL: ${ORAR_BACKEND_URL:?seteaza ORAR_BACKEND_URL in .env}
+      ORAR_FRONTEND_URL: ${ORAR_FRONTEND_URL:?seteaza ORAR_FRONTEND_URL in .env}
+      ORAR_DEV_USER: "0"
+      ORAR_DEV_ADMIN: "0"
+      ORAR_PROXY_IPS: frontend
+    restart: unless-stopped
+
+  cititor:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.cititor
+    volumes:
+      - ./data/capturi:/app/data/capturi
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD}@db:5432/orar
+      ORAR_CAPTURI: /app/data/capturi
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:${ORAR_PORT:-8347}:80"
+    restart: unless-stopped
+
+volumes:
+  orar-pg:

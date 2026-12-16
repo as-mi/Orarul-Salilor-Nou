@@ -68,6 +68,7 @@ def _set_cookie(resp: Response, secret: str, user: dict[str, Any]) -> None:
         max_age=MAX_AGE,
         httponly=True,
         samesite="lax",
+        secure=load_config().https,
         path="/",
     )
 

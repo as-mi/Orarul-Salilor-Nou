@@ -31,6 +31,11 @@ class Config:
         return bool(self.issuer and self.client_id and self.client_secret)
 
     @property
+    def https(self) -> bool:
+        """Site servit prin HTTPS (producția): cookie-urile devin `Secure`."""
+        return self.backend_url.startswith("https://")
+
+    @property
     def callback_url(self) -> str:
         """Redirect URI înregistrat în Keycloak pentru clientul `orarul-salilor-web`."""
         return f"{self.backend_url}/auth/callback"

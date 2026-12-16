@@ -23,7 +23,7 @@ app.add_middleware(
     secret_key=load_config().secret,
     session_cookie="orar_oauth",
     same_site="lax",
-    https_only=False,
+    https_only=load_config().https,
 )
 app.include_router(auth_router)
 app.include_router(admin_router)
