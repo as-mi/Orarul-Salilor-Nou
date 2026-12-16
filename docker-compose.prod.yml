@@ -41,6 +41,10 @@ services:
       ORAR_DEV_USER: "0"
       ORAR_DEV_ADMIN: "0"
       ORAR_PROXY_IPS: frontend
+    # Keycloak pe aceeași mașină: ORAR_SSO_HOST=sso.domeniu.ro trimite apelurile backendului
+    # direct la reverse proxy-ul serverului, nu prin IP-ul public (NAT-ul routerului le pierde).
+    extra_hosts:
+      - "${ORAR_SSO_HOST:-host.docker.internal}:host-gateway"
     restart: unless-stopped
 
   cititor:

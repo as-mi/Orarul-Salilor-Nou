@@ -41,7 +41,8 @@ class Furnizor:
             client_id=cfg.client_id,
             client_secret=cfg.client_secret,
             server_metadata_url=f"{cfg.issuer}/.well-known/openid-configuration",
-            client_kwargs={"scope": SCOPE, "code_challenge_method": "S256"},
+            # 15 s în loc de 5 (implicit httpx): un Keycloak lent nu mai înseamnă eroare la login
+            client_kwargs={"scope": SCOPE, "code_challenge_method": "S256", "timeout": 15},
         )
         self._jwks: dict[str, Any] | None = None
         self._jwks_la = 0.0
