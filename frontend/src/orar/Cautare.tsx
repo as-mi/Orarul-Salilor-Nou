@@ -390,14 +390,18 @@ function RezultatLibere({ rez, eroare }: { rez: SaliLibere | null; eroare: strin
           {sageata(-1)}
           <div ref={ref} className="relative min-h-0 min-w-0 flex-1">
             <ul
-              className="absolute inset-0 grid content-start gap-2"
-              style={{ gridTemplateColumns: `repeat(${coloane}, minmax(0, 1fr))` }}
+              // rândurile împart toată înălțimea: cardurile au aceeași înălțime ca săgețile
+              className="absolute inset-0 grid gap-2"
+              style={{
+                gridTemplateColumns: `repeat(${coloane}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${randuri}, minmax(0, 1fr))`,
+              }}
             >
               {sali.slice(p * pePagina, (p + 1) * pePagina).map((s) => (
                 <li key={s.slug}>
                   <a
                     href={linkRuta('sala', s.slug)}
-                    className="flex h-9 items-center justify-between gap-2 bg-surface-2 px-3 hover:bg-canvas hover:text-accent"
+                    className="flex h-full items-center justify-between gap-2 bg-surface-2 px-3 hover:bg-canvas hover:text-accent"
                   >
                     <span className="truncate text-base text-ink">{s.nume}</span>
                     <span className="shrink-0 font-mono text-sm text-ink-muted">{s.nr_locuri ? `${s.nr_locuri} loc.` : '–'}</span>
