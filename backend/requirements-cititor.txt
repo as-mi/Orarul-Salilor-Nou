@@ -2,6 +2,13 @@
 # captura din Drive și OCR-ul local. Doar în imaginea lui (Dockerfile.cititor).
 -r requirements.txt
 playwright>=1.45,<2
-numpy>=1.26,<3
+# Serverul de producție e o mașină virtuală cu procesor generic („QEMU Virtual CPU”, fără
+# SSE4.2/POPCNT). NumPy >= 2.4 cere x86-64-v2 și nu pornește acolo („Illegal instruction”).
+# Versiunile de mai jos sunt testate pe un procesor qemu64 emulat (import + OCR pe o pagină
+# reală + Chromium); nu le ridica fără același test.
+numpy>=1.26,<2.4
+onnxruntime>=1.17,<1.33
+opencv-python>=4.8,<5.2
+shapely>=2.0,<2.3
 rapidfuzz>=3.9,<4
 rapidocr-onnxruntime==1.2.3
