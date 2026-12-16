@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useInterfata } from '../lib/interfata'
 import { ScenaFooter } from './tema/Tema'
+import { linkRuta } from '../lib/ruta'
 
 type Articol = { titlu: string; url: string }
 
@@ -54,9 +55,9 @@ export function Footer() {
           <div>
             <h2 className={TITLU}>Politici</h2>
             <ul className="space-y-2 text-xs">
-              <li><a href="#" className={LINK}>Confidențialitate</a></li>
-              <li><a href="#" className={LINK}>Cookies</a></li>
-              <li><a href="#" className={LINK}>Date personale</a></li>
+              <li><a href={linkRuta('confidentialitate')} className={LINK}>Confidențialitate</a></li>
+              <li><a href={linkRuta('cookies')} className={LINK}>Cookies</a></li>
+              <li><a href={linkRuta('date-personale')} className={LINK}>Date personale</a></li>
             </ul>
           </div>
 
@@ -83,6 +84,11 @@ export function Footer() {
             )}
           </div>
         </div>
+        <p className="mx-auto mt-8 max-w-5xl px-5 text-xs leading-relaxed text-ink-muted md:px-8">
+          Orarul de aici este citit automat din documentele facultății și <strong className="text-ink">poate cuprinde greșeli</strong>;
+          sălile marcate libere pot avea, în paralel, evenimente care nu apar în orar. Mai multe, în{' '}
+          <a href={linkRuta('confidentialitate')} className={LINK}>politica de confidențialitate</a>.
+        </p>
       </div>
     </footer>
   )
