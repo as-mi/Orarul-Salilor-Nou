@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import or_, select, union
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import Session, aliased
 
 from ..db.engine import get_db
@@ -173,13 +173,20 @@ def _raspuns(
     }
 
 
-def _conditie_specializari(noduri: list[Grupa]):  # noqa: ANN202
-    """Tutoriatele specializării grupei, pentru toate seriile: nu se țin doar pe serii, iar
-    pe orar sunt ascunse până le alege studentul (din „Afișează: Tutoriate”)."""
+def _conditie_tutoriate(noduri: list[Grupa]):  # noqa: ANN202
+    """Tutoriatele specializării și anului grupei, pentru toate seriile acelui an: nu se țin
+    doar pe serii, iar pe orar sunt ascunse până le alege studentul („Afișează: Tutoriate”).
+    Anul e prima cifră a seriei (Seria 13 → anul 1), ca în seriile din titlul tutoriatului.
+    Grupele fără serie (masterul) nu primesc tutoriate."""
     from sqlalchemy import false
 
-    specializari = {g.specializare for g in noduri if g.specializare}
-    return Tutoriat.specializare.in_(specializari) if specializari else false()
+    conditii = [
+        (Tutoriat.specializare == s.specializare)
+        & func.concat(",", Tutoriat.serii).contains(f",{numar[0]}", autoescape=True)
+        for s in noduri
+        if s.tip == "serie" and s.specializare and (numar := s.nume.rsplit(" ", 1)[-1]).isdigit()
+    ]
+    return or_(*conditii) if conditii else false()
 
 
 @router.get("/optiuni")
@@ -256,7 +263,7 @@ def orar_grupa(slug: str, semigrupa: str | None = None, db: Session = Depends(ge
     semigr = sorted(noduri[i].nume.rsplit(" ", 1)[-1] for i in copii if noduri[i].tip == "semigrupa")
     return _raspuns(
         db, p, g.nume, sub, conditie, {"semigrupe": semigr, "semigrupa": semigrupa},
-        conditie_tutoriate=_conditie_specializari([noduri[i] for i in vizibile]),
+        conditie_tutoriate=_conditie_tutoriate([noduri[i] for i in vizibile]),
     )
 
 
