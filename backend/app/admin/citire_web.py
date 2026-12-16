@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session
 from ..citire_web import site_fmi
 from ..citire_web.csv_din_citire import csv_din_randuri
 from ..citire_web.linkuri import valideaza_link
-from ..citire_web.worker import ETAPE, director_citire
+from ..citire_web.worker import director_citire, etape_citire
 from ..db.engine import get_db
 from ..db.models import CitireRand, CitireWeb
 from ..domain.an_universitar import valideaza_an
 from ..importuri.csv_orar import Problema, construieste_plan
+from ..importuri.tutoriate import aplica_tutoriate, completeaza_locuri, planifica_tutoriate, sali_din_tabel
 from .deps import cere_permisiune
 from .incarcare import aplica_plan, previzualizare_plan
 
@@ -58,6 +59,7 @@ def _gata(db: Session, id_citire: int) -> CitireWeb:
 def _rand_json(r: CitireRand) -> dict:
     return {
         "id": r.id_rand,
+        "fel": r.fel,
         **{c: getattr(r, c) for c in CAMPURI},
         "incredere": round(r.incredere, 3),
         "nesigure": [x for x in r.nesigure.split(",") if x],
@@ -90,10 +92,12 @@ def _citire_json(db: Session, c: CitireWeb, cu_jurnal: bool = True) -> dict:
         "semestru": c.semestru,
         "url_grupe": c.url_grupe,
         "url_profesori": c.url_profesori,
+        "url_tutoriate": c.url_tutoriate,
+        "sali_tabel": len(sali_din_tabel(c)),
         "stare": c.stare,
         "progres": c.progres,
         "etapa": c.etapa,
-        "etape": list(ETAPE),
+        "etape": list(etape_citire(bool(c.url_tutoriate))),
         "pas": c.pas,
         "total": c.total,
         "jurnal": (c.jurnal or "").split("\n") if c.jurnal and (cu_jurnal or c.stare == "ruleaza") else [],
@@ -141,6 +145,8 @@ class CerereCitire(BaseModel):
     semestru: int
     url_grupe: str
     url_profesori: str
+    #: Opțional: orarul tutoriatelor.
+    url_tutoriate: str | None = None
 
 
 @router.post("/citire-web")
@@ -151,7 +157,11 @@ def porneste(cerere: CerereCitire, db: Session = Depends(get_db), user: dict = D
         raise HTTPException(422, str(e)) from e
     if cerere.semestru not in (1, 2):
         raise HTTPException(422, "semestrul trebuie să fie 1 sau 2")
-    for eticheta, url in (("grupelor", cerere.url_grupe), ("profesorilor", cerere.url_profesori)):
+    tutoriate = (cerere.url_tutoriate or "").strip() or None
+    linkuri_cerute = [("grupelor", cerere.url_grupe), ("profesorilor", cerere.url_profesori)]
+    if tutoriate:
+        linkuri_cerute.append(("tutoriatelor", tutoriate))
+    for eticheta, url in linkuri_cerute:
         if eroare := valideaza_link(url):
             raise HTTPException(422, f"orarul {eticheta}: {eroare}")
     if db.scalar(select(CitireWeb).where(CitireWeb.stare.in_(("asteapta", "ruleaza"))).limit(1)):
@@ -161,6 +171,7 @@ def porneste(cerere: CerereCitire, db: Session = Depends(get_db), user: dict = D
         semestru=cerere.semestru,
         url_grupe=cerere.url_grupe.strip(),
         url_profesori=cerere.url_profesori.strip(),
+        url_tutoriate=tutoriate,
         stare="asteapta",
         progres="așteaptă serviciul cititor",
         creat_la=datetime.now().replace(microsecond=0),
@@ -194,7 +205,9 @@ def coada(id_citire: int, toate: bool = False, db: Session = Depends(get_db)) ->
         q = q.where(CitireRand.confirmat.is_(False), CitireRand.omis.is_(False))
     pagini: dict[str, dict] = {}
     for r in db.scalars(q.order_by(CitireRand.pagina, CitireRand.id_rand)):
-        p = pagini.setdefault(r.pagina, {"pagina": r.pagina, "formatiune": r.formatiune, "randuri": []})
+        p = pagini.setdefault(
+            r.pagina, {"pagina": r.pagina, "formatiune": r.formatiune, "fel": r.fel, "randuri": []}
+        )
         p["randuri"].append(_rand_json(r))
     return {"prag": PRAG_INCREDERE, "pagini": list(pagini.values())}
 
@@ -305,16 +318,31 @@ def _plan(db: Session, c: CitireWeb):  # noqa: ANN202
     return plan, text
 
 
+def _extra(c: CitireWeb, plan_tut) -> dict:  # noqa: ANN001
+    return {
+        "tutoriate": {"de_aplicat": len(plan_tut.tutoriate), "avertismente": plan_tut.avertismente}
+        if c.url_tutoriate else None,
+        "sali_tabel": len(sali_din_tabel(c)),
+    }
+
+
 @router.post("/citire-web/{id_citire}/previzualizare", dependencies=INCARCARE)
 def previzualizare(id_citire: int, db: Session = Depends(get_db)) -> dict:
     c = _gata(db, id_citire)
     plan, _ = _plan(db, c)
-    return previzualizare_plan(db, plan, c.an_univ, c.semestru, f"citire web #{c.id_citire}")
+    rezultat = previzualizare_plan(db, plan, c.an_univ, c.semestru, f"citire web #{c.id_citire}")
+    return {**rezultat, **_extra(c, planifica_tutoriate(_randuri(db, c.id_citire)))}
 
 
 @router.post("/citire-web/{id_citire}/aplica", dependencies=INCARCARE)
 def aplica(id_citire: int, db: Session = Depends(get_db)) -> dict:
     c = _gata(db, id_citire)
     plan, text = _plan(db, c)
+    plan_tut = planifica_tutoriate(_randuri(db, c.id_citire))
     amprenta = hashlib.sha256(text.encode()).hexdigest()
-    return aplica_plan(db, plan, c.an_univ, c.semestru, c.url_grupe, amprenta, text, fel="web")
+    rezultat = aplica_plan(db, plan, c.an_univ, c.semestru, c.url_grupe, amprenta, text, fel="web")
+    # orarul e deja salvat (aplica_plan face commit); urmează sălile din tabel și tutoriatele
+    locuri = completeaza_locuri(db, sali_din_tabel(c))
+    tutoriate = aplica_tutoriate(db, c, plan_tut) if c.url_tutoriate else None
+    db.commit()
+    return {**rezultat, **_extra(c, plan_tut), "locuri": locuri, "tutoriate_aplicate": tutoriate}

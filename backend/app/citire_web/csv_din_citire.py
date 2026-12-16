@@ -30,7 +30,7 @@ def csv_din_randuri(randuri: Iterable[CitireRand]) -> tuple[str, int]:
     scriitor.writerow((*COLOANE, "tinte"))
     fara_materie = 0
     for r in randuri:
-        if r.omis:
+        if r.omis or r.fel == "tutoriat":  # tutoriatele nu sunt ore; le aplică `importuri.tutoriate`
             continue
         if not r.materie.strip():
             fara_materie += 1

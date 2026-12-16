@@ -22,7 +22,7 @@ const NAV: { href: string; label: string; icon: JSX.Element; pagini: Pagina[]; l
   { href: linkRuta('grupe'), label: 'Grupe', icon: <PeopleIcon className="h-4 w-4" />, pagini: ['grupe', 'grupa'] },
   { href: linkRuta('sali'), label: 'Săli', icon: <RoomIcon className="h-4 w-4" />, pagini: ['sali', 'sala', 'libere'] },
   { href: linkRuta('profesori'), label: 'Profesori', icon: <AccountIcon className="h-4 w-4" />, pagini: ['profesori', 'profesor'] },
-  { href: '#', label: 'Tutoriate', icon: <CapIcon className="h-4 w-4" />, pagini: [] },
+  { href: linkRuta('tutoriate'), label: 'Tutoriate', icon: <CapIcon className="h-4 w-4" />, pagini: ['tutoriate'] },
   { href: linkRuta('calendar'), label: 'Calendar ASMI', icon: <CalendarIcon className="h-4 w-4" />, pagini: ['calendar'] },
 ]
 

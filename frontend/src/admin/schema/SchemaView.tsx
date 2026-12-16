@@ -20,6 +20,7 @@ const GRUPURI: { cheie: string; titlu: string; culoare: string }[] = [
   { cheie: 'generator', titlu: 'Generator', culoare: 'var(--color-ink-muted)' },
   { cheie: 'calendar', titlu: 'Calendar', culoare: 'var(--color-accent-strong)' },
   { cheie: 'sesizari', titlu: 'Sesizări', culoare: 'var(--color-coral)' },
+  { cheie: 'tutoriate', titlu: 'Tutoriate', culoare: 'var(--color-gold)' },
   { cheie: 'interfata', titlu: 'Interfață', culoare: 'var(--color-grass)' },
 ]
 const culoare = (grup: string) => GRUPURI.find((g) => g.cheie === grup)?.culoare ?? 'var(--color-line)'

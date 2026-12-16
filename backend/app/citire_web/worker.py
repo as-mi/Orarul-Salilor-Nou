@@ -9,6 +9,7 @@ din panoul de admin nu face nimic.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -66,7 +67,16 @@ ETAPE = (
     "capturez orarul profesorilor din Drive",
     "citesc orarul grupelor (OCR)",
     "citesc orarul profesorilor și îl compar cu al grupelor",
+    "capturez și citesc orarul tutoriatelor",
 )
+#: Etapa tutoriatelor e doar pentru citirile care au și linkul lor.
+ETAPA_TUTORIATE = 5
+#: Printre primele pagini ale orarului grupelor e tabelul oficial al sălilor (pagina 2).
+PAGINI_INTRODUCERE = 5
+
+
+def etape_citire(cu_tutoriate: bool) -> tuple[str, ...]:
+    return ETAPE if cu_tutoriate else ETAPE[: ETAPA_TUTORIATE - 1]
 #: Câte linii păstrează jurnalul (cele mai noi).
 LINII_JURNAL = 400
 
@@ -77,8 +87,9 @@ class Jurnal:
     Fiecare mesaj ajunge imediat în CITIRE_WEB, ca adminul să vadă citirea înaintând.
     """
 
-    def __init__(self, scrie: Callable[..., None]) -> None:
+    def __init__(self, scrie: Callable[..., None], etape: tuple[str, ...] = ETAPE) -> None:
         self._scrie = scrie
+        self.etape = etape
         self.linii: list[str] = []
         self.etapa: int | None = None
         self.pas: int | None = None
@@ -86,7 +97,7 @@ class Jurnal:
 
     def incepe(self, etapa: int) -> None:
         self.etapa, self.pas, self.total = etapa, None, None
-        self(f"etapa {etapa} din {len(ETAPE)}: {ETAPE[etapa - 1]}")
+        self(f"etapa {etapa} din {len(self.etape)}: {self.etape[etapa - 1]}")
 
     def __call__(self, mesaj: str, pas: int | None = None, total: int | None = None) -> None:
         if total is not None:
@@ -124,10 +135,25 @@ def randuri_din_pagina(pagina, fisier: str) -> list[CitireRand]:  # noqa: ANN001
     ]
 
 
-def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str]]:
-    """Captura și citirea propriu-zisă. Întoarce rândurile (încă neadăugate) și raportul."""
+def _tabelul_salilor(cale: Path, motor, progres: Jurnal, i: int, n: int) -> list:  # noqa: ANN001
+    """Tabelul oficial al sălilor (Sală PBT / Laborator PBT / Nr. locuri), dacă e pe pagină."""
+    from .capacitati import citeste_capacitati
+    from .sali import sala_dupa_forma
+
+    try:
+        gasite = citeste_capacitati(cale, motor)
+    except Exception as e:  # noqa: BLE001  # o pagină de introducere ciudată nu oprește citirea
+        progres(f"pagina {i} din {n}: n-am putut citi tabelul de pe ea ({e})", i, n)
+        return []
+    # un tabel de săli are mai multe rânduri care chiar arată a săli (nu antetul orarului)
+    return gasite if sum(1 for c in gasite if sala_dupa_forma(c.nume)) >= 5 else []
+
+
+def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str], list]:
+    """Captura și citirea propriu-zisă. Întoarce rândurile (încă neadăugate), raportul și
+    tabelul sălilor găsit în orar (`[(nume, locuri)]`, gol dacă nu e)."""
     from .captura import OptiuniCaptura, captureaza_orar
-    from .lexicon import Lexicon
+    from .lexicon import Lexicon, imbina
     from .ocr import RapidOCR, citeste_fisier
     from .profesori import aplica_pe_randuri, citeste_orarul_profesorilor
     from .segmentare import EroareSegmentare
@@ -159,13 +185,28 @@ def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str]]
     motor = RapidOCR()
 
     randuri: list[CitireRand] = []
+    sali_tabel: list[tuple[str, int | None]] = []
     n = len(grupe.pagini)
     progres(f"citesc {n} pagini", 0, n)
     for i, pagina in enumerate(grupe.pagini, 1):
         try:
             citita = citeste_fisier(pagina.cale, motor, lexicon)
         except EroareSegmentare:
-            progres(f"pagina {i} din {n}: fără tabel de orar (copertă sau tabelul sălilor), sărită", i, n)
+            if i <= PAGINI_INTRODUCERE and not sali_tabel:
+                # Lista oficială a sălilor vine înaintea oricărei celule: cu ea, sălile din orar
+                # se recunosc și pe o bază goală, iar la „Aplică” se completează locurile.
+                tabel = _tabelul_salilor(pagina.cale, motor, progres, i, n)
+                if tabel:
+                    sali_tabel = [(t.nume, t.locuri) for t in tabel]
+                    lexicon = imbina(lexicon, Lexicon(sali=[nume for nume, _ in sali_tabel]))
+                    fara = sum(1 for _, loc in sali_tabel if loc is None)
+                    progres(
+                        f"pagina {i} din {n}: tabelul sălilor · {len(sali_tabel)} săli"
+                        + (f", {fara} fără număr de locuri" if fara else ""),
+                        i, n,
+                    )
+                    continue
+            progres(f"pagina {i} din {n}: fără tabel de orar (copertă sau anunț), sărită", i, n)
             continue
         if not citita.titlu.strip():
             raport.append(f"{pagina.cale.name}: pagină fără titlu, sărită")
@@ -190,7 +231,42 @@ def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str]]
     progres(f"am citit orarul a {len(index.nume)} profesori; îi potrivesc pe activitățile grupelor")
     raport += aplica_pe_randuri(randuri, index).ca_text()
     raport += index.avertismente
-    return randuri, raport
+    if not sali_tabel:
+        raport.append("tabelul sălilor nu a fost găsit în primele pagini; locurile sălilor nu se completează")
+
+    if c.url_tutoriate:
+        progres.incepe(ETAPA_TUTORIATE)
+        randuri += _citeste_tutoriate(c, radacina, motor, lexicon, progres, raport)
+    return randuri, raport, sali_tabel
+
+
+def _citeste_tutoriate(c: CitireWeb, radacina: Path, motor, lexicon, progres: Jurnal, raport: list[str]) -> list[CitireRand]:  # noqa: ANN001
+    from .captura import OptiuniCaptura, captureaza_orar
+    from .ocr import citeste_fisier
+    from .segmentare import EroareSegmentare
+    from .tutoriate import parse_titlu_tutoriat, randuri_tutoriate
+
+    url = rezolva_link(c.url_tutoriate or "")
+    if url != c.url_tutoriate:
+        progres(f"linkul tutoriatelor duce la {url}")
+    captura = captureaza_orar(url, OptiuniCaptura(director=radacina / "tutoriate"), progres)
+    raport += captura.avertismente
+    randuri: list[CitireRand] = []
+    n = len(captura.pagini)
+    for i, pagina in enumerate(captura.pagini, 1):
+        try:
+            citita = citeste_fisier(pagina.cale, motor, lexicon)
+        except EroareSegmentare:
+            progres(f"tutoriate, pagina {i} din {n}: fără tabel, sărită", i, n)
+            continue
+        noi = randuri_tutoriate(citita, str(pagina.cale.relative_to(radacina)))
+        titlu = noi[0].formatiune if noi else citita.titlu.strip()
+        if noi and parse_titlu_tutoriat(titlu) is None:
+            raport.append(f"tutoriate, {pagina.cale.name}: titlul {titlu!r} nu spune seria; corectează-l în coadă")
+        randuri += noi
+        progres(f"tutoriate, pagina {i} din {n}: {titlu} · {len(noi)} ședințe", i, n)
+    progres(f"orarul tutoriatelor: {len(randuri)} ședințe citite")
+    return randuri
 
 
 def executa(id_citire: int) -> None:
@@ -198,9 +274,9 @@ def executa(id_citire: int) -> None:
         c = db.get(CitireWeb, id_citire)
         assert c is not None
         db.expunge(c)
-    jurnal = Jurnal(lambda **v: _scrie(id_citire, **v))
+    jurnal = Jurnal(lambda **v: _scrie(id_citire, **v), etape_citire(bool(c.url_tutoriate)))
     try:
-        randuri, raport = citeste(c, jurnal)
+        randuri, raport, sali_tabel = citeste(c, jurnal)
         jurnal(f"salvez {len(randuri)} activități pentru verificare")
         with sesiune() as db:
             for r in randuri:
@@ -212,6 +288,7 @@ def executa(id_citire: int) -> None:
                 .values(
                     stare="gata", progres=f"{len(randuri)} activități citite",
                     raport="\n".join(raport), terminat_la=_acum(), etapa=None, pas=None, total=None,
+                    sali_tabel=json.dumps(sali_tabel, ensure_ascii=False) if sali_tabel else None,
                 )
             )
             db.commit()

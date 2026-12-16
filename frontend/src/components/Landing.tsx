@@ -6,7 +6,7 @@ const MODULE = [
   { icon: <CalendarIcon className="h-8 w-8" />, nume: 'calendar', titlu: 'Calendar ASMI', desc: 'Evenimente și termene', href: linkRuta('calendar') },
   { icon: <RoomIcon className="h-8 w-8" />, nume: 'sali', titlu: 'Săli', desc: 'Gradul de ocupare al fiecărei săli', href: linkRuta('sali') },
   { icon: <AccountIcon className="h-8 w-8" />, nume: 'profesori', titlu: 'Profesori', desc: 'Orarul fiecărui profesor', href: linkRuta('profesori') },
-  { icon: <CapIcon className="h-8 w-8" />, nume: 'tutoriate', titlu: 'Tutoriate', desc: 'Tutoriatele semestrului', href: null },
+  { icon: <CapIcon className="h-8 w-8" />, nume: 'tutoriate', titlu: 'Tutoriate', desc: 'Tutoriatele semestrului', href: linkRuta('tutoriate') },
 ]
 
 export function Landing({ tab }: { tab?: Tab }) {

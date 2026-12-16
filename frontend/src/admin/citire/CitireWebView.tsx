@@ -24,6 +24,8 @@ const STARI: Record<CitireWeb['stare'], { text: string; ton: 'info' | 'ok' | 'er
 }
 
 const CAMPURI: (keyof RandCitit & string)[] = ['zi', 'ore', 'materie', 'profesor', 'tip', 'sala', 'semigrupa', 'frecventa', 'saptamani']
+/* un tutoriat are doar materie și sală; titlul paginii (seria) se poate corecta */
+const CAMPURI_TUTORIAT: (keyof RandCitit & string)[] = ['formatiune', 'zi', 'ore', 'materie', 'sala']
 
 /* Citire de pe site: linkurile FMI → citire (OCR, în serviciul cititor) → verificare → import.
    Nimic nu pornește singur: fiecare pas îl declanșează adminul. */
@@ -32,6 +34,7 @@ export function CitireWebView() {
   const [semestru, setSemestru] = useState('1')
   const [urlGrupe, setUrlGrupe] = useState('')
   const [urlProfesori, setUrlProfesori] = useState('')
+  const [urlTutoriate, setUrlTutoriate] = useState('')
   const [linkuri, setLinkuri] = useState<LinkuriFmi | null>(null)
   const [eroare, setEroare] = useState<string | null>(null)
   const [lucreaza, setLucreaza] = useState<string | null>(null)
@@ -79,6 +82,7 @@ export function CitireWebView() {
         semestru: Number(semestru),
         url_grupe: urlGrupe.trim(),
         url_profesori: urlProfesori.trim(),
+        url_tutoriate: urlTutoriate.trim() || null,
       })
       setAleasa(c.id)
       istoric.reincarca()
@@ -124,7 +128,7 @@ export function CitireWebView() {
             ))}
           </div>
         )}
-        <div className="grid gap-4 md:grid-cols-[10rem_10rem_1fr_1fr]">
+        <div className="grid gap-4 md:grid-cols-[10rem_10rem_1fr_1fr_1fr]">
           <Camp eticheta="An universitar">
             <input className={INPUT} value={an} onChange={(e) => setAn(e.target.value)} placeholder="2026-2027" />
           </Camp>
@@ -142,6 +146,14 @@ export function CitireWebView() {
               className={INPUT}
               value={urlProfesori}
               onChange={(e) => setUrlProfesori(e.target.value)}
+              placeholder="https://bit.ly/…"
+            />
+          </Camp>
+          <Camp eticheta="Orarul tutoriatelor" ajutor="opțional; ședințele trec prin verificare">
+            <input
+              className={INPUT}
+              value={urlTutoriate}
+              onChange={(e) => setUrlTutoriate(e.target.value)}
               placeholder="https://bit.ly/…"
             />
           </Camp>
@@ -304,16 +316,32 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
                 {lucreaza === 'toate' ? 'Se confirmă…' : 'Confirmă toate'}
               </Buton>
             </div>
-            {coada.data.pagini.map((p) => (
-              <div key={p.pagina}>
-                <h3 className="hud mb-2 text-gold">{p.formatiune}</h3>
-                <ul className="space-y-3">
-                  {p.randuri.map((r) => (
-                    <RandDeVerificat key={r.id} baza={baza} rand={r} onGata={dupaCorectura} />
+            {(['orar', 'tutoriat'] as const).map((fel) => {
+              const pagini = coada.data!.pagini.filter((p) => p.fel === fel)
+              if (pagini.length === 0) return null
+              return (
+                <div key={fel} className="space-y-6">
+                  {fel === 'tutoriat' && (
+                    <h3 className="border-t-[3px] border-dotted border-line pt-5 text-lg font-semibold text-ink">
+                      Tutoriate
+                      <span className="ml-2 text-sm font-normal text-ink-muted">
+                        formațiunea e titlul paginii, ex. „Tutoriat (INFO seriile 13, 14)”
+                      </span>
+                    </h3>
+                  )}
+                  {pagini.map((p) => (
+                    <div key={p.pagina}>
+                      <h3 className="hud mb-2 text-gold">{p.formatiune}</h3>
+                      <ul className="space-y-3">
+                        {p.randuri.map((r) => (
+                          <RandDeVerificat key={r.id} baza={baza} rand={r} onGata={dupaCorectura} />
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
-              </div>
-            ))}
+                </div>
+              )
+            })}
           </div>
         )}
       </Sectiune>
@@ -324,6 +352,10 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
             Import aplicat: {rezultat.rezultat.ore_inserate} ore (înlocuite {rezultat.rezultat.ore_sterse}),{' '}
             {rezultat.rezultat.noduri_create} formațiuni noi, {rezultat.rezultat.profesori_noi} profesori,{' '}
             {rezultat.rezultat.sali_noi} săli și {rezultat.rezultat.materii_noi} materii noi.
+            {rezultat.locuri && rezultat.locuri.completate > 0 && (
+              <> Locurile a {rezultat.locuri.completate} săli completate din tabelul sălilor.</>
+            )}
+            {rezultat.tutoriate_aplicate != null && <> {rezultat.tutoriate_aplicate} tutoriate publicate.</>}
           </Mesaj>
         ) : (
           <>
@@ -338,6 +370,23 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
                   <Cifra eticheta="erori" valoare={prev.total_erori} ton={prev.total_erori ? 'eroare' : 'ok'} />
                   <Cifra eticheta="avertismente" valoare={prev.total_avertismente} ton={prev.total_avertismente ? 'avertisment' : 'ok'} />
                 </div>
+                {(prev.tutoriate || prev.sali_tabel !== undefined) && (
+                  <ul className="list-inside list-disc space-y-1 text-sm text-ink-muted">
+                    {prev.sali_tabel !== undefined && (
+                      <li>
+                        {prev.sali_tabel
+                          ? `tabelul sălilor: ${prev.sali_tabel} săli, cu locurile lor`
+                          : 'tabelul sălilor nu a fost găsit; locurile sălilor rămân cum sunt'}
+                      </li>
+                    )}
+                    {prev.tutoriate && <li>{prev.tutoriate.de_aplicat} tutoriate de publicat (le înlocuiesc pe cele din citirea anterioară)</li>}
+                    {prev.tutoriate?.avertismente.map((a) => (
+                      <li key={a} className="text-gold">
+                        {a}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {prev.total_erori > 0 && (
                   <>
                     <Mesaj ton="eroare">Corectează erorile în coada de mai sus (sau în CSV) și verifică din nou.</Mesaj>
@@ -381,8 +430,9 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
 }
 
 function RandDeVerificat({ baza, rand, onGata }: { baza: string; rand: RandCitit; onGata: () => void }) {
+  const CAMPURI_RAND = rand.fel === 'tutoriat' ? CAMPURI_TUTORIAT : CAMPURI
   const [valori, setValori] = useState<Record<string, string>>(() =>
-    Object.fromEntries(CAMPURI.map((c) => [c, String(rand[c] ?? '')])),
+    Object.fromEntries(CAMPURI_RAND.map((c) => [c, String(rand[c] ?? '')])),
   )
   const [eroare, setEroare] = useState<string | null>(null)
   const [trimite, setTrimite] = useState(false)
@@ -391,7 +441,7 @@ function RandDeVerificat({ baza, rand, onGata }: { baza: string; rand: RandCitit
     setTrimite(true)
     setEroare(null)
     try {
-      const schimbate = Object.fromEntries(CAMPURI.filter((c) => valori[c] !== String(rand[c] ?? '')).map((c) => [c, valori[c]]))
+      const schimbate = Object.fromEntries(CAMPURI_RAND.filter((c) => valori[c] !== String(rand[c] ?? '')).map((c) => [c, valori[c]]))
       await api.put(`${baza}/rand/${rand.id}`, { ...schimbate, ...(extra.omis ? { omis: true } : { confirmat: true }) })
       onGata()
     } catch (err) {
@@ -416,7 +466,7 @@ function RandDeVerificat({ baza, rand, onGata }: { baza: string; rand: RandCitit
       </div>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {CAMPURI.map((c) => (
+          {CAMPURI_RAND.map((c) => (
             <Camp key={c} eticheta={c}>
               <input
                 className={`${INPUT} ${rand.nesigure.includes(c) || (c === 'materie' && !valori[c]) ? 'border-gold' : ''}`}

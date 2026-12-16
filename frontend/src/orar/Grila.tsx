@@ -67,7 +67,7 @@ function Detalii({ a, context, faraLinkuri }: { a: Activitate; context: Context;
             </span>
           ))}
       </div>
-      {(context !== 'grupa' || a.pentru_tip === 'optional') && <div className="truncate text-ink-muted">{a.pentru}</div>}
+      {(context !== 'grupa' || a.pentru_tip === 'optional' || a.pentru_tip === 'tutoriat') && <div className="truncate text-ink-muted">{a.pentru}</div>}
     </>
   )
 }

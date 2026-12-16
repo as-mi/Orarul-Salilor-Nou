@@ -12,7 +12,7 @@ from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Te
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, check_in
-from ..vocabular import STARI_CITIRE
+from ..vocabular import FELURI_RAND, STARI_CITIRE
 
 GRUP = "citire"
 
@@ -26,6 +26,11 @@ class CitireWeb(Base):
     semestru: Mapped[int] = mapped_column("SEMESTRU", Integer, nullable=False)
     url_grupe: Mapped[str] = mapped_column("URL_GRUPE", String(255), nullable=False)
     url_profesori: Mapped[str] = mapped_column("URL_PROFESORI", String(255), nullable=False)
+    #: Orarul tutoriatelor, opțional: fără el citirea nu atinge tutoriatele.
+    url_tutoriate: Mapped[str | None] = mapped_column("URL_TUTORIATE", String(255))
+    #: Tabelul oficial al sălilor găsit în orarul grupelor (de obicei pagina 2), JSON:
+    #: `[["Amf.501", 122], ["L.414 Robotica", null], …]`. La „Aplică” completează SALA.NR_LOCURI.
+    sali_tabel: Mapped[str | None] = mapped_column("SALI_TABEL", Text)
     stare: Mapped[str] = mapped_column("STARE", String(10), nullable=False, default="asteapta", index=True)
     #: Etapa curentă, în cuvinte („citesc paginile: 40 din 98”).
     progres: Mapped[str | None] = mapped_column("PROGRES", String(200))
@@ -49,12 +54,15 @@ class CitireRand(Base):
     """O activitate citită de pe o pagină, cu coloanele șablonului CSV."""
 
     __tablename__ = "CITIRE_RAND"
-    __table_args__ = ({"info": {"grup": GRUP}},)
+    __table_args__ = (check_in("FEL", FELURI_RAND, "fel"), {"info": {"grup": GRUP}})
 
     id_rand: Mapped[int] = mapped_column("ID_RAND", Integer, primary_key=True)
     id_citire: Mapped[int] = mapped_column(
         "ID_CITIRE", Integer, ForeignKey("CITIRE_WEB.ID_CITIRE", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: `orar` (orarul grupelor, merge prin CSV în ORA) sau `tutoriat` (merge în TUTORIAT;
+    #: formațiunea e titlul paginii, „Tutoriat (INFO seriile 13, 14, 15)”).
+    fel: Mapped[str] = mapped_column("FEL", String(10), nullable=False, default="orar", server_default="orar")
     formatiune: Mapped[str] = mapped_column("FORMATIUNE", String(200), nullable=False)
     zi: Mapped[str] = mapped_column("ZI", String(12), nullable=False)
     ore: Mapped[str] = mapped_column("ORE", String(12), nullable=False)

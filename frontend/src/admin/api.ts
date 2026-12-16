@@ -52,6 +52,9 @@ export type Previzualizare = {
   formatiuni: { nume: string; nivel: string; cale: string; randuri: number; tinte: string[] }[]
   noi: { profesori: string[]; sali: { nume: string; tip: string }[]; materii: string[] }
   inlocuieste: { ore_existente: number }
+  /* doar la citirile de pe site */
+  tutoriate?: { de_aplicat: number; avertismente: string[] } | null
+  sali_tabel?: number
 }
 
 export type RezultatImport = {
@@ -67,6 +70,9 @@ export type RezultatImport = {
     materii_noi: number
   }
   avertismente: number
+  /* doar la citirile de pe site */
+  locuri?: { completate: number; adaugate: string[] }
+  tutoriate_aplicate?: number | null
 }
 
 export type Perioade = {
@@ -148,6 +154,10 @@ export type CitireWeb = {
   semestru: number
   url_grupe: string
   url_profesori: string
+  /* opțional: orarul tutoriatelor (adaugă etapa 5) */
+  url_tutoriate: string | null
+  /* câte săli are tabelul oficial găsit în orar (0 = negăsit) */
+  sali_tabel: number
   stare: 'asteapta' | 'ruleaza' | 'gata' | 'esuat'
   progres: string | null
   /* etapa curentă (de la 1, în `etape`) și cât din ea e gata */
@@ -173,6 +183,7 @@ export type CitireWeb = {
 
 export type RandCitit = {
   id: number
+  fel: 'orar' | 'tutoriat'
   formatiune: string
   zi: string
   ore: string
@@ -192,5 +203,5 @@ export type RandCitit = {
 
 export type CoadaCitire = {
   prag: number
-  pagini: { pagina: string; formatiune: string; randuri: RandCitit[] }[]
+  pagini: { pagina: string; formatiune: string; fel: 'orar' | 'tutoriat'; randuri: RandCitit[] }[]
 }

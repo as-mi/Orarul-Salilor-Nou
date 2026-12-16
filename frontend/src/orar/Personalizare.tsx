@@ -5,20 +5,24 @@ import { ZILE_AFISARE, type Activitate } from './api'
 /* Personalizarea orarului unei grupe: pentru opționale, facultative și limbi străine (activitățile
    pachetelor), studentul alege ce vrea să vadă: o materie întreagă sau doar unele ore ale ei.
    Fiecare categorie e un meniu derulant, închis implicit. Alegerile se țin în localStorage, pe
-   grupă; se salvează ce e ASCUNS, ca o activitate nouă dintr-un import să apară implicit. */
+   grupă; se salvează ce e ASCUNS, ca o activitate nouă dintr-un import să apară implicit.
+   Excepție: tutoriatele seriei sunt ASCUNSE implicit (sunt multe și opționale), deci la ele se
+   salvează ce e ALES. În afară, ambele apar ca un singur set de chei ascunse. */
 
-export type Categorie = 'optionale' | 'facultative' | 'limbi'
+export type Categorie = 'optionale' | 'facultative' | 'limbi' | 'tutoriate'
 
 export const CATEGORII: { id: Categorie; titlu: string }[] = [
   { id: 'optionale', titlu: 'Opționale' },
   { id: 'facultative', titlu: 'Facultative' },
   { id: 'limbi', titlu: 'Limbi străine' },
+  { id: 'tutoriate', titlu: 'Tutoriate' },
 ]
 
 const faraDiacritice = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /* Categoria unei activități, după pachetul care o deține; null = nu e dintr-un pachet. */
 export function categorie(a: Activitate): Categorie | null {
+  if (a.pentru_tip === 'tutoriat') return 'tutoriate'
   if (a.pentru_tip !== 'optional') return null
   const p = faraDiacritice(a.pentru)
   if (p.includes('limbi')) return 'limbi'
@@ -30,10 +34,11 @@ export function categorie(a: Activitate): Categorie | null {
 export const cheie = (a: Activitate) => [a.materie, a.tip ?? '', a.zi, a.inceput, a.sfarsit, a.semigrupa ?? ''].join('|')
 
 const CHEIE_STOCARE = (slug: string) => `orar:ascunse:${slug}`
+const CHEIE_TUTORIATE = (slug: string) => `orar:tutoriate:${slug}`
 
-function citeste(slug: string): Set<string> {
+function citeste(cheieStocare: string): Set<string> {
   try {
-    const v = localStorage.getItem(CHEIE_STOCARE(slug))
+    const v = localStorage.getItem(cheieStocare)
     const lista = v ? JSON.parse(v) : []
     return new Set(Array.isArray(lista) ? lista.filter((x) => typeof x === 'string') : [])
   } catch {
@@ -41,25 +46,44 @@ function citeste(slug: string): Set<string> {
   }
 }
 
-function scrie(slug: string, ascunse: Set<string>) {
+function scrie(cheieStocare: string, chei: Set<string>) {
   try {
-    if (ascunse.size) localStorage.setItem(CHEIE_STOCARE(slug), JSON.stringify([...ascunse]))
-    else localStorage.removeItem(CHEIE_STOCARE(slug))
+    if (chei.size) localStorage.setItem(cheieStocare, JSON.stringify([...chei]))
+    else localStorage.removeItem(cheieStocare)
   } catch {
     /* fără stocare: alegerile țin doar cât e deschisă pagina */
   }
 }
 
-export function usePersonalizare(slug: string) {
-  const [ascunse, setAscunseState] = useState<Set<string>>(() => citeste(slug))
-  useEffect(() => setAscunseState(citeste(slug)), [slug])
+export function usePersonalizare(slug: string, activitati: Activitate[]) {
+  const [ascunseSalvate, setAscunseSalvate] = useState<Set<string>>(() => citeste(CHEIE_STOCARE(slug)))
+  const [tutoriateAlese, setTutoriateAlese] = useState<Set<string>>(() => citeste(CHEIE_TUTORIATE(slug)))
+  useEffect(() => {
+    setAscunseSalvate(citeste(CHEIE_STOCARE(slug)))
+    setTutoriateAlese(citeste(CHEIE_TUTORIATE(slug)))
+  }, [slug])
+
+  const tutoriate = useMemo(
+    () => new Set(activitati.filter((a) => categorie(a) === 'tutoriate').map(cheie)),
+    [activitati],
+  )
+  // ce e ascuns acum: alegerile salvate + tutoriatele nebifate
+  const ascunse = useMemo(() => {
+    const n = new Set(ascunseSalvate)
+    tutoriate.forEach((k) => tutoriateAlese.has(k) || n.add(k))
+    return n
+  }, [ascunseSalvate, tutoriate, tutoriateAlese])
 
   const setAscunse = useCallback(
     (nou: Set<string>) => {
-      scrie(slug, nou)
-      setAscunseState(new Set(nou))
+      const alese = new Set([...tutoriate].filter((k) => !nou.has(k)))
+      const restul = new Set([...nou].filter((k) => !tutoriate.has(k)))
+      scrie(CHEIE_STOCARE(slug), restul)
+      scrie(CHEIE_TUTORIATE(slug), alese)
+      setAscunseSalvate(restul)
+      setTutoriateAlese(alese)
     },
-    [slug],
+    [slug, tutoriate],
   )
 
   const vizibila = useCallback((a: Activitate) => categorie(a) === null || !ascunse.has(cheie(a)), [ascunse])
@@ -275,7 +299,7 @@ function Meniu({ titlu, materii, culori, ascunse, slug, onAplica }: {
                         </span>
                         <span className="min-w-0 text-sm leading-tight">
                           <span className="block font-semibold text-ink">
-                            {a.tip ?? m}
+                            {a.pentru_tip === 'tutoriat' ? a.pentru : a.tip ?? m}
                             {a.semigrupa && <span className="ml-2 text-gold">{a.semigrupa.replace('_', ' ')}</span>}
                             {a.frecventa && <span className="ml-2 text-gold">{a.frecventa === 'SI' ? 'impar' : 'par'}</span>}
                           </span>

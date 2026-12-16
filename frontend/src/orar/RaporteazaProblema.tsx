@@ -39,7 +39,8 @@ export function RaporteazaProblema({ context, slug, activitati, logat }: {
 
   const optiuni = useMemo(
     () =>
-      [...activitati].sort(
+      // tutoriatele nu sunt ore din orar (ID negativ): sesizarea se leagă doar de ore
+      activitati.filter((a) => a.id > 0).sort(
         (a, b) => ORDINE_ZILE.indexOf(a.zi) - ORDINE_ZILE.indexOf(b.zi) || a.inceput.localeCompare(b.inceput),
       ),
     [activitati],

@@ -13,6 +13,7 @@ import { CalendarView } from '../calendar/CalendarView'
 import { CalendarAdminView } from '../admin/calendar/CalendarAdminView'
 import { SaliAdminView } from '../admin/sali/SaliAdminView'
 import { LibereView } from '../orar/LibereView'
+import { TutoriateView } from '../orar/TutoriateView'
 import type { Tab } from '../orar/Cautare'
 import { Footer } from './Footer'
 import { ADMIN_NAV, AdminPanel, AdminTabs, deschise, navPentru, type AdminView } from './AdminPanel'
@@ -56,7 +57,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
   const mainCollapsed = adminOpen ? adminCollapsed : collapsed
   const ruta = useRuta()
   const main = useRef<HTMLElement>(null)
-  const TITLURI = { acasa: 'Prima pagină', grupe: 'Grupe', grupa: 'Orarul grupei', sala: 'Orarul sălii', profesor: 'Orarul profesorului', profesori: 'Profesori', sali: 'Săli', libere: 'Săli libere', 'orarul-meu': 'Orarul meu', calendar: 'Calendar ASMI' }
+  const TITLURI = { acasa: 'Prima pagină', grupe: 'Grupe', grupa: 'Orarul grupei', sala: 'Orarul sălii', profesor: 'Orarul profesorului', profesori: 'Profesori', sali: 'Săli', libere: 'Săli libere', 'orarul-meu': 'Orarul meu', calendar: 'Calendar ASMI', tutoriate: 'Tutoriate' }
   const titlu = adminOpen ? (ADMIN_NAV.find((n) => n.id === view)?.label ?? 'Panou admin') : TITLURI[ruta.pagina]
   useEffect(() => {
     document.title = `${titlu} · Orarul Sălilor`
@@ -88,6 +89,8 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
         return <SaliView />
       case 'libere':
         return <LibereView params={ruta.params} />
+      case 'tutoriate':
+        return <TutoriateView />
       default:
         return <Landing tab={(ruta.params.get('tab') as Tab | null) ?? undefined} />
     }

@@ -14,6 +14,8 @@ const ETICHETE: Record<Context, string> = { grupa: 'Orarul grupei', sala: 'Oraru
 
 /* `meu`: afișat în „Orarul meu” (antet propriu; semigrupa se schimbă pe cont, nu prin URL).
    `logat`: pe pagina unei grupe apare „Setează ca grupa mea”. */
+const FARA_ACTIVITATI: Activitate[] = []
+
 export function OrarView({ context, slug, semigrupa, meu, logat }: {
   context: Context
   slug: string
@@ -24,7 +26,7 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   const url = `/api/orar/${context}/${encodeURIComponent(slug)}${semigrupa ? `?semigrupa=${encodeURIComponent(semigrupa)}` : ''}`
   const { data, eroare } = useApi<Orar>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
-  const { ascunse, setAscunse, vizibila } = usePersonalizare(slug)
+  const { ascunse, setAscunse, vizibila } = usePersonalizare(slug, data?.activitati ?? FARA_ACTIVITATI)
   // culorile vin din tot orarul, ca să nu se schimbe când ascunzi materii
   const culori = useMemo(() => culoriMaterii(data?.activitati ?? []), [data])
   const afisate = useMemo(

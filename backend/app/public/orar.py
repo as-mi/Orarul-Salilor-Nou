@@ -6,12 +6,14 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import or_, select, union
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import Session, aliased
 
 from ..db.engine import get_db
 from ..db.interogari import calendar_academic, perioada_efectiva
-from ..db.models import Grupa, Materie, Ora, OraGrupa, OraProfesor, Perioada, Profesor, RezervareSala, Sala
+from ..db.models import (
+    Grupa, Materie, Ora, OraGrupa, OraProfesor, Perioada, Profesor, RezervareSala, Sala, Tutoriat,
+)
 from ..db.vocabular import ZILE
 from ..domain.calendar import Public, rezervare_acopera, vede
 from ..domain.saptamani import CalendarAcademic, Saptamana, se_tine
@@ -109,17 +111,77 @@ def _activitati(db: Session, p: Perioada, conditie, curenta: Saptamana | None) -
     ]
 
 
-def _raspuns(db: Session, p: Perioada, titlu: str, subtitlu: str, conditie, extra: dict | None = None) -> dict:  # noqa: ANN001
+def _eticheta_tutoriat(t: Tutoriat) -> str:
+    serii = t.serii.split(",")
+    return f"Tutoriat {t.specializare} " + (f"seria {serii[0]}" if len(serii) == 1 else f"seriile {', '.join(serii)}")
+
+
+def _tutoriate(db: Session, p: Perioada, conditie, curenta: Saptamana | None) -> list[dict]:  # noqa: ANN001
+    """Tutoriatele semestrului, în forma activităților din orar (`pentru_tip` = „tutoriat”).
+    ID-ul e negativ: nu e o oră din ORA (sesizările se leagă doar de ore)."""
+    rows = db.execute(
+        select(Tutoriat, Sala)
+        .outerjoin(Sala, Sala.id_sala == Tutoriat.id_sala)
+        .where(Tutoriat.an_univ == p.an_univ, Tutoriat.semestru == p.semestru, conditie)
+        .order_by(Tutoriat.ora_inceput)
+    ).all()
+    return [
+        {
+            "id": -t.id_tutoriat,
+            "zi": t.zi_saptamana,
+            "inceput": _hm(t.ora_inceput),
+            "sfarsit": _hm(t.ora_sfarsit),
+            "materie": t.materie,
+            "denumire": None,
+            "tip": "tutoriat",
+            "profesor": None,
+            "profesor_slug": None,
+            "profesori": [],
+            "sala": s.nume if s else None,
+            "sala_slug": s.slug if s else None,
+            "frecventa": None,
+            "saptamani": None,
+            "semigrupa": None,
+            "pentru": _eticheta_tutoriat(t),
+            "pentru_tip": "tutoriat",
+            # se țin în fiecare săptămână didactică
+            "se_tine": None if curenta is None else True,
+        }
+        for t, s in rows
+    ]
+
+
+def _raspuns(
+    db: Session, p: Perioada, titlu: str, subtitlu: str, conditie, extra: dict | None = None,  # noqa: ANN001
+    conditie_tutoriate=None,  # noqa: ANN001
+) -> dict:
     cal = calendar_academic(db)
     curenta = _saptamana_curenta(cal, p, date.today())
+    activitati = _activitati(db, p, conditie, curenta)
+    if conditie_tutoriate is not None:
+        activitati += _tutoriate(db, p, conditie_tutoriate, curenta)
+        activitati.sort(key=lambda a: a["inceput"])
     return {
         "perioada": {"an": p.an_univ, "semestru": p.semestru},
         "titlu": titlu,
         "subtitlu": subtitlu,
         "saptamana_curenta": _saptamana_info(curenta),
-        "activitati": _activitati(db, p, conditie, curenta),
+        "activitati": activitati,
         **(extra or {}),
     }
+
+
+def _conditie_serii(serii: list[Grupa]):  # noqa: ANN202
+    """Tutoriatele care vizează una dintre serii (aceeași specializare, numărul în SERII)."""
+    from sqlalchemy import false
+
+    conditii = [
+        (Tutoriat.specializare == s.specializare)
+        & func.concat(",", Tutoriat.serii, ",").contains(f",{s.nume.rsplit(' ', 1)[-1]},")
+        for s in serii
+        if s.specializare
+    ]
+    return or_(*conditii) if conditii else false()
 
 
 @router.get("/optiuni")
@@ -194,7 +256,11 @@ def orar_grupa(slug: str, semigrupa: str | None = None, db: Session = Depends(ge
     if g.an_studiu:
         sub += f" · anul {g.an_studiu}"
     semigr = sorted(noduri[i].nume.rsplit(" ", 1)[-1] for i in copii if noduri[i].tip == "semigrupa")
-    return _raspuns(db, p, g.nume, sub, conditie, {"semigrupe": semigr, "semigrupa": semigrupa})
+    serii = [noduri[i] for i in vizibile if noduri[i].tip == "serie"]
+    return _raspuns(
+        db, p, g.nume, sub, conditie, {"semigrupe": semigr, "semigrupa": semigrupa},
+        conditie_tutoriate=_conditie_serii(serii),
+    )
 
 
 @router.get("/sala/{slug}")
@@ -205,7 +271,10 @@ def orar_sala(slug: str, request: Request, db: Session = Depends(get_db)) -> dic
         raise HTTPException(404, "sala nu există")
     tip = {"fizica": "sală", "externa": "locație externă", "virtuala": "online"}[s.tip]
     sub = tip + (f" · {s.nr_locuri} locuri" if s.nr_locuri else "")
-    return _raspuns(db, p, s.nume, sub, Ora.id_sala == s.id_sala, {"rezervari": _rezervari_sala(request, db, s)})
+    return _raspuns(
+        db, p, s.nume, sub, Ora.id_sala == s.id_sala, {"rezervari": _rezervari_sala(request, db, s)},
+        conditie_tutoriate=Tutoriat.id_sala == s.id_sala,
+    )
 
 
 def _rezervari_sala(request: Request, db: Session, s: Sala) -> list[dict]:
@@ -238,7 +307,11 @@ def orar_profesor(slug: str, db: Session = Depends(get_db)) -> dict:
     return _raspuns(db, p, pr.nume, pr.titlu or "profesor", conditie)
 
 
-def _durata(o: Ora) -> float:
+def _tutoriate_semestru(p: Perioada):  # noqa: ANN202
+    return select(Tutoriat).where(Tutoriat.an_univ == p.an_univ, Tutoriat.semestru == p.semestru)
+
+
+def _durata(o: Ora | Tutoriat) -> float:
     a = datetime.combine(date.min, o.ora_inceput)
     b = datetime.combine(date.min, o.ora_sfarsit)
     return (b - a).seconds / 3600
@@ -251,6 +324,8 @@ def sali(db: Session = Depends(get_db)) -> dict:
     ore: dict[int, float] = {}
     for o in db.scalars(select(Ora).where(Ora.id_perioada == p.id_perioada, Ora.id_sala.isnot(None))):
         ore[o.id_sala] = ore.get(o.id_sala, 0) + _durata(o) * (0.5 if o.frecventa else 1)
+    for t in db.scalars(_tutoriate_semestru(p).where(Tutoriat.id_sala.isnot(None))):
+        ore[t.id_sala] = ore.get(t.id_sala, 0) + _durata(t)
     rezultat = [
         {
             "slug": s.slug,
@@ -311,6 +386,15 @@ def sali_libere(
         ):
             if se_tine(o.frecventa, o.saptamani, sapt):
                 ocupate.add(o.id_sala)
+        for t in db.scalars(
+            _tutoriate_semestru(p).where(
+                Tutoriat.zi_saptamana == zi,
+                Tutoriat.id_sala.isnot(None),
+                Tutoriat.ora_inceput < b,
+                Tutoriat.ora_sfarsit > a,
+            )
+        ):
+            ocupate.add(t.id_sala)
     # rezervările din panoul de admin (și cele ale evenimentelor din calendar) contează și în vacanță
     for r in db.scalars(
         select(RezervareSala).where(
@@ -336,3 +420,17 @@ def sali_libere(
         "libere": libere,
         "ocupate": len(ocupate),
     }
+
+
+@router.get("/tutoriate")
+def tutoriate(db: Session = Depends(get_db)) -> dict:
+    """Tutoriatele semestrului afișat, pe specializări și serii."""
+    p = perioada_efectiva(db)
+    if p is None:
+        return {"perioada": None, "domenii": DOMENII, "tutoriate": []}
+    cal = calendar_academic(db)
+    curenta = _saptamana_curenta(cal, p, date.today())
+    lista = _tutoriate(db, p, Tutoriat.id_tutoriat.isnot(None), curenta)
+    ordine = {z: i for i, z in enumerate(ZILE)}
+    lista.sort(key=lambda a: (a["pentru"], ordine.get(a["zi"], 9), a["inceput"]))
+    return {"perioada": {"an": p.an_univ, "semestru": p.semestru}, "domenii": DOMENII, "tutoriate": lista}

@@ -10,6 +10,7 @@ from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .interfata import FisierInterfata, TemaInterfata
 from .orar import Ora, OraGrupa, OraProfesor
 from .sesizari import Sesizare
+from .tutoriate import Tutoriat
 from .timp import AncoraSaptamana, Setare, StructuraAn, SursaOrar, VersiuneOrar
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "OraGrupa",
     "OraProfesor",
     "Perioada",
+    "Tutoriat",
     "PermisiuneModel",
     "RezervarePublic",
     "RezervareSala",

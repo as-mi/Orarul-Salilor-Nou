@@ -53,6 +53,8 @@ FELURI_SURSA = ("csv", "web")
 
 #: Starea unei citiri din site-ul FMI (CITIRE_WEB).
 STARI_CITIRE = ("asteapta", "ruleaza", "gata", "esuat")
+#: Felul unui rând citit: activitate din orarul grupelor sau ședință de tutoriat.
+FELURI_RAND = ("orar", "tutoriat")
 
 #: Numerotarea academică are cel mult atâtea săptămâni pe semestru.
 SAPTAMANI_PE_SEMESTRU = 14
