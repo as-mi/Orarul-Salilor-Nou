@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { useApi } from '../lib/http'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { Buton, Camp, INPUT, SeIncarca } from '../components/ui'
-import type { Optiuni } from './api'
+import type { Optiuni, SaliLibere } from './api'
 
 export type Tab = 'grupe' | 'sali' | 'fereastra' | 'profesori'
 
@@ -255,25 +255,75 @@ function TabFereastra() {
   const [data, setData] = useState(`${acum.getFullYear()}-${pad(acum.getMonth() + 1)}-${pad(acum.getDate())}`)
   const [de, setDe] = useState(`${pad(Math.min(acum.getHours(), 22))}:00`)
   const [pana, setPana] = useState(`${pad(Math.min(acum.getHours() + 1, 23))}:00`)
+  // rezultatele apar pe loc, lângă buton; schimbarea unui câmp le ascunde, ca să nu rămână
+  // afișate săli pentru alt interval decât cel din câmpuri
+  const [cautare, setCautare] = useState<string | null>(null)
+  const rez = useApi<SaliLibere>(cautare)
   const invalid = !data || !de || !pana || de >= pana
+  const schimba = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value)
+    setCautare(null)
+  }
   return (
-    <Formular buton="Caută săli libere" coloane={3} disabled={invalid} onSubmit={() => navigheaza(linkRuta('libere', null, { data, de, pana }))}>
+    <Formular
+      buton="Caută săli libere"
+      coloane={3}
+      disabled={invalid}
+      onSubmit={() => setCautare(`/api/orar/sali-libere?${new URLSearchParams({ data, de_la: de, pana_la: pana })}`)}
+      extra={cautare && <RezultatLibere rez={rez.data} eroare={rez.eroare} />}
+    >
       <div className="min-w-0">
         <Camp eticheta="Data">
-          <input type="date" className={INPUT} value={data} onChange={(e) => setData(e.target.value)} required />
+          <input type="date" className={INPUT} value={data} onChange={schimba(setData)} required />
         </Camp>
       </div>
       <div className="min-w-0">
         <Camp eticheta="De la">
-          <input type="time" step={900} className={INPUT} value={de} onChange={(e) => setDe(e.target.value)} required />
+          <input type="time" step={900} className={INPUT} value={de} onChange={schimba(setDe)} required />
         </Camp>
       </div>
       <div className="min-w-0">
         <Camp eticheta="Până la" ajutor={de && pana && de >= pana ? 'după ora de început' : undefined}>
-          <input type="time" step={900} className={INPUT} value={pana} onChange={(e) => setPana(e.target.value)} required />
+          <input type="time" step={900} className={INPUT} value={pana} onChange={schimba(setPana)} required />
         </Camp>
       </div>
     </Formular>
+  )
+}
+
+/* Sălile libere, scurt: câte sunt, săptămâna, apoi câte un link spre orarul fiecărei săli. */
+function RezultatLibere({ rez, eroare }: { rez: SaliLibere | null; eroare: string | null }) {
+  if (eroare) return <p className="text-sm text-coral">{eroare}</p>
+  if (!rez) return <p className="text-sm text-ink-muted">Se caută…</p>
+  const sapt = rez.nedidactica
+    ? `zi fără activitate didactică${rez.perioada_zilei ? ` (${rez.perioada_zilei})` : ''}`
+    : rez.saptamana
+      ? `săpt. ${rez.saptamana.numar}, ${rez.saptamana.paritate === 'SI' ? 'impară' : 'pară'}${rez.saptamana.exact ? '' : ' (aprox.)'}`
+      : 'săptămână necunoscută: orele din două în două săptămâni sunt socotite ocupate'
+  return (
+    <div aria-live="polite">
+      <p className="text-sm text-ink-muted">
+        <span className={rez.libere.length ? 'text-grass' : 'text-gold'}>
+          {rez.libere.length === 0 ? 'Nicio sală liberă' : `${rez.libere.length} ${rez.libere.length === 1 ? 'sală liberă' : 'săli libere'}`}
+        </span>{' '}
+        · {sapt}
+      </p>
+      {rez.libere.length > 0 && (
+        <ul className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+          {rez.libere.map((s) => (
+            <li key={s.slug}>
+              <a
+                href={linkRuta('sala', s.slug)}
+                title={s.nr_locuri ? `${s.nr_locuri} locuri` : undefined}
+                className="pixel-frame-flat block bg-surface-2 px-2 py-1 text-sm text-ink [--px-c:var(--color-grass)] hover:text-accent"
+              >
+                {s.nume}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
