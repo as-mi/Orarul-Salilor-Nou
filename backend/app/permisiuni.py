@@ -57,6 +57,10 @@ ETICHETE = {
 #: Rolurile locale care se dau din panou. „admin” vine doar din SSO.
 ROLURI_LOCALE = ("student", "voluntar", "profesor")
 
+#: Rolul de realm dat de SSO oricărui email @asmi.ro verificat (csv-role-mapper din SSO-ASMI,
+#: linia `*@asmi.ro,voluntar`). Un cont „student” care îl are devine „voluntar” la conectare.
+ROL_REALM_VOLUNTAR = "voluntar"
+
 assert set(ETICHETE) == set(CHEI_PERMISIUNE), "ETICHETE trebuie să acopere CHEI_PERMISIUNE"
 assert set(ROLURI_CLIENT.values()) <= set(CHEI_PERMISIUNE)
 assert all(set(v) <= set(CHEI_PERMISIUNE) for v in ROLURI_REALM_PERMISIUNI.values())

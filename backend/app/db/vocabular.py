@@ -116,7 +116,9 @@ TIPURI_PUBLIC = ("conectati", "an", "terminal", "rol")
 
 #: Rolurile Keycloak propuse în formular, cu eticheta lor; adminul poate scrie și altele.
 ROLURI_CALENDAR = {
-    "asmi-member": "Voluntari ASMI",
+    #: dat de SSO oricărui email @asmi.ro verificat
+    "voluntar": "Voluntari ASMI",
+    "asmi-member": "Membri ASMI",
     "decanat": "Decanat",
 }
 
