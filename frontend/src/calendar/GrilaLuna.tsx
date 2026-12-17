@@ -27,6 +27,7 @@ export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
     if (deschis) setDetalii(luna.evenimente.find((e) => String(e.id) === deschis) ?? null)
   }, [deschis, luna])
   const [ziDeschisa, setZiDeschisa] = useState<string | null>(null)
+  const [trecute, setTrecute] = useState(false)
   const deschide = (e: Eveniment) => (onEveniment ? onEveniment(e) : setDetalii(e))
   const azi_ = azi()
   const zile = zileIntre(luna.start, luna.sfarsit)
@@ -98,9 +99,14 @@ export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
         ))}
       </div>
 
-      {/* telefon: agenda lunii */}
+      {/* telefon: agenda lunii; în luna curentă, de azi încolo (zilele trecute, la cerere) */}
       <div className="space-y-3 md:hidden">
-        {zile.filter((zi) => inLuna(zi) && (dinZi(zi).length > 0 || zi === azi_)).map((zi) => (
+        {luna.luna === azi_.slice(0, 7) && !trecute && zile.some((zi) => inLuna(zi) && zi < azi_ && dinZi(zi).length > 0) && (
+          <button type="button" onClick={() => setTrecute(true)} className="min-h-11 text-sm text-accent underline decoration-dotted underline-offset-4">
+            Arată și zilele trecute ale lunii
+          </button>
+        )}
+        {zile.filter((zi) => inLuna(zi) && (trecute || luna.luna !== azi_.slice(0, 7) || zi >= azi_) && (dinZi(zi).length > 0 || zi === azi_)).map((zi) => (
           <section key={zi} className="pixel-frame bg-surface p-3">
             <h3 className={`hud mb-2 text-xs ${zi === azi_ ? 'text-accent' : 'text-ink-muted'}`}>
               {dataLunga(zi)}
@@ -173,12 +179,20 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
       onClick={onClick}
       title={`${e.titlu} · ${interval(e)}`}
       style={{ borderLeftColor: c }}
-      className={`pointer-events-auto flex w-full items-center gap-1.5 border-l-[3px] bg-canvas text-left text-ink hover:bg-navy ${
-        mare ? 'min-h-11 px-3 py-2 text-base' : 'px-1.5 py-0.5 text-xs'
+      className={`pointer-events-auto flex w-full gap-1.5 border-l-[3px] bg-canvas text-left text-ink hover:bg-navy ${
+        mare ? 'min-h-11 items-start gap-2.5 px-3 py-2 text-base' : 'items-center px-1.5 py-0.5 text-xs'
       }`}
     >
       {ora && <span className="shrink-0 font-mono text-ink-muted">{ora}</span>}
-      <span className="min-w-0 flex-1 truncate">{e.titlu}</span>
+      {mare ? (
+        /* agenda de pe telefon: titlul întreg și, dedesubt, locul */
+        <span className="min-w-0 flex-1">
+          <span className="block break-words">{e.titlu}</span>
+          {locScurt(e) && <span className="block truncate text-sm text-ink-muted">{locScurt(e)}</span>}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{e.titlu}</span>
+      )}
       {!e.public && (
         <span className="shrink-0 font-mono text-[0.65rem] text-ink-muted" title="Privat">
           ◆

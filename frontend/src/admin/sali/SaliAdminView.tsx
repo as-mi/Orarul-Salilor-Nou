@@ -80,7 +80,7 @@ function SaliBlocate({ sali, onSala }: { sali: SalaAdmin[]; onSala: (s: SalaAdmi
           <input className={INPUT} placeholder="caută o sală…" value={filtru} onChange={(e) => setFiltru(e.target.value)} />
         </label>
         {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
-        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-1 lg:grid-cols-3">
           {lista.map((s) => (
             <li key={s.id}>
               <button
@@ -88,7 +88,7 @@ function SaliBlocate({ sali, onSala }: { sali: SalaAdmin[]; onSala: (s: SalaAdmi
                 role="switch"
                 aria-checked={s.blocata}
                 onClick={() => void comuta(s)}
-                className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left ${s.blocata ? 'bg-navy' : 'bg-canvas hover:bg-surface-2'}`}
+                className={`flex min-h-11 w-full items-center gap-2 px-2 py-2 text-left sm:gap-3 sm:px-3 ${s.blocata ? 'bg-navy' : 'bg-canvas hover:bg-surface-2'}`}
               >
                 <span
                   aria-hidden
@@ -98,8 +98,8 @@ function SaliBlocate({ sali, onSala }: { sali: SalaAdmin[]; onSala: (s: SalaAdmi
                 >
                   <span className={`h-3.5 w-3.5 ${s.blocata ? 'bg-void' : 'bg-ink-muted'}`} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-base text-ink">{s.nume}</span>
-                <span className={`text-xs ${s.blocata ? 'text-coral' : 'text-ink-muted'}`}>{s.blocata ? 'blocată' : 'disponibilă'}</span>
+                <span className={`min-w-0 flex-1 truncate text-sm sm:text-base ${s.blocata ? 'text-coral sm:text-ink' : 'text-ink'}`}>{s.nume}</span>
+                <span className={`hidden text-xs sm:inline ${s.blocata ? 'text-coral' : 'text-ink-muted'}`}>{s.blocata ? 'blocată' : 'disponibilă'}</span>
               </button>
             </li>
           ))}

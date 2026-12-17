@@ -16,8 +16,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import Base, check_in
 
 GRUP = "abonamente"
-#: Orarele care se pot exporta (ca în `/api/orar/<context>/<slug>`), plus „Orarul meu”.
-CONTEXTE = ("grupa", "sala", "profesor", "meu")
+#: Orarele care se pot exporta (ca în `/api/orar/<context>/<slug>`), plus „Orarul meu” și
+#: Calendarul ASMI (`asmi`, cu varianta în SLUG: public / voluntari / cddd).
+CONTEXTE = ("grupa", "sala", "profesor", "meu", "asmi")
 
 
 class AbonamentCalendar(Base):
@@ -43,7 +44,8 @@ class AbonamentCalendar(Base):
     toata_ziua: Mapped[bool] = mapped_column(
         "TOATA_ZIUA", Boolean, nullable=False, default=False, server_default=false()
     )
-    #: Doar pentru „Orarul meu”: contul al cărui orar personalizat îl întoarce feed-ul.
+    #: „Orarul meu”: contul al cărui orar personalizat îl întoarce feed-ul; Calendarul ASMI pe rol:
+    #: contul al cărui rol se reverifică la fiecare cerere.
     id_user: Mapped[int | None] = mapped_column(
         "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), index=True
     )

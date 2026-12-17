@@ -1,3 +1,4 @@
+import { ChevronIcon } from './icons'
 import { useEffect, useState } from 'react'
 import type { ProfesorRef } from '../lib/api'
 import { api, useApi } from '../lib/http'
@@ -135,6 +136,9 @@ export function AdminUsers() {
 
 function CardCont({ u, r, onSalveaza }: { u: Cont; r: Raspuns; onSalveaza: (p: Promise<Cont>) => Promise<void> }) {
   const [alegeProfesor, setAlegeProfesor] = useState(false)
+  // telefon: permisiunile (o listă lungă pe fiecare cont) stau strânse până le deschizi
+  const [permisiuni, setPermisiuni] = useState(false)
+  const active = r.chei.filter(({ cheie }) => u.e_admin || u.din_sso.includes(cheie) || u.acordate.includes(cheie)).length
   // cât timp pleacă o modificare, cardul e blocat: următoarea pornește de la răspunsul ei
   const [salveaza, setSalveaza] = useState(false)
   const eu = r.eu === u.id
@@ -218,8 +222,20 @@ function CardCont({ u, r, onSalveaza }: { u: Cont; r: Raspuns; onSalveaza: (p: P
           )}
         </div>
 
-        <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-xs font-semibold text-ink">Permisiuni</legend>
+        <button
+          type="button"
+          onClick={() => setPermisiuni((d) => !d)}
+          aria-expanded={permisiuni}
+          aria-controls={`permisiuni-${u.id}`}
+          className="flex min-h-11 items-center justify-between gap-3 bg-surface-2 px-3 text-left text-sm md:hidden"
+        >
+          <span>
+            Permisiuni <span className="text-ink-muted">· {active} din {r.chei.length}</span>
+          </span>
+          <ChevronIcon className={`h-3 w-3 shrink-0 ${permisiuni ? '-rotate-90' : 'rotate-90'}`} />
+        </button>
+        <fieldset id={`permisiuni-${u.id}`} className={`min-w-0 ${permisiuni ? '' : 'hidden'} md:block`}>
+          <legend className="mb-1.5 hidden text-xs font-semibold text-ink md:block">Permisiuni</legend>
           {eu && <p className="mb-2 text-xs text-ink-muted">Contul propriu îl modifică alt cont.</p>}
           {protejat && !eu && <p className="mb-2 text-xs text-ink-muted">Contul acesta îl modifică doar un admin.</p>}
           <ul className="grid gap-1 sm:grid-cols-2">

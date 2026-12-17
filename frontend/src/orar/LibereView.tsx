@@ -18,7 +18,15 @@ export function LibereView({ params }: { params: URLSearchParams }) {
       titlu="Săli libere"
       descriere={data && `${ZILE_AFISARE[data.zi]}, ${dataRo(data.data)}, ${data.de_la}–${data.pana_la}`}
     >
-      {!data_ && <Mesaj ton="avertisment">Alege o dată și un interval din tabul Fereastră.</Mesaj>}
+      {!data_ && (
+        <Mesaj ton="avertisment">
+          Alege o dată și un interval în{' '}
+          <a href={linkRuta('acasa', null, { tab: 'fereastra' })} className="underline decoration-dotted underline-offset-4">
+            Săli disponibile
+          </a>
+          .
+        </Mesaj>
+      )}
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
       {data_ && !data && !eroare && <SeIncarca />}
       {data && (

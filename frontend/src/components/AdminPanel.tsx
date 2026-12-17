@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { poate, type UserInfo } from '../lib/api'
-import { AlertIcon, CalendarIcon, CheckIcon, CloseIcon, DatabaseIcon, GridIcon, LockIcon, PeopleIcon, RoomIcon, SettingsIcon, UploadIcon, WandIcon } from './icons'
+import { AlertIcon, CalendarIcon, CheckIcon, ChevronIcon, CloseIcon, DatabaseIcon, GridIcon, LockIcon, PeopleIcon, RoomIcon, SettingsIcon, UploadIcon, WandIcon } from './icons'
 
 export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'sesizari' | 'interfata'
 
@@ -95,37 +95,78 @@ export function AdminPanel({ nav, view, onSelectView, onClose }: Props) {
   )
 }
 
-/* Telefon: bandă de taburi sub bara de sus, derulabilă orizontal. */
+/* Telefon: sub bara de sus, secțiunea curentă; un tap deschide lista tuturor secțiunilor
+   (o bandă derulabilă ascundea majoritatea lor). */
 export function AdminTabs({ nav, view, onSelectView, onClose }: Props) {
+  const [deschis, setDeschis] = useState(false)
+  const curenta = nav.find((n) => n.id === view)
+  useEffect(() => {
+    if (!deschis) return
+    const tasta = (e: KeyboardEvent) => e.key === 'Escape' && setDeschis(false)
+    document.addEventListener('keydown', tasta)
+    return () => document.removeEventListener('keydown', tasta)
+  }, [deschis])
+
   return (
-    <div className="flex shrink-0 items-center border-b-[3px] border-line bg-surface md:hidden">
-      <nav className="flex min-w-0 flex-1 gap-2 overflow-x-auto px-3 py-2" aria-label="Navigare panou admin">
-        {nav.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => !item.blocat && onSelectView(item.id)}
-            disabled={!!item.blocat}
-            title={item.blocat ? `${item.label}: ${item.blocat}` : undefined}
-            aria-current={view === item.id ? 'page' : undefined}
-            className={`flex h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium ${
-              view === item.id ? ACTIV : INACTIV
-            }`}
+    <div className="relative shrink-0 border-b-[3px] border-line bg-surface md:hidden">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={() => setDeschis((d) => !d)}
+          aria-expanded={deschis}
+          aria-controls="sectiuni-admin"
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-4 text-left"
+        >
+          <span className="hud shrink-0 text-[0.65rem] text-gold">Admin</span>
+          <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center text-accent">{curenta?.icon}</span>
+            <span className="truncate">{curenta?.label ?? 'Alege o secțiune'}</span>
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-ink-muted">
+            {deschis ? 'Închide' : 'Secțiuni'}
+            <ChevronIcon className={`h-3 w-3 ${deschis ? '-rotate-90' : 'rotate-90'}`} />
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex w-12 shrink-0 items-center justify-center border-l-[3px] border-line text-ink-muted hover:text-gold"
+          aria-label="Închide panoul admin"
+        >
+          <CloseIcon className="h-4 w-4" />
+        </button>
+      </div>
+      {deschis && (
+        <>
+          <div className="fixed inset-0 z-30 bg-void/70" aria-hidden="true" onClick={() => setDeschis(false)} />
+          <nav
+            id="sectiuni-admin"
+            aria-label="Navigare panou admin"
+            className="absolute inset-x-0 top-full z-40 grid max-h-[70dvh] grid-cols-2 gap-2 overflow-y-auto border-b-[3px] border-line bg-surface p-3"
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
-            {item.scurt}
-            {item.blocat && <Lacat text={item.blocat} />}
-          </button>
-        ))}
-      </nav>
-      <button
-        type="button"
-        onClick={onClose}
-        className="flex h-11 w-11 shrink-0 items-center justify-center border-l-[3px] border-line text-ink-muted hover:text-gold"
-        aria-label="Închide panoul admin"
-      >
-        <CloseIcon className="h-4 w-4" />
-      </button>
+            {nav.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.blocat) return
+                  onSelectView(item.id)
+                  setDeschis(false)
+                }}
+                disabled={!!item.blocat}
+                aria-current={view === item.id ? 'page' : undefined}
+                className={`relative flex min-h-12 items-center gap-2 px-3 text-left text-sm font-medium ${view === item.id ? ACTIV : `bg-surface-2 ${INACTIV}`}`}
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
+                <span className="min-w-0">
+                  <span className="block leading-tight">{item.label}</span>
+                  {item.blocat && <span className="block text-xs text-ink-muted">{item.blocat}</span>}
+                </span>
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
     </div>
   )
 }

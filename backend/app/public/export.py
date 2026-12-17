@@ -294,6 +294,13 @@ def feed_abonament(fisier: str, request: Request, db: Session = Depends(get_db))
     ab = db.scalar(select(AbonamentCalendar).where(AbonamentCalendar.token == token))
     if ab is None:
         raise HTTPException(404, "abonamentul nu există")
+    if ab.context == "asmi":  # Calendarul ASMI, nu un orar
+        from .export_calendar_asmi import feed
+
+        continut, nume = feed(db, ab)
+        ab.citit_la = datetime.now()
+        db.commit()
+        return _raspuns_ics(continut, nume, atasament=False)
     c = CerereExport(
         context=ab.context, slug=ab.slug, semigrupa=ab.semigrupa,  # type: ignore[arg-type]
         ascunse=json.loads(ab.ascunse), tutoriate_alese=json.loads(ab.tutoriate_alese), toata_ziua=ab.toata_ziua,

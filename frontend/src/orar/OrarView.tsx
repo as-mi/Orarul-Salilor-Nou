@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { ChevronIcon } from '../components/icons'
 import { api, useApi } from '../lib/http'
 import { linkRuta, type Pagina as P } from '../lib/ruta'
 import { Buton, Insigna, Mesaj, Pagina, SeIncarca } from '../components/ui'
@@ -33,6 +34,8 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   const { data, setData, eroare } = useApi<Orar | OrarulMeu>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
   const [meniu, setMeniu] = useState<Categorie | null>(null)
+  // telefon: filtrele stau strânse sub un buton, ca orarul să înceapă sus pe ecran
+  const [filtreDeschise, setFiltreDeschise] = useState(false)
 
   // „Orarul meu”: alegerile se salvează pe cont, iar răspunsul înlocuiește orarul afișat
   const orarMeu = meu && data && 'lipsa' in data ? data : null
@@ -102,7 +105,25 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
           {meu?.antet}
           {orarMeu && <PanouMeu ed={editare} orar={orarMeu} ascunse={ascunse} />}
           {eroareCont && <Mesaj ton="eroare">{eroareCont}</Mesaj>}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <button
+            type="button"
+            onClick={() => setFiltreDeschise((d) => !d)}
+            aria-expanded={filtreDeschise}
+            aria-controls="filtre-orar"
+            className="flex min-h-11 w-full items-center justify-between gap-3 bg-surface-2 px-3 text-left text-sm md:hidden"
+          >
+            <span className="min-w-0 truncate">
+              <span className="text-ink">Filtre</span>
+              <span className="text-ink-muted">
+                {' · '}
+                {[semigrupa ? semigrupa.replace('_', ' ') : data.semigrupe?.length ? 'toată grupa' : null, filtre.find((f) => f.id === activ)?.t.toLowerCase()]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            <ChevronIcon className={`h-3 w-3 shrink-0 ${filtreDeschise ? '-rotate-90' : 'rotate-90'}`} />
+          </button>
+          <div id="filtre-orar" className={`${filtreDeschise ? 'flex' : 'hidden'} flex-wrap items-center gap-x-6 gap-y-3 md:flex`}>
             {data.semigrupe && data.semigrupe.length > 0 && (
               <Segmente
                 eticheta="Semigrupa"

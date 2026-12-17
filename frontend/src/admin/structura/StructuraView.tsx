@@ -104,7 +104,7 @@ function ImportCsv({ an, onImportat }: { an: string; onImportat: (s: Structura) 
       }
     >
       <p className="mb-3 text-sm text-ink-muted">
-        Un rând pe perioadă: <code className="font-mono text-ink">fel;semestru;nume;inceput;sfarsit;saptamana;pentru</code>.
+        Un rând pe perioadă: <code className="break-all font-mono text-ink">fel;semestru;nume;inceput;sfarsit;saptamana;pentru</code>.
         Felul e <code className="font-mono text-ink">didactica</code>, <code className="font-mono text-ink">vacanta</code>,{' '}
         <code className="font-mono text-ink">sesiune</code>, <code className="font-mono text-ink">restante</code>,{' '}
         <code className="font-mono text-ink">licenta</code> sau <code className="font-mono text-ink">liber</code>; datele

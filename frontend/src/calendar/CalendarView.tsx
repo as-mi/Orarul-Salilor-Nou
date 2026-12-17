@@ -4,6 +4,7 @@ import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
 import { Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
+import { ExportaCalendar } from './ExportaCalendar'
 import { Fereastra } from './Fereastra'
 import { DetaliiEveniment } from './GrilaLuna'
 import { GrilaLuna } from './GrilaLuna'
@@ -43,7 +44,7 @@ export function CalendarView({ params, logat }: { params: URLSearchParams; logat
         </Mesaj>
       )}
       {luna === lunaCurenta() && <Urmeaza luna={data} />}
-      <NavLuna luna={luna} onLuna={mergi} />
+      <NavLuna luna={luna} onLuna={mergi} extra={<ExportaCalendar />} />
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
       {!data ? <SeIncarca /> : <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} />}
     </Pagina>
@@ -70,14 +71,15 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
           azi
         </button>
       )}
-      {extra && <div className="ml-auto">{extra}</div>}
+      {extra && <div className="basis-full md:ml-auto md:basis-auto">{extra}</div>}
     </div>
   )
 }
 
 const URMEAZA = 5
 
-/* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă. */
+/* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă.
+   Doar pe ecranele late: pe telefon, agenda lunii începe oricum de azi. */
 function Urmeaza({ luna }: { luna: Luna | null }) {
   const urmatoarea = useApi<Luna>(`/api/calendar?luna=${adaugaLuna(lunaCurenta(), 1)}`)
   const [deschis, setDeschis] = useState<Eveniment | null>(null)
@@ -89,7 +91,7 @@ function Urmeaza({ luna }: { luna: Luna | null }) {
     .slice(0, URMEAZA)
   if (evs.length === 0) return null
   return (
-    <section className="pixel-frame bg-surface p-3" aria-labelledby="urmeaza">
+    <section className="pixel-frame hidden bg-surface p-3 md:block" aria-labelledby="urmeaza">
       <h2 id="urmeaza" className="hud mb-2 text-xs text-ink-muted">
         Urmează
       </h2>
