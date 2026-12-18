@@ -30,6 +30,30 @@ export const ADMIN_NAV: NavItem[] = [
   { id: 'schema', label: 'Schema bazei de date', scurt: 'Schema', icon: <DatabaseIcon className="h-4 w-4" />, acces: (u) => u.e_admin },
 ]
 
+/* Adresa fiecărei secțiuni: /panou-admin (Overview) și /panou-admin/<segment>. */
+const SEGMENTE: Record<AdminView, string> = {
+  overview: '',
+  citire: 'citire-orar',
+  sesizari: 'sesizari',
+  sali: 'sali',
+  structura: 'structura-anului',
+  calendar: 'calendar',
+  users: 'utilizatori',
+  interfata: 'interfata',
+  incarcare: 'incarcare-orar',
+  generator: 'generator',
+  schema: 'schema',
+}
+
+export const linkAdmin = (v: AdminView) => (SEGMENTE[v] ? `/panou-admin/${SEGMENTE[v]}` : '/panou-admin')
+
+/* Secțiunea dintr-o adresă; null = segment necunoscut. Fără segment: Overview. */
+export function sectiuneDin(segment: string | null): AdminView | null {
+  if (!segment) return 'overview'
+  const gasit = (Object.entries(SEGMENTE) as [AdminView, string][]).find(([, s]) => s === segment)
+  return gasit ? gasit[0] : null
+}
+
 /* Secțiunile pe care le vede un cont (și cele blocate, afișate cu lacăt). */
 export const navPentru = (u: UserInfo | null) => (u ? ADMIN_NAV.filter((n) => n.acces(u)) : [])
 
@@ -39,8 +63,29 @@ export const deschise = (nav: NavItem[]) => nav.filter((n) => !n.blocat)
 type Props = {
   nav: NavItem[]
   view: AdminView
-  onSelectView: (v: AdminView) => void
   onClose: () => void
+}
+
+/* O intrare din meniu: link spre secțiune (se poate deschide și în altă filă) sau, blocată, un buton dezactivat. */
+function Intrare({ item, activ, className, onClick, children }: {
+  item: NavItem
+  activ: boolean
+  className: string
+  onClick?: () => void
+  children: ReactNode
+}) {
+  if (item.blocat) {
+    return (
+      <button type="button" disabled title={`${item.label}: ${item.blocat}`} className={className}>
+        {children}
+      </button>
+    )
+  }
+  return (
+    <a href={linkAdmin(item.id)} aria-current={activ ? 'page' : undefined} onClick={onClick} className={className}>
+      {children}
+    </a>
+  )
 }
 
 function Lacat({ text }: { text: string }) {
@@ -57,7 +102,7 @@ const ACTIV = 'pixel-frame-flat bg-accent font-semibold text-void [--px-c:var(--
 const INACTIV = 'text-ink-muted hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-ink-muted'
 
 /* Desktop: coloană lângă sidebar. Pe telefon e înlocuită de <AdminTabs />. */
-export function AdminPanel({ nav, view, onSelectView, onClose }: Props) {
+export function AdminPanel({ nav, view, onClose }: Props) {
   return (
     <aside className="hidden w-[240px] shrink-0 flex-col border-r-[3px] border-line bg-surface md:flex">
       <div className="flex h-14 shrink-0 items-center justify-between border-b-[3px] border-line px-4">
@@ -74,13 +119,10 @@ export function AdminPanel({ nav, view, onSelectView, onClose }: Props) {
 
       <nav className="shrink-0 space-y-2 px-3 py-4" aria-label="Navigare panou admin">
         {nav.map((item) => (
-          <button
+          <Intrare
             key={item.id}
-            type="button"
-            onClick={() => !item.blocat && onSelectView(item.id)}
-            disabled={!!item.blocat}
-            title={item.blocat ? `${item.label}: ${item.blocat}` : undefined}
-            aria-current={view === item.id ? 'page' : undefined}
+            item={item}
+            activ={view === item.id}
             className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-sm font-medium ${
               view === item.id ? ACTIV : INACTIV
             }`}
@@ -88,7 +130,7 @@ export function AdminPanel({ nav, view, onSelectView, onClose }: Props) {
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
             {item.label}
             {item.blocat && <Lacat text={item.blocat} />}
-          </button>
+          </Intrare>
         ))}
       </nav>
     </aside>
@@ -97,7 +139,7 @@ export function AdminPanel({ nav, view, onSelectView, onClose }: Props) {
 
 /* Telefon: sub bara de sus, secțiunea curentă; un tap deschide lista tuturor secțiunilor
    (o bandă derulabilă ascundea majoritatea lor). */
-export function AdminTabs({ nav, view, onSelectView, onClose }: Props) {
+export function AdminTabs({ nav, view, onClose }: Props) {
   const [deschis, setDeschis] = useState(false)
   const curenta = nav.find((n) => n.id === view)
   useEffect(() => {
@@ -145,16 +187,11 @@ export function AdminTabs({ nav, view, onSelectView, onClose }: Props) {
             className="absolute inset-x-0 top-full z-40 grid max-h-[70dvh] grid-cols-2 gap-2 overflow-y-auto border-b-[3px] border-line bg-surface p-3"
           >
             {nav.map((item) => (
-              <button
+              <Intrare
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.blocat) return
-                  onSelectView(item.id)
-                  setDeschis(false)
-                }}
-                disabled={!!item.blocat}
-                aria-current={view === item.id ? 'page' : undefined}
+                item={item}
+                activ={view === item.id}
+                onClick={() => setDeschis(false)}
                 className={`relative flex min-h-12 items-center gap-2 px-3 text-left text-sm font-medium ${view === item.id ? ACTIV : `bg-surface-2 ${INACTIV}`}`}
               >
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
@@ -162,7 +199,7 @@ export function AdminTabs({ nav, view, onSelectView, onClose }: Props) {
                   <span className="block leading-tight">{item.label}</span>
                   {item.blocat && <span className="block text-xs text-ink-muted">{item.blocat}</span>}
                 </span>
-              </button>
+              </Intrare>
             ))}
           </nav>
         </>
