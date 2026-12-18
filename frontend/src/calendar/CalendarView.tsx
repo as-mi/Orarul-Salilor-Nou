@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useApi } from '../lib/http'
+import { poate, type UserInfo } from '../lib/api'
+import { EvenimentNou } from '../admin/calendar/CalendarAdminView'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
-import { Mesaj, Pagina, SeIncarca } from '../components/ui'
+import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
 import { ExportaCalendar } from './ExportaCalendar'
 import { Fereastra } from './Fereastra'
@@ -13,11 +15,19 @@ const LUNA = /^\d{4}-\d{2}$/
 
 /* Pagina publică /calendar?luna=2026-11[&e=12]. Evenimentele private apar doar celor din grupurile
    lor (anul și specializarea din „Orarul meu”, rolurile din contul ASMI); serverul face filtrarea.
-   `e` deschide direct un eveniment (linkul „Copiază linkul”). */
-export function CalendarView({ params, logat }: { params: URLSearchParams; logat: boolean }) {
+   `e` deschide direct un eveniment (linkul „Copiază linkul”).
+   Cine poate adăuga evenimente (CDDD, permisiunea `evenimente`) alege o zi din grilă și apasă
+   „Adaugă eveniment”, sub „Exportă calendarul”: același formular ca în panou. */
+export function CalendarView({ params, user }: { params: URLSearchParams; user: UserInfo | null }) {
+  const logat = !!user
   const ceruta = params.get('luna') ?? ''
   const luna = LUNA.test(ceruta) ? ceruta : lunaCurenta()
-  const { data, eroare } = useApi<Luna>(`/api/calendar?luna=${luna}`)
+  const { data, eroare, reincarca } = useApi<Luna>(`/api/calendar?luna=${luna}`)
+  const planifica = poate(user, 'evenimente')
+  const [ales, setAles] = useState<string | null>(null)
+  const [nou, setNou] = useState<string | null>(null)
+  // ziua aleasă ține de luna afișată; altfel azi (în luna curentă) sau prima zi a lunii
+  const zi = ales?.startsWith(luna) ? ales : luna === lunaCurenta() ? azi() : `${luna}-01`
   const deschis = params.get('e')
   const mergi = (l: string) => navigheaza(linkRuta('calendar', null, { luna: l === lunaCurenta() ? null : l }), { inlocuieste: true })
   const inchide = () => navigheaza(linkRuta('calendar', null, { luna: luna === lunaCurenta() ? null : luna }), { inlocuieste: true })
@@ -44,12 +54,46 @@ export function CalendarView({ params, logat }: { params: URLSearchParams; logat
         </Mesaj>
       )}
       {luna === lunaCurenta() && <Urmeaza luna={data} />}
-      <NavLuna luna={luna} onLuna={mergi} extra={<ExportaCalendar />} />
+      <NavLuna
+        luna={luna}
+        onLuna={mergi}
+        extra={
+          planifica ? (
+            /* telefon și tabletă: unul sub altul, pe toată lățimea; desktop: unul după altul */
+            <div className="grid gap-2 @2xl:grid-flow-col @2xl:items-start @2xl:gap-3">
+              <ExportaCalendar />
+              <Buton varianta="primar" className="w-full" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
+                + Adaugă eveniment
+                <span className="font-normal opacity-80">· {ziScurta(zi)}</span>
+              </Buton>
+            </div>
+          ) : (
+            <ExportaCalendar />
+          )
+        }
+      />
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
-      {!data ? <SeIncarca /> : <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} />}
+      {!data ? (
+        <SeIncarca />
+      ) : (
+        <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} {...(planifica ? { ales: zi, onAlege: setAles } : {})} />
+      )}
+      {planifica && (
+        <EvenimentNou
+          zi={nou}
+          onInchide={() => setNou(null)}
+          onSalvat={() => {
+            setNou(null)
+            reincarca()
+          }}
+        />
+      )}
     </Pagina>
   )
 }
+
+/* „18 dec.” */
+const ziScurta = (zi: string) => new Date(`${zi}T12:00`).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' })
 
 /* ‹ Noiembrie 2026 › · azi */
 export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: string) => void; extra?: ReactNode }) {

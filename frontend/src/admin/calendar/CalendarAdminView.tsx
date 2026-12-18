@@ -112,6 +112,19 @@ export function CalendarAdminView() {
   )
 }
 
+/* „Adaugă eveniment” din calendarul public, pentru cine are permisiunea `evenimente` (CDDD):
+   același formular ca în panou, pe ziua aleasă. Opțiunile se cer doar când se deschide. */
+export function EvenimentNou({ zi, onInchide, onSalvat }: { zi: string | null; onInchide: () => void; onSalvat: () => void }) {
+  const optiuni = useApi<Optiuni>(zi ? '/api/admin/calendar/optiuni' : null)
+  return (
+    <Fereastra lata titlu="Eveniment nou" deschisa={zi !== null} onInchide={onInchide}>
+      {zi && optiuni.eroare && <Mesaj ton="eroare">{optiuni.eroare}</Mesaj>}
+      {zi && !optiuni.data && !optiuni.eroare && <SeIncarca />}
+      {zi && optiuni.data && <FormularEveniment key={zi} initiala={goala(zi)} o={optiuni.data} onGata={onSalvat} />}
+    </Fereastra>
+  )
+}
+
 function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiuni; onGata: () => void }) {
   const [f, setF] = useState(initiala)
   const [eroare, setEroare] = useState<string | null>(null)

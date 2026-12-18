@@ -69,10 +69,10 @@ export function ExportaCalendar() {
   /* pe rândul lunii (vezi `NavLuna`): când încape alături, în dreapta, cu meniul și panoul deschise
      spre stânga; altfel dedesubt, pe toată lățimea */
   return (
-    <div ref={cutie} className="flex flex-col gap-2 @2xl:items-end">
+    <div ref={cutie} className="flex flex-col gap-2">
       <div className="relative">
         <Buton
-          className="w-full @2xl:w-auto"
+          className="w-full"
           onClick={() => {
             setAbonament(null)
             setDeschis((d) => !d)
@@ -140,7 +140,7 @@ export function ExportaCalendar() {
         )}
       </div>
       {mesaj && (
-        <span role="status" className={`text-xs @2xl:max-w-xs @2xl:text-right ${mesaj.ton === 'ok' ? 'text-grass' : 'text-coral'}`}>
+        <span role="status" className={`text-xs @2xl:max-w-xs @2xl:self-end @2xl:text-right ${mesaj.ton === 'ok' ? 'text-grass' : 'text-coral'}`}>
           {mesaj.text}
         </span>
       )}

@@ -83,7 +83,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
       case 'profesori':
         return <ProfesoriView />
       case 'calendar':
-        return <CalendarView params={ruta.params} logat={!!user} />
+        return <CalendarView params={ruta.params} user={user} />
       case 'orarul-meu':
         return <OrarulMeuView user={user} loading={loading} />
       case 'sali':

@@ -13,10 +13,13 @@ const PE_ZI = 3
 /* Grila unei luni, ca în calendarul de pe site-ul vechi, dar în stilul pixel:
    coloana „Săpt.” cu numărul academic (bară accent pe săptămânile impare), Lu–Du,
    weekend nuanțat, ziua de azi marcată. Pe telefon devine o listă pe zile.
-   `onZi` (admin) face zilele clicabile; click pe eveniment → `onEveniment` sau detaliile lui. */
-export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
+   `onZi` (admin) face zilele clicabile; click pe eveniment → `onEveniment` sau detaliile lui.
+   `onAlege` (calendarul public, pentru cine poate adăuga evenimente): click pe o zi o alege, `ales`. */
+export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onInchis }: {
   luna: Luna
   onZi?: (zi: string) => void
+  ales?: string | null
+  onAlege?: (zi: string) => void
   onEveniment?: (e: Eveniment) => void
   /* id-ul evenimentului de deschis (din linkul „?e=12”) */
   deschis?: string | null
@@ -58,12 +61,19 @@ export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
             {zile.slice(r * 7, r * 7 + 7).map((zi) => {
               const evs = dinZi(zi)
               const weekend = ziSaptamana(zi) >= 5
-              const Celula = onZi ? 'button' : 'div'
+              const Celula = onZi || onAlege ? 'button' : 'div'
+              const eAleasa = !!onAlege && zi === ales
               return (
                 <div key={zi} className={`relative min-h-28 border-l-2 border-line ${weekend ? 'bg-canvas/60' : ''} ${inLuna(zi) ? '' : 'opacity-45'}`}>
                   <Celula
-                    {...(onZi ? { type: 'button' as const, onClick: () => onZi(zi), 'aria-label': `Eveniment nou, ${dataLunga(zi)}` } : {})}
-                    className={`absolute inset-0 ${onZi ? 'hover:bg-surface-2/70 focus-visible:bg-surface-2/70' : ''}`}
+                    {...(onZi
+                      ? { type: 'button' as const, onClick: () => onZi(zi), 'aria-label': `Eveniment nou, ${dataLunga(zi)}` }
+                      : onAlege
+                        ? { type: 'button' as const, onClick: () => onAlege(zi), 'aria-pressed': eAleasa, 'aria-label': `Alege ${dataLunga(zi)}` }
+                        : {})}
+                    className={`absolute inset-0 ${onZi || onAlege ? 'hover:bg-surface-2/70 focus-visible:bg-surface-2/70' : ''} ${
+                      eAleasa ? 'bg-accent/10 outline outline-[3px] -outline-offset-[3px] outline-accent' : ''
+                    }`}
                   />
                   <div className="pointer-events-none relative p-1.5">
                     <span
@@ -107,10 +117,20 @@ export function GrilaLuna({ luna, onZi, onEveniment, deschis, onInchis }: {
           </button>
         )}
         {zile.filter((zi) => inLuna(zi) && (trecute || luna.luna !== azi_.slice(0, 7) || zi >= azi_) && (dinZi(zi).length > 0 || zi === azi_)).map((zi) => (
-          <section key={zi} className="pixel-frame bg-surface p-3">
-            <h3 className={`hud mb-2 text-xs ${zi === azi_ ? 'text-accent' : 'text-ink-muted'}`}>
-              {dataLunga(zi)}
-              {zi === azi_ && ' · azi'}
+          <section key={zi} className={`pixel-frame bg-surface p-3 ${onAlege && zi === ales ? '[--px-c:var(--color-accent)]' : ''}`}>
+            <h3 className={`hud mb-2 text-xs ${zi === azi_ || (onAlege && zi === ales) ? 'text-accent' : 'text-ink-muted'}`}>
+              {onAlege ? (
+                <button type="button" onClick={() => onAlege(zi)} aria-pressed={zi === ales} className="min-h-9 text-left">
+                  {dataLunga(zi)}
+                  {zi === azi_ && ' · azi'}
+                  {zi === ales && ' · aleasă'}
+                </button>
+              ) : (
+                <>
+                  {dataLunga(zi)}
+                  {zi === azi_ && ' · azi'}
+                </>
+              )}
             </h3>
             {dinZi(zi).length === 0 ? (
               <p className="text-sm text-ink-muted">Niciun eveniment.</p>
