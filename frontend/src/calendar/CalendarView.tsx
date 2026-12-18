@@ -56,22 +56,31 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
   const buton =
     'pixel-frame pixel-press flex h-11 w-11 items-center justify-center bg-surface-2 text-ink-muted hover:text-accent hover:[--px-c:var(--color-accent)]'
   return (
+    /* `@container`: butonul din `extra` stă pe rândul lunii doar dacă rândul e destul de lat (≥ 42rem);
+       altfel trece dedesubt, pe toată lățimea — nu rămâne singur, înghesuit într-un colț */
+    <div className="@container">
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" onClick={() => onLuna(adaugaLuna(luna, -1))} className={buton} aria-label="Luna trecută">
-        <ChevronIcon className="h-4 w-4 rotate-180" />
-      </button>
-      <h2 className="pixel-title min-w-48 text-center text-2xl text-ink" aria-live="polite">
-        {titluLuna(luna)}
-      </h2>
-      <button type="button" onClick={() => onLuna(adaugaLuna(luna, 1))} className={buton} aria-label="Luna viitoare">
-        <ChevronIcon className="h-4 w-4" />
-      </button>
-      {luna !== lunaCurenta() && (
-        <button type="button" onClick={() => onLuna(lunaCurenta())} className="text-sm text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong">
-          azi
+      {/* luna: pe rând îngust, pe toată lățimea (ca butonul de dedesubt), cu săgețile la margini */}
+      <div className="flex w-full items-center gap-3 @2xl:w-auto">
+        <button type="button" onClick={() => onLuna(adaugaLuna(luna, -1))} className={buton} aria-label="Luna trecută">
+          <ChevronIcon className="h-4 w-4 rotate-180" />
         </button>
-      )}
-      {extra && <div className="basis-full md:ml-auto md:basis-auto">{extra}</div>}
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-3 @2xl:min-w-48 @2xl:flex-none">
+          <h2 className="pixel-title text-center text-2xl text-ink" aria-live="polite">
+            {titluLuna(luna)}
+          </h2>
+          {luna !== lunaCurenta() && (
+            <button type="button" onClick={() => onLuna(lunaCurenta())} className="text-sm text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong">
+              azi
+            </button>
+          )}
+        </div>
+        <button type="button" onClick={() => onLuna(adaugaLuna(luna, 1))} className={buton} aria-label="Luna viitoare">
+          <ChevronIcon className="h-4 w-4" />
+        </button>
+      </div>
+      {extra && <div className="basis-full @2xl:ml-auto @2xl:basis-auto">{extra}</div>}
+    </div>
     </div>
   )
 }

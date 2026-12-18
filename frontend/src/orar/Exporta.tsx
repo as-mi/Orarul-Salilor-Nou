@@ -245,7 +245,7 @@ export function PanouAbonament({ abonament, copiat, onCopiaza, cand, nota, dreap
   abonament: Abonament
   copiat: boolean
   onCopiaza: () => void
-  /* butonul e în dreapta paginii (pe ecranele late): panoul se deschide spre stânga */
+  /* butonul e în dreapta rândului când încape (container query @2xl): panoul se deschide spre stânga */
   dreapta?: boolean
   /* când se actualizează: „când se schimbă orarul” */
   cand: string
@@ -255,7 +255,7 @@ export function PanouAbonament({ abonament, copiat, onCopiaza, cand, nota, dreap
     <div
       role="dialog"
       aria-label="Abonare la calendar"
-      className={`pixel-frame absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 bg-surface p-4 ${dreapta ? 'md:left-auto md:right-0' : ''}`}
+      className={`pixel-frame absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 bg-surface p-4 ${dreapta ? '@2xl:left-auto @2xl:right-0' : ''}`}
     >
       <p className="text-sm text-ink">
         Abonează-te la <span className="text-gold">{abonament.nume}</span>: calendarul se actualizează singur {cand}.
