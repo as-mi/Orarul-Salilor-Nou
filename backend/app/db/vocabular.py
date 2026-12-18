@@ -55,6 +55,9 @@ FELURI_SURSA = ("csv", "web")
 STARI_CITIRE = ("asteapta", "ruleaza", "gata", "esuat")
 #: Felul unui rând citit: activitate din orarul grupelor sau ședință de tutoriat.
 FELURI_RAND = ("orar", "tutoriat")
+#: Câmpurile unui rând citit din care învață memoria corecturilor (CORECTURA_OCR). Ziua și
+#: orele nu: țin de poziția celulei în tabel, nu de textul citit.
+CAMPURI_INVATATE = ("formatiune", "materie", "profesor", "sala", "tip", "frecventa", "saptamani", "semigrupa", "sectiune")
 
 #: Numerotarea academică are cel mult atâtea săptămâni pe semestru.
 SAPTAMANI_PE_SEMESTRU = 14

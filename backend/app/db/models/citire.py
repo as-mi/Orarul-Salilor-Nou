@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, false
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, check_in
-from ..vocabular import FELURI_RAND, STARI_CITIRE
+from ..vocabular import CAMPURI_INVATATE, FELURI_RAND, STARI_CITIRE
 
 GRUP = "citire"
 
@@ -84,3 +84,34 @@ class CitireRand(Base):
     pagina: Mapped[str] = mapped_column("PAGINA", String(80), nullable=False, default="")
     confirmat: Mapped[bool] = mapped_column("CONFIRMAT", Boolean, nullable=False, default=False, server_default=false())
     omis: Mapped[bool] = mapped_column("OMIS", Boolean, nullable=False, default=False, server_default=false())
+    #: Ce a dat citirea automată (OCR, vocabular, orarul profesorilor), înaintea memoriei
+    #: corecturilor și a oricărei corecturi a adminului. JSON: câmpurile din CAMPURI_INVATATE plus
+    #: `nesigure` (listă). La „Aplică”, diferența față de rândul final e ce învață memoria.
+    citit: Mapped[str | None] = mapped_column("CITIT", Text)
+    #: Câmpurile completate sau confirmate de memoria corecturilor, separate prin virgulă.
+    invatate: Mapped[str] = mapped_column("INVATATE", String(120), nullable=False, default="", server_default="")
+
+
+class CorecturaOcr(Base):
+    """Memoria corecturilor: ce a citit OCR-ul și ce a rămas după verificare, la importul unei
+    citiri. Un rând pe (citire, câmp, citit, corect, context), cu de câte ori a apărut acolo.
+    `corect == citit` înseamnă o valoare nesigură confirmată ca atare."""
+
+    __tablename__ = "CORECTURA_OCR"
+    __table_args__ = (
+        UniqueConstraint("ID_CITIRE", "CAMP", "CITIT", "CORECT", "CONTEXT"),
+        check_in("CAMP", CAMPURI_INVATATE, "camp"),
+        {"info": {"grup": GRUP}},
+    )
+
+    id_corectura: Mapped[int] = mapped_column("ID_CORECTURA", Integer, primary_key=True)
+    id_citire: Mapped[int] = mapped_column(
+        "ID_CITIRE", Integer, ForeignKey("CITIRE_WEB.ID_CITIRE", ondelete="CASCADE"), nullable=False, index=True
+    )
+    camp: Mapped[str] = mapped_column("CAMP", String(16), nullable=False)
+    citit: Mapped[str] = mapped_column("CITIT", String(200), nullable=False, index=True)
+    corect: Mapped[str] = mapped_column("CORECT", String(200), nullable=False)
+    #: Pentru profesor, materia rândului (`Popescu A` la BD e altcineva decât la Algebră); altfel gol.
+    context: Mapped[str] = mapped_column("CONTEXT", String(200), nullable=False, default="", server_default="")
+    nr: Mapped[int] = mapped_column("NR", Integer, nullable=False, default=1)
+    invatat_la: Mapped[datetime] = mapped_column("INVATAT_LA", DateTime, nullable=False)

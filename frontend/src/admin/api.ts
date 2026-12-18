@@ -70,6 +70,8 @@ export type RezultatImport = {
     materii_noi: number
   }
   avertismente: number
+  /* citirea web: câte corecturi a învățat memoria din import (null = n-a mers) */
+  invatate?: number | null
   /* doar la citirile de pe site */
   locuri?: { completate: number; adaugate: string[] } | null
   tutoriate_aplicate?: number | null
@@ -201,6 +203,27 @@ export type RandCitit = {
   pagina: string
   confirmat: boolean
   omis: boolean
+  /* câmpurile completate sau confirmate de memoria corecturilor */
+  invatate: string[]
+}
+
+/* Memoria corecturilor: ce a învățat citirea din importurile trecute. */
+export type CorecturaInvatata = {
+  camp: string
+  citit: string
+  corect: string
+  aparitii: number
+  citiri: number
+  /* greutatea pentru o citire nouă în perioada `tinta` (declin în timp × relevanța perioadei) */
+  greutate: number
+  /* „2026-2027 · sem. 1”, cele mai noi primele */
+  perioade: string[]
+  ultima: string | null
+}
+export type MemorieCorecturi = {
+  tinta: { an: string; semestru: number } | null
+  corecturi: CorecturaInvatata[]
+  confirmari: number
 }
 
 export type CoadaCitire = {

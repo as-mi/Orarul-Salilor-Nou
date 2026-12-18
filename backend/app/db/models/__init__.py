@@ -4,7 +4,7 @@ from .generator import (
     GenPlasare, GenRulare, GenVarianta, PachetConfig,
 )
 from .calendar import Eveniment, EvenimentPublic, RezervarePublic, RezervareSala
-from .citire import CitireRand, CitireWeb
+from .citire import CitireRand, CitireWeb, CorecturaOcr
 from .conturi import OraAdaugata, PermisiuneModel, SsoSesiune, User
 from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .interfata import FisierInterfata, TemaInterfata
@@ -34,6 +34,7 @@ __all__ = [
     "AncoraSaptamana",
     "CitireRand",
     "CitireWeb",
+    "CorecturaOcr",
     "Grupa",
     "Materie",
     "Ora",

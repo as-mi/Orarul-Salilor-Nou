@@ -15,16 +15,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..citire_web import site_fmi
 from ..citire_web.csv_din_citire import csv_din_randuri
 from ..citire_web.linkuri import valideaza_link
+from ..citire_web.memorie import Observatie, Tinta, invata, relevanta
 from ..citire_web.worker import director_citire, etape_citire
 from ..db.engine import get_db
-from ..db.models import CitireRand, CitireWeb
+from ..db.models import CitireRand, CitireWeb, CorecturaOcr
 from ..domain.an_universitar import valideaza_an
 from ..importuri.csv_orar import Problema, construieste_plan
 from ..importuri.tutoriate import aplica_tutoriate, completeaza_locuri, planifica_tutoriate, sali_din_tabel
@@ -71,6 +72,8 @@ def _rand_json(r: CitireRand) -> dict:
         "pagina": r.pagina,
         "confirmat": r.confirmat,
         "omis": r.omis,
+        # câmpurile completate sau confirmate din corecturile de la importurile trecute
+        "invatate": [x for x in r.invatate.split(",") if x],
     }
 
 
@@ -347,6 +350,16 @@ def aplica(id_citire: int, db: Session = Depends(get_db)) -> dict:
     plan_tut = planifica_tutoriate(_randuri(db, c.id_citire))
     amprenta = hashlib.sha256(text.encode()).hexdigest()
     rezultat = aplica_plan(db, plan, c.an_univ, c.semestru, c.url_grupe, amprenta, text, fel="web")
+    # Orarul a intrat: ce a corectat adminul pe rândurile importate rămâne în memoria corecturilor,
+    # pentru citirile următoare. Un eșec aici nu strică importul.
+    try:
+        invatate = invata(db, c.id_citire, _randuri(db, c.id_citire))
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        log.exception("citirea %s: memoria corecturilor nu s-a actualizat", c.id_citire)
+        invatate = None
+    rezultat = {**rezultat, "invatate": invatate}
     # Orarul e deja salvat (aplica_plan face commit); urmează sălile din tabel și tutoriatele.
     # Dacă pasul ăsta cade, orarul rămâne aplicat și adminul află ce n-a mers, nu un 500.
     try:
@@ -362,3 +375,71 @@ def aplica(id_citire: int, db: Session = Depends(get_db)) -> dict:
             "detaliile sunt în jurnalul serverului). Poți încerca din nou „Aplică”.",
         }
     return {**rezultat, **_extra(c, plan_tut), "locuri": locuri, "tutoriate_aplicate": tutoriate}
+
+
+# ---------------------------------------------------------------- memoria corecturilor
+
+
+@router.get("/citire-web-memorie", dependencies=INCARCARE)
+def memorie(db: Session = Depends(get_db)) -> dict:
+    """Ce a învățat citirea din importuri: perechile citit → corect, adunate peste citiri, cu
+    greutatea lor pentru o citire nouă în perioada ultimei citiri (vezi `memorie.relevanta`).
+    Confirmările (o valoare nesigură lăsată așa) apar cu `corect == citit`."""
+    ultima = db.scalars(select(CitireWeb).order_by(CitireWeb.creat_la.desc(), CitireWeb.id_citire.desc()).limit(1)).first()
+    tinta = Tinta(ultima.an_univ, ultima.semestru, datetime.now()) if ultima else None
+    rows = db.execute(
+        select(
+            CorecturaOcr.camp, CorecturaOcr.citit, CorecturaOcr.corect, CorecturaOcr.context, CorecturaOcr.nr,
+            CorecturaOcr.id_citire, CitireWeb.an_univ, CitireWeb.semestru, CitireWeb.creat_la, CorecturaOcr.invatat_la,
+        ).join(CitireWeb, CitireWeb.id_citire == CorecturaOcr.id_citire)
+    ).all()
+    perechi: dict[tuple[str, str, str], dict] = {}
+    for *obs, invatat_la in rows:
+        o = Observatie(*obs)
+        x = perechi.setdefault((o.camp, o.citit, o.corect), {
+            "camp": o.camp, "citit": o.citit, "corect": o.corect, "aparitii": 0, "greutate": 0.0,
+            "_citiri": set(), "_perioade": set(), "_ultima": None,
+        })
+        x["aparitii"] += o.nr
+        x["greutate"] += o.nr * relevanta(o, tinta)
+        x["_citiri"].add(o.id_citire)
+        x["_perioade"].add((o.an_univ, o.semestru))
+        x["_ultima"] = max(filter(None, (x["_ultima"], invatat_la)), default=None)
+    corecturi = sorted(
+        (
+            {
+                **{k: v for k, v in x.items() if not k.startswith("_")},
+                "greutate": round(x["greutate"], 2),
+                "citiri": len(x["_citiri"]),
+                "perioade": [f"{an} · sem. {sem}" for an, sem in sorted(x["_perioade"], reverse=True)],
+                "ultima": x["_ultima"].isoformat(timespec="minutes") if x["_ultima"] else None,
+            }
+            for x in perechi.values()
+        ),
+        key=lambda x: (-x["greutate"], x["camp"], x["citit"]),
+    )
+    return {
+        "tinta": {"an": tinta.an_univ, "semestru": tinta.semestru} if tinta else None,
+        "corecturi": [x for x in corecturi if x["citit"] != x["corect"]],
+        "confirmari": sum(1 for x in corecturi if x["citit"] == x["corect"]),
+    }
+
+
+class UitaCorectura(BaseModel):
+    camp: str
+    citit: str
+    corect: str
+
+
+@router.post("/citire-web-memorie/uita", dependencies=INCARCARE)
+def uita(c: UitaCorectura, db: Session = Depends(get_db)) -> dict:
+    """Șterge o corectură învățată greșit (din toate citirile)."""
+    n = db.execute(
+        delete(CorecturaOcr).where(
+            CorecturaOcr.camp == c.camp, CorecturaOcr.citit == c.citit, CorecturaOcr.corect == c.corect
+        )
+    ).rowcount
+    db.commit()
+    if not n:
+        raise HTTPException(404, "corectura nu există")
+    return {"sterse": n}
