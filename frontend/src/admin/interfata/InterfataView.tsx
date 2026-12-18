@@ -216,9 +216,12 @@ function Cronologie({ teme }: { teme: Tema[] }) {
             </div>
           )
         })}
-        <div className="grid grid-cols-12 text-center text-[10px] text-ink-muted">
+        <div className="@container grid grid-cols-12 text-center text-xs text-ink-muted">
           {LUNI.map((l) => (
-            <span key={l}>{l}</span>
+            <span key={l} title={l}>
+              <span className="@md:hidden">{l[0].toUpperCase()}</span>
+              <span className="hidden @md:inline">{l}</span>
+            </span>
           ))}
         </div>
       </div>
@@ -291,37 +294,42 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
       {teme.length === 0 ? (
         <p className="text-sm text-ink-muted">Nicio temă încă: site-ul arată valurile și cerul cu stele.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="@container space-y-3">
           {teme.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-3 bg-surface-2 px-3 py-2">
-              <span className="h-3 w-3 shrink-0" style={{ background: CULORI[t.id % CULORI.length] }} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-ink">
-                  {t.nume} {t.anual && <Insigna>se repetă anual</Insigna>}{' '}
-                  {!t.activa && <Insigna ton="avertisment">oprită</Insigna>}
-                </div>
-                <div className="text-xs text-ink-muted">
-                  {ZONE[t.zona]} · {perioada(t)} ·{' '}
-                  {t.sursa === 'predefinit' && t.cheie_predefinita ? ETICHETE_PREDEFINITE[t.cheie_predefinita] : 'imagine încărcată'}
+            <li key={t.id} className="flex flex-col gap-3 bg-surface-2 px-3 py-3 @2xl:flex-row @2xl:items-center">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <span className="mt-1.5 h-3 w-3 shrink-0" style={{ background: CULORI[t.id % CULORI.length] }} aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-ink">
+                    <span>{t.nume}</span>
+                    {t.anual && <span className="whitespace-nowrap"><Insigna>se repetă anual</Insigna></span>}
+                    {!t.activa && <span className="whitespace-nowrap"><Insigna ton="avertisment">oprită</Insigna></span>}
+                  </div>
+                  <div className="text-xs leading-relaxed text-ink-muted">
+                    {ZONE[t.zona]} · {perioada(t)} ·{' '}
+                    {t.sursa === 'predefinit' && t.cheie_predefinita ? ETICHETE_PREDEFINITE[t.cheie_predefinita] : 'imagine încărcată'}
+                  </div>
                 </div>
               </div>
-              <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={t.activa}
+              <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 @2xl:flex">
+                <label className="mr-2 flex min-h-11 items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={t.activa}
+                    disabled={lucreaza === t.id}
+                    onChange={(e) => actiune(t, () => api.put(`/api/admin/interfata/${t.id}`, { ...corpTema(t), activa: e.target.checked }))}
+                  />
+                  activă
+                </label>
+                <Buton disabled={lucreaza === t.id} onClick={() => onEditeaza({ ...corpTema(t), id: t.id })}>Editează</Buton>
+                <Buton
+                  varianta="pericol"
                   disabled={lucreaza === t.id}
-                  onChange={(e) => actiune(t, () => api.put(`/api/admin/interfata/${t.id}`, { ...corpTema(t), activa: e.target.checked }))}
-                />
-                activă
-              </label>
-              <Buton disabled={lucreaza === t.id} onClick={() => onEditeaza({ ...corpTema(t), id: t.id })}>Editează</Buton>
-              <Buton
-                varianta="pericol"
-                disabled={lucreaza === t.id}
-                onClick={() => window.confirm(`Ștergi tema „${t.nume}”?`) && actiune(t, () => api.del(`/api/admin/interfata/${t.id}`))}
-              >
-                Șterge
-              </Buton>
+                  onClick={() => window.confirm(`Ștergi tema „${t.nume}”?`) && actiune(t, () => api.del(`/api/admin/interfata/${t.id}`))}
+                >
+                  Șterge
+                </Buton>
+              </div>
             </li>
           ))}
         </ul>
@@ -497,17 +505,21 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
         </div>
       </div>
       {eroare && <div className="mt-4"><Mesaj ton="eroare">{eroare}</Mesaj></div>}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Buton varianta="primar" disabled={salveaza} onClick={trimite}>{salveaza ? 'Se salvează…' : 'Salvează'}</Buton>
-        <Buton
-          onClick={() => {
-            previzualizeaza(publica)
-            onPrevizualizare()
-          }}
-        >
-          Previzualizează pe site
-        </Buton>
-        <Buton onClick={onRenunta}>Renunță</Buton>
+      {/* pe telefon: Salvează și Renunță unul lângă altul, previzualizarea pe tot rândul de dedesubt */}
+      <div className="@container mt-4">
+        <div className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap">
+          <Buton varianta="primar" disabled={salveaza} onClick={trimite}>{salveaza ? 'Se salvează…' : 'Salvează'}</Buton>
+          <Buton onClick={onRenunta}>Renunță</Buton>
+          <Buton
+            className="col-span-2"
+            onClick={() => {
+              previzualizeaza(publica)
+              onPrevizualizare()
+            }}
+          >
+            Previzualizează pe site
+          </Buton>
+        </div>
       </div>
     </Sectiune>
   )
