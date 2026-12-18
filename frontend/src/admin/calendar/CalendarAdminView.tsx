@@ -310,15 +310,29 @@ export function CalendarAdminView() {
   )
 }
 
-/* „Adaugă eveniment” din calendarul public, pentru cine are permisiunea `evenimente` (CDDD):
-   același formular ca în panou, pe ziua aleasă. Opțiunile se cer doar când se deschide. */
-export function EvenimentNou({ zi, onInchide, onSalvat }: { zi: string | null; onInchide: () => void; onSalvat: () => void }) {
-  const optiuni = useApi<Optiuni>(zi ? '/api/admin/calendar/optiuni' : null)
+/* Formularul din panou, deschis din calendarul public de cine are permisiunea `evenimente` (CDDD):
+   „Adaugă eveniment” (`zi`: un eveniment nou în ziua aleasă) sau „Modifică evenimentul”
+   (`eveniment`). Opțiunile se cer doar când se deschide. */
+export function EditorEveniment({ zi, eveniment, onInchide, onSalvat }: {
+  zi?: string | null
+  eveniment?: Eveniment | null
+  onInchide: () => void
+  onSalvat: () => void
+}) {
+  const deschis = !!eveniment || !!zi
+  const optiuni = useApi<Optiuni>(deschis ? '/api/admin/calendar/optiuni' : null)
   return (
-    <Fereastra lata titlu="Eveniment nou" deschisa={zi !== null} onInchide={onInchide}>
-      {zi && optiuni.eroare && <Mesaj ton="eroare">{optiuni.eroare}</Mesaj>}
-      {zi && !optiuni.data && !optiuni.eroare && <SeIncarca />}
-      {zi && optiuni.data && <FormularEveniment key={zi} initiala={goala(zi)} o={optiuni.data} onGata={onSalvat} />}
+    <Fereastra lata titlu={eveniment ? 'Modifică evenimentul' : 'Eveniment nou'} deschisa={deschis} onInchide={onInchide}>
+      {deschis && optiuni.eroare && <Mesaj ton="eroare">{optiuni.eroare}</Mesaj>}
+      {deschis && !optiuni.data && !optiuni.eroare && <SeIncarca />}
+      {deschis && optiuni.data && (
+        <FormularEveniment
+          key={eveniment ? `e-${eveniment.id}` : `nou-${zi}`}
+          initiala={eveniment ? dinEveniment(eveniment) : goala(zi as string)}
+          o={optiuni.data}
+          onGata={onSalvat}
+        />
+      )}
     </Fereastra>
   )
 }

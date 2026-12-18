@@ -15,8 +15,10 @@ const PE_ZI = 3
    weekend nuanțat, ziua de azi marcată. Pe telefon devine o listă pe zile.
    `onZi` (admin) face zilele clicabile; click pe eveniment → `onEveniment` sau detaliile lui.
    `onAlege` (calendarul public, pentru cine poate adăuga evenimente): click pe o zi o alege, `ales`. */
-export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onInchis }: {
+export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, deschis, onInchis }: {
   luna: Luna
+  /* cine poate modifica evenimente: „Modifică evenimentul” în fereastra lui */
+  onModifica?: (e: Eveniment) => void
   onZi?: (zi: string) => void
   ales?: string | null
   onAlege?: (zi: string) => void
@@ -215,7 +217,19 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onI
           onInchis?.()
         }}
       >
-        {detalii && <DetaliiEveniment e={detalii} />}
+        {detalii && (
+          <DetaliiEveniment
+            e={detalii}
+            onModifica={
+              onModifica &&
+              (() => {
+                setDetalii(null)
+                onInchis?.()
+                onModifica(detalii)
+              })
+            }
+          />
+        )}
       </Fereastra>
       <Fereastra titlu={ziDeschisa ? dataLunga(ziDeschisa) : ''} deschisa={ziDeschisa !== null} onInchide={() => setZiDeschisa(null)}>
         {ziDeschisa && (
@@ -278,7 +292,7 @@ const BUTON_BAZA = 'pixel-frame pixel-press inline-flex min-h-11 items-center ju
 const BUTON = `${BUTON_BAZA} bg-surface-2 text-ink hover:text-accent hover:[--px-c:var(--color-accent)]`
 const BUTON_PRIMAR = `${BUTON_BAZA} bg-accent font-semibold text-void [--px-c:var(--color-accent-strong)] hover:bg-accent-strong`
 
-export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: ReactNode }) {
+export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; actiuni?: ReactNode; onModifica?: () => void }) {
   const harta = linkHarta(e)
   const [copiat, setCopiat] = useState(false)
   const real = e.rezervare === null
@@ -348,6 +362,12 @@ export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: React
             <LinkIcon className="h-4 w-4 shrink-0" />
             {copiat ? 'Copiat ✓' : 'Copiază linkul'}
           </button>
+          {onModifica && (
+            /* pentru cine poate modifica evenimente (CDDD): sub celelalte, pe toată lățimea */
+            <button type="button" onClick={onModifica} className={`${BUTON} col-span-2`}>
+              Modifică evenimentul
+            </button>
+          )}
         </div>
       )}
       {actiuni}

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useApi } from '../lib/http'
 import { poate, type UserInfo } from '../lib/api'
-import { EvenimentNou } from '../admin/calendar/CalendarAdminView'
+import { EditorEveniment } from '../admin/calendar/CalendarAdminView'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
 import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
@@ -26,6 +26,8 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
   const planifica = poate(user, 'evenimente')
   const [ales, setAles] = useState<string | null>(null)
   const [nou, setNou] = useState<string | null>(null)
+  const [modificat, setModificat] = useState<Eveniment | null>(null)
+  const modifica = planifica ? setModificat : undefined
   // ziua aleasă ține de luna afișată; altfel azi (în luna curentă) sau prima zi a lunii
   const zi = ales?.startsWith(luna) ? ales : luna === lunaCurenta() ? azi() : `${luna}-01`
   const deschis = params.get('e')
@@ -53,7 +55,7 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
           și setează-o ca „Orarul meu” ca să le vezi și pe ale tale.
         </Mesaj>
       )}
-      {luna === lunaCurenta() && <Urmeaza luna={data} />}
+      {luna === lunaCurenta() && <Urmeaza luna={data} onModifica={modifica} />}
       <NavLuna
         luna={luna}
         onLuna={mergi}
@@ -76,14 +78,19 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
       {!data ? (
         <SeIncarca />
       ) : (
-        <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} {...(planifica ? { ales: zi, onAlege: setAles } : {})} />
+        <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} onModifica={modifica} {...(planifica ? { ales: zi, onAlege: setAles } : {})} />
       )}
       {planifica && (
-        <EvenimentNou
+        <EditorEveniment
           zi={nou}
-          onInchide={() => setNou(null)}
+          eveniment={modificat}
+          onInchide={() => {
+            setNou(null)
+            setModificat(null)
+          }}
           onSalvat={() => {
             setNou(null)
+            setModificat(null)
             reincarca()
           }}
         />
@@ -145,7 +152,7 @@ const URMEAZA = 5
 
 /* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă.
    Doar pe ecranele late: pe telefon, agenda lunii începe oricum de azi. */
-function Urmeaza({ luna }: { luna: Luna | null }) {
+function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eveniment) => void }) {
   const urmatoarea = useApi<Luna>(`/api/calendar?luna=${adaugaLuna(lunaCurenta(), 1)}`)
   const [deschis, setDeschis] = useState<Eveniment | null>(null)
   if (!luna) return null
@@ -179,7 +186,18 @@ function Urmeaza({ luna }: { luna: Luna | null }) {
         ))}
       </ul>
       <Fereastra titlu={deschis?.titlu ?? ''} banner={deschis?.banner} deschisa={deschis !== null} onInchide={() => setDeschis(null)}>
-        {deschis && <DetaliiEveniment e={deschis} />}
+        {deschis && (
+          <DetaliiEveniment
+            e={deschis}
+            onModifica={
+              onModifica &&
+              (() => {
+                setDeschis(null)
+                onModifica(deschis)
+              })
+            }
+          />
+        )}
       </Fereastra>
     </section>
   )
