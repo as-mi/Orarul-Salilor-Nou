@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Insigna } from '../components/ui'
+import { CalendarIcon, LinkIcon } from '../components/icons'
 import { linkRuta } from '../lib/ruta'
 import {
   CATEGORII, ZILE_SCURT, azi, dataLunga, inZi, interval, linkEveniment, linkGoogleCalendar, linkHarta, locScurt, oraScurta, rezumatPublicuri,
@@ -56,7 +56,7 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onI
         {luna.saptamani.map((s, r) => (
           <div key={s.luni} className={`grid grid-cols-[3.75rem_repeat(7,minmax(0,1fr))] ${r > 0 ? 'border-t-2 border-line' : ''}`}>
             <div
-              className={`flex flex-col items-center justify-center gap-0.5 border-l-4 ${s.paritate === 'SI' ? 'border-accent' : 'border-transparent'}`}
+              className="flex flex-col items-center justify-center gap-0.5"
               title={s.numar ? `Săptămâna ${s.numar}, ${s.paritate === 'SI' ? 'impară' : 'pară'}` : 'În afara semestrului'}
             >
               <span className="font-display text-2xl leading-none text-ink">{s.numar ?? '–'}</span>
@@ -208,6 +208,7 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onI
 
       <Fereastra
         titlu={detalii?.titlu ?? ''}
+        banner={detalii?.banner}
         deschisa={detalii !== null}
         onInchide={() => {
           setDetalii(null)
@@ -247,11 +248,12 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
       type="button"
       onClick={onClick}
       title={`${e.titlu} · ${interval(e)}`}
-      style={{ borderLeftColor: c }}
-      className={`pointer-events-auto flex w-full gap-1.5 border-l-[3px] bg-canvas text-left text-ink hover:bg-navy ${
+      className={`pointer-events-auto flex w-full gap-1.5 bg-canvas text-left text-ink hover:bg-navy ${
         mare ? 'min-h-11 items-start gap-2.5 px-3 py-2 text-base' : 'items-center px-1.5 py-0.5 text-xs'
       }`}
     >
+      {/* categoria: un pătrățel colorat (fără bare în lateral) */}
+      <span aria-hidden="true" className={`shrink-0 ${mare ? 'mt-2 h-2.5 w-2.5' : 'h-2 w-2'}`} style={{ background: c }} />
       {ora && <span className="shrink-0 font-mono text-ink-muted">{ora}</span>}
       {mare ? (
         /* agenda de pe telefon: titlul întreg și, dedesubt, locul */
@@ -272,12 +274,11 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
 }
 
 const LINK_EXTERN = 'text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong'
-const BUTON_BAZA = 'pixel-frame pixel-press inline-flex min-h-10 items-center gap-1.5 px-3 text-sm'
+const BUTON_BAZA = 'pixel-frame pixel-press inline-flex min-h-11 items-center justify-center gap-2 px-3 text-center text-sm'
 const BUTON = `${BUTON_BAZA} bg-surface-2 text-ink hover:text-accent hover:[--px-c:var(--color-accent)]`
 const BUTON_PRIMAR = `${BUTON_BAZA} bg-accent font-semibold text-void [--px-c:var(--color-accent-strong)] hover:bg-accent-strong`
 
 export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: ReactNode }) {
-  const cat = CATEGORII[e.categorie]
   const harta = linkHarta(e)
   const [copiat, setCopiat] = useState(false)
   const real = e.rezervare === null
@@ -292,15 +293,10 @@ export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: React
   }
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="pixel-frame-flat px-2 py-0.5 text-xs text-void" style={{ background: cat.culoare, ['--px-c' as string]: cat.culoare }}>
-          {cat.titlu}
-        </span>
-        {e.public ? <Insigna ton="ok">pentru toată lumea</Insigna> : <Insigna ton="avertisment">privat</Insigna>}
-      </div>
-      {!e.public && e.publicuri.length > 0 && (
+      {/* doar ce spune ceva: cine îl vede, dacă nu e pentru toată lumea */}
+      {!e.public && (
         <p className="text-ink-muted">
-          Pentru: <span className="text-ink">{rezumatPublicuri(e.publicuri)}</span>
+          ◆ Doar pentru: <span className="text-ink">{rezumatPublicuri(e.publicuri) || 'anumite grupuri'}</span>
         </p>
       )}
       <p className="text-ink">{interval(e)}</p>
@@ -326,22 +322,31 @@ export function DetaliiEveniment({ e, actiuni }: { e: Eveniment; actiuni?: React
       )}
       {e.descriere && <p className="whitespace-pre-line text-ink">{e.descriere}</p>}
       {real && (
-        <div className="flex flex-wrap gap-2 pt-1">
+        /* acțiunile principale pe toată lățimea; dedesubt, două butoane egale */
+        <div className="grid grid-cols-2 gap-3 pt-2">
           {e.link && (
-            <a href={e.link} target="_blank" rel="noopener noreferrer" className={BUTON_PRIMAR}>
+            <a href={e.link} target="_blank" rel="noopener noreferrer" className={`${BUTON_PRIMAR} col-span-2`}>
               Mai multe detalii ↗
             </a>
           )}
           {e.tip_loc === 'online' && e.link_loc && (
-            <a href={e.link_loc} target="_blank" rel="noopener noreferrer" className={BUTON}>
+            <a href={e.link_loc} target="_blank" rel="noopener noreferrer" className={`${BUTON} col-span-2`}>
               Intră online ↗
             </a>
           )}
-          <a href={linkGoogleCalendar(e)} target="_blank" rel="noopener noreferrer" className={BUTON}>
-            Adaugă în Google Calendar ↗
+          <a
+            href={linkGoogleCalendar(e)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={BUTON}
+            aria-label="Adaugă în Google Calendar (se deschide într-o filă nouă)"
+          >
+            <CalendarIcon className="h-4 w-4 shrink-0" />
+            În calendar ↗
           </a>
           <button type="button" onClick={() => void copiaza()} className={BUTON} aria-live="polite">
-            {copiat ? 'Link copiat ✓' : 'Copiază linkul'}
+            <LinkIcon className="h-4 w-4 shrink-0" />
+            {copiat ? 'Copiat ✓' : 'Copiază linkul'}
           </button>
         </div>
       )}
@@ -366,7 +371,9 @@ function Legenda() {
         privat
       </span>
       <span className="inline-flex items-center gap-2">
-        <span className="h-3 w-1 bg-accent" aria-hidden />
+        <span className="font-mono text-[0.65rem] text-accent" aria-hidden>
+          IMP
+        </span>
         săptămână impară
       </span>
     </div>

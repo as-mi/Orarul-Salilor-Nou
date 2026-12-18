@@ -3,13 +3,32 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Time, UniqueConstraint, false, true
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, Time, UniqueConstraint, false, true,
+)
+from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from ..base import Base, check_in
 from ..vocabular import CATEGORII_EVENIMENT, TIPURI_LOC, TIPURI_PUBLIC
 
 GRUP = "calendar"
+
+
+class BannerEveniment(Base):
+    """Imaginea pusă în locul titlului unui eveniment (în fereastra lui). Una poate fi folosită
+    de mai multe evenimente (ediții copiate prin completarea titlului); cele nefolosite se șterg."""
+
+    __tablename__ = "BANNER_EVENIMENT"
+    __table_args__ = ({"info": {"grup": GRUP}},)
+
+    id: Mapped[int] = mapped_column("ID", Integer, primary_key=True)
+    tip_mime: Mapped[str] = mapped_column("TIP_MIME", String(20), nullable=False)
+    date: Mapped[bytes] = deferred(mapped_column("DATE", LargeBinary, nullable=False))
+    marime: Mapped[int] = mapped_column("MARIME", Integer, nullable=False)
+    latime: Mapped[int] = mapped_column("LATIME", Integer, nullable=False)
+    inaltime: Mapped[int] = mapped_column("INALTIME", Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column("SHA256", String(64), nullable=False, unique=True)
+    creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
 
 
 class Eveniment(Base):
@@ -39,6 +58,10 @@ class Eveniment(Base):
     )
     #: False = vizibil doar publicurilor din EVENIMENT_PUBLIC (și adminilor).
     public: Mapped[bool] = mapped_column("PUBLIC", Boolean, nullable=False, default=True)
+    #: Bannerul arătat în locul titlului (opțional).
+    id_banner: Mapped[int | None] = mapped_column(
+        "ID_BANNER", Integer, ForeignKey("BANNER_EVENIMENT.ID", ondelete="SET NULL"), index=True
+    )
     creat_de: Mapped[str] = mapped_column("CREAT_DE", String(120), nullable=False)
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
 

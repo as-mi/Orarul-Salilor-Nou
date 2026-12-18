@@ -27,7 +27,13 @@ export type Eveniment = {
   public: boolean
   sala: { id: number; nume: string; slug: string } | null
   publicuri: PublicEv[]
+  /* imaginea arătată în locul titlului, în fereastra evenimentului */
+  banner?: Banner | null
+  /* doar ora de început (sfârșitul e egal cu începutul) */
+  fara_sfarsit?: boolean
 }
+
+export type Banner = { id: number; url: string; latime: number; inaltime: number }
 
 export type SaptamanaGrila = { luni: string; numar: number | null; paritate: 'SI' | 'SP' | null }
 
@@ -95,6 +101,7 @@ export function dataLunga(zi: string): string {
 export function interval(e: Eveniment): string {
   const [z1, o1] = [e.inceput.slice(0, 10), e.inceput.slice(11, 16)]
   const [z2, o2] = [e.sfarsit.slice(0, 10), e.sfarsit.slice(11, 16)]
+  if (e.fara_sfarsit) return `${dataLunga(z1)}, de la ${o1}`
   if (z1 === z2) return e.toata_ziua ? `${dataLunga(z1)}, toată ziua` : `${dataLunga(z1)}, ${o1}–${o2}`
   return e.toata_ziua ? `${dataLunga(z1)} – ${dataLunga(z2)}` : `${dataLunga(z1)} ${o1} – ${dataLunga(z2)} ${o2}`
 }

@@ -174,8 +174,11 @@ def sterge(tid: int, db: Session = Depends(get_db)) -> dict:
     return {"ok": True}
 
 
-def _citeste_imaginea(continut: bytes) -> tuple[str, int, int]:
-    """Tipul și dimensiunile, din conținut. Orice nu e PNG / GIF / WebP valid e refuzat."""
+def _citeste_imaginea(
+    continut: bytes, formate: dict[str, str] = FORMATE, latura_max: int = LATURA_MAX
+) -> tuple[str, int, int]:
+    """Tipul și dimensiunile, din conținut. Orice nu e o imagine validă într-unul din `formate` e refuzat."""
+    nume_formate = ", ".join(f.replace("WEBP", "WebP") for f in formate)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -185,14 +188,14 @@ def _citeste_imaginea(continut: bytes) -> tuple[str, int, int]:
                 cadre = getattr(im, "n_frames", 1)
                 im.verify()
     except Exception as e:  # noqa: BLE001 -- orice eroare de citire înseamnă „nu e o imagine bună”
-        raise HTTPException(422, "fișierul nu e o imagine PNG, GIF sau WebP") from e
-    if fmt not in FORMATE:
-        raise HTTPException(422, "doar imagini PNG, GIF sau WebP")
-    if not (0 < w <= LATURA_MAX and 0 < h <= LATURA_MAX):
-        raise HTTPException(422, f"imaginea trebuie să aibă cel mult {LATURA_MAX}×{LATURA_MAX} pixeli")
+        raise HTTPException(422, f"fișierul nu e o imagine ({nume_formate})") from e
+    if fmt not in formate:
+        raise HTTPException(422, f"doar imagini {nume_formate}")
+    if not (0 < w <= latura_max and 0 < h <= latura_max):
+        raise HTTPException(422, f"imaginea trebuie să aibă cel mult {latura_max}×{latura_max} pixeli")
     if cadre > CADRE_MAX:
         raise HTTPException(422, f"animația are prea multe cadre ({cadre}; cel mult {CADRE_MAX})")
-    return FORMATE[fmt], w, h
+    return formate[fmt], w, h
 
 
 def _nume_curat(nume: str | None) -> str:

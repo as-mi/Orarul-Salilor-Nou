@@ -166,9 +166,9 @@ function Urmeaza({ luna }: { luna: Luna | null }) {
             <button
               type="button"
               onClick={() => setDeschis(e)}
-              className="flex w-full flex-col gap-0.5 border-l-[3px] py-2 pl-3 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
-              style={{ borderLeftColor: CATEGORII[e.categorie].culoare }}
+              className="flex w-full flex-col gap-0.5 py-2 pl-1 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
             >
+              <span aria-hidden="true" className="hidden h-2.5 w-2.5 shrink-0 self-center sm:block" style={{ background: CATEGORII[e.categorie].culoare }} />
               <span className="font-semibold text-ink">{e.titlu}</span>
               <span className="text-sm text-ink-muted">
                 {interval(e)}
@@ -178,7 +178,7 @@ function Urmeaza({ luna }: { luna: Luna | null }) {
           </li>
         ))}
       </ul>
-      <Fereastra titlu={deschis?.titlu ?? ''} deschisa={deschis !== null} onInchide={() => setDeschis(null)}>
+      <Fereastra titlu={deschis?.titlu ?? ''} banner={deschis?.banner} deschisa={deschis !== null} onInchide={() => setDeschis(null)}>
         {deschis && <DetaliiEveniment e={deschis} />}
       </Fereastra>
     </section>

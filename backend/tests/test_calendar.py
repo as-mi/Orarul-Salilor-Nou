@@ -376,3 +376,60 @@ def test_sugestii_titlu_copiaza_ultimul_eveniment(client, date_baza):
     assert client.get("/api/admin/calendar/sugestii", params={"q": "s"}).json() == []
     client.cookies.set(COOKIE_NAME, _cookie("ion", ["student"]))
     assert client.get("/api/admin/calendar/sugestii", params={"q": "smart"}).status_code in (401, 403)
+
+
+def test_doar_ora_de_inceput(client, date_baza):
+    """Un eveniment poate avea doar ora de început; cu o sală rezervată trebuie și ora de final."""
+    r = client.post("/api/admin/calendar", json=_eveniment(titlu="Seară de boardgames", sfarsit="2026-11-26T18:00", fara_sfarsit=True))
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["inceput"], e["sfarsit"], e["fara_sfarsit"]) == ("2026-11-26T18:00", "2026-11-26T18:00", True)
+    assert any(x["titlu"] == "Seară de boardgames" for x in client.get("/api/calendar", params={"luna": "2026-11"}).json()["evenimente"])
+    # fără „fara_sfarsit”, sfârșitul egal cu începutul e tot o greșeală
+    assert client.post("/api/admin/calendar", json=_eveniment(sfarsit="2026-11-26T18:00")).status_code == 422
+    cu_sala = _eveniment(fara_sfarsit=True, id_sala=_id_sala(date_baza, "S.101"))
+    assert client.post("/api/admin/calendar", json=cu_sala).status_code == 422
+    # exportul .ics îl acceptă (DTEND = DTSTART)
+    ics = client.post("/api/export/calendar-asmi/fisier", json={"varianta": "public"})
+    assert ics.status_code == 200 and "Seară de boardgames" in ics.text
+
+
+def _png(culoare=(200, 30, 30), w=40, h=10) -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), culoare).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_banner_eveniment(client, date_baza):
+    """Bannerul: se încarcă, se leagă de eveniment, se servește public și dispare când nu-l mai folosește nimeni."""
+    from datetime import datetime, timedelta
+
+    from app.admin.calendar import sterge_bannere_nefolosite
+    from app.db.models import BannerEveniment
+
+    r = client.post("/api/admin/calendar/banner", files={"fisier": ("b.png", _png(), "image/png")})
+    assert r.status_code == 201, r.text
+    b = r.json()
+    assert (b["latime"], b["inaltime"]) == (40, 10)
+    # aceeași imagine = același banner
+    assert client.post("/api/admin/calendar/banner", files={"fisier": ("x.png", _png(), "image/png")}).json()["id"] == b["id"]
+    assert client.post("/api/admin/calendar/banner", files={"fisier": ("x.txt", b"nu e imagine", "text/plain")}).status_code == 422
+
+    e = client.post("/api/admin/calendar", json=_eveniment(titlu="SmartHack", id_banner=b["id"])).json()
+    assert e["banner"]["url"] == b["url"]
+    img = client.get(b["url"])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/api/admin/calendar/sugestii", params={"q": "smart"}).json()[0]["banner"]["id"] == b["id"]
+    assert client.post("/api/admin/calendar", json=_eveniment(id_banner=99999)).status_code == 404
+
+    # nefolosit și vechi: curățenia îl șterge; folosit sau proaspăt: rămâne
+    assert sterge_bannere_nefolosite(date_baza, acum=datetime.now() + timedelta(days=2)) == 0
+    client.delete(f"/api/admin/calendar/{e['id']}")
+    assert date_baza.get(BannerEveniment, b["id"]) is not None  # proaspăt
+    assert sterge_bannere_nefolosite(date_baza, acum=datetime.now() + timedelta(days=2)) == 1
+    date_baza.commit()
+    assert client.get(b["url"]).status_code == 404
