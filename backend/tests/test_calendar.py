@@ -352,3 +352,27 @@ def test_studentii_filtrati_pe_specializare_in_calendar(client, date_baza):
     assert titluri(_cookie("boboc")) == {"Pentru INFO 1", "Pentru studenți"}
     assert titluri(_cookie("nou", ["student"])) == {"Pentru studenți"}
     assert titluri(_cookie("extern")) == set()
+
+
+def test_sugestii_titlu_copiaza_ultimul_eveniment(client, date_baza):
+    """Completarea titlului: ultimul eveniment cu acel titlu, cu tot ce are, fără diacritice."""
+    client.post("/api/admin/calendar", json=_eveniment(titlu="SmartHack 2025", inceput="2025-11-14T10:00", sfarsit="2025-11-16T18:00"))
+    client.post("/api/admin/calendar", json=_eveniment(
+        titlu="SmartHack 2026", descriere="Hackathonul ASMI", inceput="2026-11-13T10:00", sfarsit="2026-11-15T18:00",
+        tip_loc="extern", loc="Hub", link="https://smarthack.ro", public=False,
+        publicuri=[{"tip": "rol", "valoare": "voluntar"}, {"tip": "an", "valoare": "licenta:1"}]))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Pregătire smarthack"))
+    client.post("/api/admin/calendar", json=_eveniment(titlu="Ședință CDDD"))
+
+    s = client.get("/api/admin/calendar/sugestii", params={"q": "smart"}).json()
+    # întâi cele care încep cu textul, cel mai recent primul; apoi cele care îl conțin
+    assert [x["titlu"] for x in s] == ["SmartHack 2026", "SmartHack 2025", "Pregătire smarthack"]
+    e = s[0]
+    assert (e["descriere"], e["inceput"], e["sfarsit"], e["loc"], e["link"], e["public"]) == (
+        "Hackathonul ASMI", "2026-11-13T10:00", "2026-11-15T18:00", "Hub", "https://smarthack.ro", False)
+    assert {(p["tip"], p["valoare"]) for p in e["publicuri"]} == {("rol", "voluntar"), ("an", "licenta:1")}
+
+    assert [x["titlu"] for x in client.get("/api/admin/calendar/sugestii", params={"q": "sedinta"}).json()] == ["Ședință CDDD"]
+    assert client.get("/api/admin/calendar/sugestii", params={"q": "s"}).json() == []
+    client.cookies.set(COOKIE_NAME, _cookie("ion", ["student"]))
+    assert client.get("/api/admin/calendar/sugestii", params={"q": "smart"}).status_code in (401, 403)

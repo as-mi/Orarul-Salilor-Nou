@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ApiError, api, useApi } from '../../lib/http'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
-import { CATEGORII, azi, lunaCurenta, type Categorie, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
+import { CATEGORII, azi, lunaCurenta, rezumatPublicuri, type Categorie, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
 import { NavLuna } from '../../calendar/CalendarView'
 import { Fereastra } from '../../calendar/Fereastra'
 import { DetaliiEveniment, GrilaLuna } from '../../calendar/GrilaLuna'
@@ -51,6 +51,141 @@ const dinEveniment = (e: Eveniment): Forma => ({
   link: e.link ?? '', id_sala: e.sala ? String(e.sala.id) : '',
   public: e.public, publicuri: e.publicuri.map(({ tip, valoare }) => ({ tip, valoare })),
 })
+
+/* zile între două date „AAAA-LL-ZZ” și o dată mutată cu n zile (la prânz UTC: fără surprize la ora de vară) */
+const zileIntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00Z`) - Date.parse(`${a}T12:00Z`)) / 86_400_000)
+const plusZile = (zi: string, n: number) => new Date(Date.parse(`${zi}T12:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const dataScurta = (zi: string) =>
+  new Date(`${zi}T12:00`).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/* Completarea din titlu: totul de la evenimentul ales (descriere, categorie, ore, loc, sală, link,
+   cine îl vede), mutat pe ziua aleasă acum, cu aceeași durată în zile. */
+const dinSugestie = (e: Eveniment, zi: string): Forma => {
+  const v = dinEveniment(e)
+  return { ...v, id: null, zi_inceput: zi, zi_sfarsit: plusZile(zi, zileIntre(v.zi_inceput, v.zi_sfarsit)) }
+}
+
+/* „3 zile · 10:00–18:00” / „toată ziua” / „18:00–20:00” */
+function durata(e: Eveniment): string {
+  const zile = zileIntre(e.inceput.slice(0, 10), e.sfarsit.slice(0, 10)) + 1
+  const ore = e.toata_ziua ? 'toată ziua' : `${e.inceput.slice(11, 16)}–${e.sfarsit.slice(11, 16)}`
+  return zile > 1 ? `${zile} zile · ${ore}` : ore
+}
+
+/* Titlul, cu sugestii din evenimentele de până acum (ca în Google Calendar): scrii „Smarth…”,
+   alegi „SmartHack 2026” și formularul se completează. Săgeți, Enter, Escape. */
+function TitluCuSugestii({ valoare, onScrie, onAlege, cuSugestii }: {
+  valoare: string
+  onScrie: (v: string) => void
+  onAlege: (e: Eveniment) => void
+  cuSugestii: boolean
+}) {
+  const id = useId()
+  const [sugestii, setSugestii] = useState<Eveniment[]>([])
+  const [deschis, setDeschis] = useState(false)
+  const [activ, setActiv] = useState(-1)
+
+  useEffect(() => {
+    const q = valoare.trim()
+    if (!cuSugestii || !deschis || q.length < 2) {
+      setSugestii([])
+      return
+    }
+    let anulat = false
+    const t = window.setTimeout(() => {
+      api
+        .get<Eveniment[]>(`/api/admin/calendar/sugestii?q=${encodeURIComponent(q)}`)
+        .then((d) => {
+          if (anulat) return
+          setSugestii(d)
+          setActiv(-1)
+        })
+        .catch(() => !anulat && setSugestii([]))
+    }, 180)
+    return () => {
+      anulat = true
+      window.clearTimeout(t)
+    }
+  }, [valoare, cuSugestii, deschis])
+
+  const arata = deschis && sugestii.length > 0
+  const alege = (e: Eveniment) => {
+    setDeschis(false)
+    setSugestii([])
+    onAlege(e)
+  }
+  const taste = (ev: KeyboardEvent<HTMLInputElement>) => {
+    if (!arata) return
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault()
+      const n = sugestii.length
+      setActiv((a) => (ev.key === 'ArrowDown' ? (a + 1) % n : (a - 1 + n) % n))
+    } else if (ev.key === 'Enter' && activ >= 0) {
+      ev.preventDefault()
+      alege(sugestii[activ])
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault()
+      ev.stopPropagation()
+      setDeschis(false)
+    }
+  }
+
+  return (
+    <div className="relative">
+      <input
+        className={INPUT}
+        value={valoare}
+        onChange={(e) => {
+          onScrie(e.target.value)
+          setDeschis(true)
+        }}
+        onKeyDown={taste}
+        onBlur={() => setDeschis(false)}
+        required
+        maxLength={160}
+        autoFocus
+        autoComplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={arata}
+        aria-controls={`${id}-sugestii`}
+        aria-activedescendant={arata && activ >= 0 ? `${id}-${activ}` : undefined}
+        placeholder={cuSugestii ? 'scrie titlul; îți propun evenimentele de până acum' : undefined}
+      />
+      {arata && (
+        <ul id={`${id}-sugestii`} role="listbox" aria-label="Evenimente de până acum" className="pixel-frame absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto bg-surface p-1">
+          {sugestii.map((e, i) => (
+            <li
+              key={e.id}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === activ}
+              // mousedown, nu click: altfel inputul pierde focusul și lista se închide înainte
+              onMouseDown={(ev) => {
+                ev.preventDefault()
+                alege(e)
+              }}
+              onMouseEnter={() => setActiv(i)}
+              className={`flex cursor-pointer gap-3 px-3 py-2 ${i === activ ? 'bg-surface-2' : ''}`}
+            >
+              <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0" style={{ background: CATEGORII[e.categorie].culoare }} />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-ink">{e.titlu}</span>
+                <span className="block text-xs text-ink-muted">
+                  {dataScurta(e.inceput.slice(0, 10))} · {durata(e)}
+                  {(e.sala?.nume ?? e.loc) && ` · ${e.sala?.nume ?? e.loc}`}
+                </span>
+                <span className="block truncate text-xs text-ink-muted">
+                  {e.public ? 'toată lumea' : rezumatPublicuri(e.publicuri) || 'doar anumite grupuri'}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 const FELURI_LOC: [FelLoc, string, string][] = [
   ['sala', 'Sală a facultății', 'o rezervă în orar'],
@@ -130,6 +265,8 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
   const [eroare, setEroare] = useState<string | null>(null)
   const [conflict, setConflict] = useState<string | null>(null)
   const [lucreaza, setLucreaza] = useState(false)
+  // evenimentul după care s-a completat formularul (din sugestiile titlului)
+  const [sursa, setSursa] = useState<Eveniment | null>(null)
   const set = <K extends keyof Forma>(k: K, v: Forma[K]) => setF((x) => ({ ...x, [k]: v }))
 
   const trimite = async (forteaza = false) => {
@@ -184,8 +321,23 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <Camp eticheta="Titlu">
-        <input className={INPUT} value={f.titlu} onChange={(e) => set('titlu', e.target.value)} required maxLength={160} autoFocus />
+        <TitluCuSugestii
+          valoare={f.titlu}
+          onScrie={(v) => set('titlu', v)}
+          cuSugestii={f.id === null}
+          onAlege={(e) => {
+            setF((x) => dinSugestie(e, x.zi_inceput))
+            setSursa(e)
+            setConflict(null)
+          }}
+        />
       </Camp>
+      {sursa && (
+        <Mesaj ton="info">
+          Completat după „{sursa.titlu}” din {dataScurta(sursa.inceput.slice(0, 10))}: descrierea, orele, durata, locul și cine îl
+          vede, pe ziua aleasă. Verifică și schimbă ce e diferit anul acesta.
+        </Mesaj>
+      )}
 
       <div className={grilaDoua}>
         <Camp eticheta="Categorie">

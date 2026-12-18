@@ -3,6 +3,7 @@ a facultății rezervată (rezervarea legată ține pasul cu evenimentul și dis
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlparse
@@ -20,6 +21,7 @@ from ..domain.calendar import Public, vede
 from ..public.calendar import (
     NIVELURI_AN,
     Grupe,
+    eveniment_json,
     evenimente_in,
     nivel_grupe,
     profil_cont,
@@ -31,6 +33,10 @@ from .sali import PublicIn, conflicte, publicuri_valide
 router = APIRouter(prefix="/calendar", tags=["admin: calendar ASMI"])
 
 Admin = Annotated[dict[str, Any], Depends(utilizator_conectat)]
+
+#: Câte sugestii arată completarea titlului și printre câte evenimente (cele mai recente) caută.
+MAX_SUGESTII = 8
+MAX_EVENIMENTE_SUGESTII = 5000
 
 
 @router.get("/optiuni")
@@ -67,6 +73,40 @@ def optiuni(db: Session = Depends(get_db)) -> dict:
 def evenimente(de: date = Query(...), pana: date = Query(...), db: Session = Depends(get_db)) -> list[dict]:
     """Toate evenimentele din interval, și cele private (adminul le vede pe toate)."""
     return evenimente_in(db, datetime.combine(de, time.min), datetime.combine(pana, time.max))
+
+
+def _fara_diacritice(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+
+
+@router.get("/sugestii")
+def sugestii(q: str = Query("", max_length=160), db: Session = Depends(get_db)) -> list[dict]:
+    """Completarea titlului, ca în Google Calendar: evenimentele de până acum al căror titlu se
+    potrivește cu ce s-a scris (fără diacritice și majuscule), câte unul pe titlu — cel mai recent —,
+    cu tot ce au (descriere, durată, loc, sală, cine le vede), ca formularul să le copieze.
+    Întâi titlurile care încep cu textul, apoi cele care îl conțin într-un cuvânt, apoi restul."""
+    cauta = _fara_diacritice(" ".join(q.split()))
+    if len(cauta) < 2:
+        return []
+    alese: dict[str, tuple[int, Eveniment]] = {}
+    for e in db.scalars(select(Eveniment).order_by(Eveniment.inceput.desc(), Eveniment.id.desc()).limit(MAX_EVENIMENTE_SUGESTII)):
+        titlu = _fara_diacritice(" ".join(e.titlu.split()))
+        if titlu in alese or cauta not in titlu:
+            continue
+        rang = 0 if titlu.startswith(cauta) else 1 if f" {cauta}" in f" {titlu}" else 2
+        alese[titlu] = (rang, e)
+    primele = sorted(alese.values(), key=lambda x: (x[0], -x[1].inceput.timestamp()))[:MAX_SUGESTII]
+    ids = [e.id for _, e in primele] or [-1]
+    publicuri: dict[int, list[EvenimentPublic]] = {}
+    for x in db.scalars(select(EvenimentPublic).where(EvenimentPublic.id_eveniment.in_(ids)).order_by(EvenimentPublic.id)):
+        publicuri.setdefault(x.id_eveniment, []).append(x)
+    sali = {
+        r.id_eveniment: (r, s)
+        for r, s in db.execute(
+            select(RezervareSala, Sala).join(Sala, Sala.id_sala == RezervareSala.id_sala).where(RezervareSala.id_eveniment.in_(ids))
+        )
+    }
+    return [eveniment_json(e, publicuri.get(e.id, []), sali.get(e.id)) for _, e in primele]
 
 
 class PublicAles(BaseModel):
