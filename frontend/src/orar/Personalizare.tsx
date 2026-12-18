@@ -174,31 +174,33 @@ export function Personalizare({ activitati, ascunse, deschis, setDeschis }: {
   const grupe = useGrupe(activitati)
   if (grupe.size === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 w-full text-xs text-ink-muted md:w-auto">Afișează:</span>
-      {CATEGORII.filter((c) => grupe.has(c.id)).map((c) => {
-        const materii = grupe.get(c.id)!
-        const peMaterii = [...materii.values()].filter((l) => l.some((a) => !ascunse.has(cheie(a)))).length
-        const activ = deschis === c.id
-        return (
-          <button
-            key={c.id}
-            type="button"
-            aria-expanded={activ}
-            aria-controls="panou-personalizare"
-            onClick={() => setDeschis(activ ? null : c.id)}
-            // toate butoanele închise arată la fel; ce e ales spune contorul, deschis = colorat
-            className={`inline-flex min-h-11 items-center gap-2 px-3 text-sm ${
-              activ ? 'bg-accent text-void' : 'bg-surface-2 text-ink hover:text-accent'
-            }`}
-          >
-            {c.titlu}
-            <span className={`font-mono text-base leading-none ${activ ? 'text-void' : 'text-accent'}`}>
-              {peMaterii}/{materii.size}
-            </span>
-          </button>
-        )
-      })}
+    <div role="group" aria-label="Afișează" className="space-y-2">
+      <span className="block text-xs text-ink-muted">Afișează</span>
+      <div className="flex flex-wrap gap-2">
+        {CATEGORII.filter((c) => grupe.has(c.id)).map((c) => {
+          const materii = grupe.get(c.id)!
+          const peMaterii = [...materii.values()].filter((l) => l.some((a) => !ascunse.has(cheie(a)))).length
+          const activ = deschis === c.id
+          return (
+            <button
+              key={c.id}
+              type="button"
+              aria-expanded={activ}
+              aria-controls="panou-personalizare"
+              onClick={() => setDeschis(activ ? null : c.id)}
+              // toate butoanele închise arată la fel; ce e ales spune contorul, deschis = colorat
+              className={`inline-flex min-h-11 items-center gap-2 px-3 text-sm ${
+                activ ? 'bg-accent text-void' : 'bg-surface-2 text-ink hover:text-accent'
+              }`}
+            >
+              {c.titlu}
+              <span className={`font-mono text-base leading-none ${activ ? 'text-void' : 'text-accent'}`}>
+                {peMaterii}/{materii.size}
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -115,47 +115,58 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
         <>
           {meu?.antet}
           {/* „Personalizează”: pe telefon un singur buton care se desface; pe ecranele late, mereu deschis */}
-          <div className="print:hidden">
+          {/* „Personalizează”: un panou cu un singur chenar. Pe telefon se desface din buton; pe
+              ecranele late e mereu deschis, cu acțiunile „Orarul meu” în antet și grupurile pe coloane. */}
+          <section
+            aria-label={context === 'grupa' ? 'Personalizează orarul' : 'Filtre'}
+            className={`pixel-frame-flat print:hidden md:bg-surface ${
+              personalizez ? 'bg-surface [--px-c:var(--color-accent)]' : 'bg-surface-2'
+            }`}
+          >
             <button
               type="button"
               onClick={() => setPersonalizez((d) => !d)}
               aria-expanded={personalizez}
               aria-controls="personalizeaza-orar"
-              className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left md:hidden ${
-                personalizez ? 'pixel-frame-flat bg-surface [--px-c:var(--color-accent)]' : 'pixel-frame-flat bg-surface-2'
-              }`}
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left md:hidden"
             >
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-ink">Personalizează</span>
+                <span className="block text-sm font-semibold text-ink">{context === 'grupa' ? 'Personalizează' : 'Filtre'}</span>
                 <span className="block truncate text-xs text-ink-muted">{rezumat}</span>
               </span>
               <ChevronIcon className={`h-3 w-3 shrink-0 ${personalizez ? '-rotate-90' : 'rotate-90'}`} />
             </button>
+            {orarMeu && (
+              <div className="hidden items-center justify-between gap-4 border-b-[3px] border-line px-4 py-3 md:flex">
+                <h2 className="hud text-xs text-accent">Personalizează</h2>
+                <ButoaneMeu ed={editare} adaug={adaug} setAdaug={setAdaug} onAles={() => setPersonalizez(false)} />
+              </div>
+            )}
             <div
               id="personalizeaza-orar"
-              className={`${personalizez ? 'block' : 'hidden'} space-y-4 border-x-[3px] border-b-[3px] border-line bg-surface p-3 md:block md:space-y-3 md:border-0 md:bg-transparent md:p-0`}
+              className={`${personalizez ? 'flex' : 'hidden'} flex-col gap-4 border-t-[3px] border-line p-3 md:flex md:flex-row md:flex-wrap md:items-start md:gap-x-10 md:gap-y-4 md:border-t-0 md:p-4`}
             >
               {orarMeu && (
-                <ButoaneMeu ed={editare} adaug={adaug} setAdaug={setAdaug} onAles={() => setPersonalizez(false)} />
+                <div className="md:hidden">
+                  <ButoaneMeu ed={editare} adaug={adaug} setAdaug={setAdaug} onAles={() => setPersonalizez(false)} />
+                </div>
               )}
-              <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
-                {data.semigrupe && data.semigrupe.length > 0 && (
-                  <Segmente
-                    eticheta="Semigrupa"
-                    optiuni={[{ id: '', t: 'Toată grupa' }, ...data.semigrupe.map((s) => ({ id: s, t: s.replace('_', ' ') }))]}
-                    activ={semigrupa ?? ''}
-                    {...(meu
-                      ? { onSelect: (id: string) => meu.onSemigrupa(id || null) }
-                      : { link: (id: string) => linkRuta('grupa' as P, slug, { sg: id || null }) })}
-                  />
-                )}
-                <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
-              </div>
+              {data.semigrupe && data.semigrupe.length > 0 && (
+                <Segmente
+                  eticheta="Semigrupa"
+                  optiuni={[{ id: '', t: 'Toată grupa' }, ...data.semigrupe.map((s) => ({ id: s, t: s.replace('_', ' ') }))]}
+                  activ={semigrupa ?? ''}
+                  {...(meu
+                    ? { onSelect: (id: string) => meu.onSemigrupa(id || null) }
+                    : { link: (id: string) => linkRuta('grupa' as P, slug, { sg: id || null }) })}
+                />
+              )}
+              <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
               {context === 'grupa' && (
                 <Personalizare activitati={data.activitati} ascunse={ascunse} deschis={meniu} setDeschis={setMeniu} />
               )}
             </div>
-          </div>
+          </section>
           {context === 'grupa' && (
             <PanouPersonalizare
               activitati={data.activitati}
@@ -242,20 +253,23 @@ function Segmente({ eticheta, optiuni, activ, onSelect, link }: {
   const cls = (on: boolean) =>
     `inline-flex min-h-11 items-center px-3 text-sm ${on ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'bg-surface-2 text-ink-muted hover:text-ink'}`
   return (
-    <div role="group" aria-label={eticheta} className="flex flex-wrap items-center gap-2">
-      {/* pe telefon eticheta stă deasupra butoanelor */}
-      <span className="mr-1 w-full text-xs text-ink-muted md:w-auto">{eticheta}:</span>
-      {optiuni.map((o) =>
-        link ? (
-          <a key={o.id} href={link(o.id)} aria-current={o.id === activ ? 'true' : undefined} className={cls(o.id === activ)}>
-            {o.t}
-          </a>
-        ) : (
-          <button key={o.id} type="button" aria-pressed={o.id === activ} onClick={() => onSelect?.(o.id)} className={cls(o.id === activ)}>
-            {o.t}
-          </button>
-        ),
-      )}
+    /* eticheta deasupra, butoanele dedesubt (lățimea grupului = rândul de butoane, ca grupurile
+       să încapă unul lângă altul pe ecranele late) */
+    <div role="group" aria-label={eticheta} className="space-y-2">
+      <span className="block text-xs text-ink-muted">{eticheta}</span>
+      <div className="flex flex-wrap gap-2">
+        {optiuni.map((o) =>
+          link ? (
+            <a key={o.id} href={link(o.id)} aria-current={o.id === activ ? 'true' : undefined} className={cls(o.id === activ)}>
+              {o.t}
+            </a>
+          ) : (
+            <button key={o.id} type="button" aria-pressed={o.id === activ} onClick={() => onSelect?.(o.id)} className={cls(o.id === activ)}>
+              {o.t}
+            </button>
+          ),
+        )}
+      </div>
     </div>
   )
 }
