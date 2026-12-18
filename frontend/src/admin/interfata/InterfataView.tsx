@@ -40,6 +40,9 @@ const IMPLICITE: Record<CheiePredefinita, Partial<Ciorna>> = {
   zapada: { zona: 'fundal', miscare: 'model', inaltime_px: 192, durata_s: 16, text: null },
   valuri: { zona: 'footer', miscare: 'static', text: null },
   stele: { zona: 'fundal', miscare: 'static', text: null },
+  frunze: { zona: 'fundal', miscare: 'model', directie: 'stanga', inaltime_px: 192, durata_s: 24, text: null },
+  petale: { zona: 'fundal', miscare: 'model', directie: 'stanga', inaltime_px: 192, durata_s: 28, text: null },
+  licurici: { zona: 'fundal', miscare: 'model', directie: 'stanga', inaltime_px: 192, durata_s: 48, text: null },
 }
 
 const azi = () => ziLocala()
@@ -237,6 +240,27 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
   const [lucreaza, setLucreaza] = useState<number | null>(null)
   const [eroare, setEroare] = useState<string | null>(null)
 
+  const [info, setInfo] = useState<string | null>(null)
+  /* frunze toamna, ninsoare iarna, petale primăvara, licurici vara; ce există deja rămâne cum e */
+  async function anotimpuri() {
+    setLucreaza(-1)
+    setEroare(null)
+    setInfo(null)
+    try {
+      const { adaugate } = await api.post<{ adaugate: Tema[] }>('/api/admin/interfata/anotimpuri')
+      setInfo(
+        adaugate.length
+          ? `Am adăugat: ${adaugate.map((t) => t.nume).join(', ')}.`
+          : 'Fiecare anotimp are deja fundalul lui.',
+      )
+      onSchimbat()
+    } catch (e) {
+      setEroare(e instanceof ApiError ? e.message : 'Nu s-au putut adăuga.')
+    } finally {
+      setLucreaza(null)
+    }
+  }
+
   async function actiune(t: Tema, fa: () => Promise<unknown>) {
     setLucreaza(t.id)
     setEroare(null)
@@ -251,8 +275,19 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
   }
 
   return (
-    <Sectiune titlu="Temele" actiuni={<Buton varianta="primar" onClick={onNoua}>+ Temă nouă</Buton>}>
+    <Sectiune
+      titlu="Temele"
+      actiuni={
+        <div className="flex flex-wrap gap-2">
+          <Buton disabled={lucreaza !== null} onClick={() => void anotimpuri()}>
+            Fundalurile anotimpurilor
+          </Buton>
+          <Buton varianta="primar" onClick={onNoua}>+ Temă nouă</Buton>
+        </div>
+      }
+    >
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {info && <Mesaj ton="info">{info}</Mesaj>}
       {teme.length === 0 ? (
         <p className="text-sm text-ink-muted">Nicio temă încă: site-ul arată valurile și cerul cu stele.</p>
       ) : (

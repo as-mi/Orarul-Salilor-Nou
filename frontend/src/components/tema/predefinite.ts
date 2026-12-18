@@ -2,7 +2,7 @@
    un pixel, „.” = transparent), transformat într-un SVG cu `crispEdges`. SVG-ul se folosește ca
    imagine de fundal (data: URL), deci aceeași pictură merge și în footer, și pe fundalul paginii. */
 
-export type CheiePredefinita = 'sanie' | 'dubita' | 'zapada' | 'valuri' | 'stele'
+export type CheiePredefinita = 'sanie' | 'dubita' | 'zapada' | 'valuri' | 'stele' | 'frunze' | 'petale' | 'licurici'
 
 export const ETICHETE_PREDEFINITE: Record<CheiePredefinita, string> = {
   sanie: 'Sania lui Moș Crăciun',
@@ -10,11 +10,18 @@ export const ETICHETE_PREDEFINITE: Record<CheiePredefinita, string> = {
   zapada: 'Ninsoare',
   valuri: 'Valuri (implicit în footer)',
   stele: 'Cer cu stele (fundalul implicit)',
+  frunze: 'Frunze care cad (toamnă)',
+  petale: 'Petale de flori (primăvară)',
+  licurici: 'Licurici (vară)',
 }
 
 const PALETA: Record<string, string> = {
   r: '#e63946', R: '#a01e2d', w: '#f1f1f1', k: '#1b1b2f', K: '#464655', G: '#9696a5', l: '#c8c8d7',
   b: '#8b5a2b', s: '#f4c7a1', y: '#ffd23f', g: '#2a9d8f', n: '#ff3c3c', c: '#4cc9f0', C: '#2878aa',
+  // fundalurile anotimpurilor: culori stinse, puțin transparente, ca să nu obosească ochiul
+  a: '#d9733f/.8', A: '#8a3a22/.8', o: '#e3a73f/.75', O: '#9c6a1e/.75', d: '#c2473a/.75', D: '#6e2219/.75',
+  p: '#ffb7cf/.7', P: '#ffdce8/.7', Y: '#ffd23f/.8',
+  f: '#f4ff9a/.95', H: '#b8f06a/.45', h: '#6ee06a/.18', i: '#d6f07a/.45',
 }
 
 export type Sprite = { url: string; latime: number; inaltime: number }
@@ -32,7 +39,11 @@ function svg(randuri: string[]): Sprite {
       let n = 1
       while (x + n < r.length && r[x + n] === c) n++
       // înălțimea puțin peste 1: la scări fracționare rândurile nu mai lasă o linie subțire între ele
-      if (PALETA[c]) bucati.push(`<rect x='${x}' y='${y}' width='${n}' height='1.06' fill='${PALETA[c]}'/>`)
+      if (PALETA[c]) {
+        const [culoare, opacitate] = PALETA[c].split('/')
+        const op = opacitate ? ` fill-opacity='${opacitate}'` : ''
+        bucati.push(`<rect x='${x}' y='${y}' width='${n}' height='1.06' fill='${culoare}'${op}/>`)
+      }
       x += n
     }
   })
@@ -142,6 +153,71 @@ const ZAPADA = (() => {
   return r.map((x) => x.join(''))
 })()
 
+/* Un pătrat de n×n cu desenele mici așezate pe el. Ce iese peste margine reapare în partea
+   cealaltă, ca pătratul repetat să nu aibă cusături. */
+function patrat(n: number, piese: [number, number, string[]][]): string[] {
+  const r = Array.from({ length: n }, () => Array<string>(n).fill('.'))
+  for (const [x, y, desen] of piese) {
+    desen.forEach((rand, dy) =>
+      rand.split('').forEach((c, dx) => {
+        if (c !== '.') r[(y + dy) % n][(x + dx) % n] = c
+      }),
+    )
+  }
+  return r.map((x) => x.join(''))
+}
+
+const recoloreaza = (desen: string[], din: string, in_: string) =>
+  desen.map((r) => r.replace(new RegExp(`[${din}]`, 'g'), (c) => in_[din.indexOf(c)]))
+
+/* Toamna: patru frunze rare (rugină, ocru, roșu), cu nervura mai închisă. Cad în diagonală. */
+const FRUNZA = ['..a..', '.aaa.', 'aaAaa', 'aaAaa', '.aAa.', '..A..']
+const FRUNZA_OBLICA = ['...oo.', '..oooo', '.ooOoo', 'ooOoo.', 'oOoo..', 'O.....']
+const ARTAR = ['...d...', '.d.d.d.', '.ddddd.', 'ddddddd', '..dDd..', '...D...']
+const FRUNZE = patrat(64, [
+  [6, 4, FRUNZA],
+  [40, 12, FRUNZA_OBLICA],
+  [22, 34, ARTAR],
+  [52, 46, recoloreaza(FRUNZA_OBLICA, 'oO', 'aA')],
+])
+
+/* Primăvara: petale roz și câteva flori mici, purtate de vânt. */
+const PETALA = ['.pp.', 'pPPp', '.pp.']
+const PETALA_2 = ['..pp', '.pPp', 'pp..']
+const FLOARE = ['.p.p.', 'ppPpp', '.PYP.', 'ppPpp', '.p.p.']
+const PETALE = patrat(64, [
+  [5, 6, PETALA],
+  [30, 16, FLOARE],
+  [52, 4, PETALA_2],
+  [14, 38, PETALA_2],
+  [44, 42, PETALA],
+])
+
+/* Vara: licurici (un punct luminos cu un halou verde) care urcă încet; printre ei, câteva puncte stinse. */
+const LICURICI = ['..h..', '.hHh.', 'hHfHh', '.hHh.', '..h..']
+const LICURICI_MIC = ['.h.', 'hfh', '.h.']
+const LICURICI_DESEN = patrat(64, [
+  [8, 10, LICURICI],
+  [42, 4, ['i']],
+  [50, 28, LICURICI_MIC],
+  [20, 42, ['i']],
+  [30, 52, LICURICI],
+])
+
+const DESENE_FUNDAL: Partial<Record<CheiePredefinita, string[]>> = {
+  frunze: FRUNZE,
+  petale: PETALE,
+  licurici: LICURICI_DESEN,
+}
+
+/* Cum plutește fiecare desen de fundal, într-un ciclu: [pătrate în lateral, pătrate în jos].
+   Negativ în jos = urcă. Lateral, sensul îl dă direcția temei. */
+export const PLUTIRE: Partial<Record<CheiePredefinita, [number, number]>> = {
+  frunze: [1, 2],
+  petale: [1, 1],
+  licurici: [1, -1],
+}
+
 const cache = new Map<string, Sprite>()
 
 /* Desenul unei teme predefinite. `oglindit`: privește spre stânga (când merge spre stânga). */
@@ -150,7 +226,10 @@ export function spritePredefinit(cheie: CheiePredefinita, text: string | null, o
   const k = `${cheie}|${text ?? ''}|${oglindit}`
   let s = cache.get(k)
   if (!s) {
-    const randuri = cheie === 'sanie' ? (oglindit ? oglinda(SANIE) : SANIE) : cheie === 'dubita' ? dubita(text ?? '', oglindit) : ZAPADA
+    const randuri =
+      cheie === 'sanie' ? (oglindit ? oglinda(SANIE) : SANIE)
+      : cheie === 'dubita' ? dubita(text ?? '', oglindit)
+      : (DESENE_FUNDAL[cheie] ?? ZAPADA)
     s = svg(randuri)
     cache.set(k, s)
   }

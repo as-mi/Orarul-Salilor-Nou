@@ -144,7 +144,7 @@ ZONE_TEMA = ("fundal", "footer")
 #: Ce arată: un desen din aplicație sau o imagine încărcată (FISIER_INTERFATA).
 SURSE_TEMA = ("predefinit", "imagine")
 #: Desenele pixel art din frontend (frontend/src/components/tema/predefinite.tsx).
-TEME_PREDEFINITE = ("sanie", "dubita", "zapada", "valuri", "stele")
+TEME_PREDEFINITE = ("sanie", "dubita", "zapada", "valuri", "stele", "frunze", "petale", "licurici")
 #: model = repetat ca un tapet; traverseaza = trece dintr-o parte în alta; balans = se leagănă pe loc.
 MISCARI_TEMA = ("model", "traverseaza", "balans", "static")
 DIRECTII_TEMA = ("stanga", "dreapta")

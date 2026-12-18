@@ -154,6 +154,37 @@ def creeaza(body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> di
     return _descrie_tema(t)
 
 
+#: Fundalurile anotimpurilor (desen, nume, început, sfârșit, înălțimea pătratului, durata):
+#: perioade anuale care se ating cap la cap. Februarie se termină pe 29: anul e doar purtătorul datei.
+ANOTIMPURI = (
+    ("petale", "Primăvară: petale", date(2026, 3, 1), date(2026, 5, 31), 192, 28),
+    ("licurici", "Vară: licurici", date(2026, 6, 1), date(2026, 8, 31), 192, 48),
+    ("frunze", "Toamnă: frunze care cad", date(2026, 9, 1), date(2026, 11, 30), 192, 24),
+    ("zapada", "Iarnă: ninsoare", date(2026, 12, 1), date(2028, 2, 29), 192, 16),
+)
+
+
+@router.post("/anotimpuri", status_code=201)
+def adauga_anotimpurile(sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
+    """Adaugă fundalurile celor patru anotimpuri; sare peste desenele care au deja o temă pe fundal."""
+    existente = set(db.scalars(select(TemaInterfata.cheie_predefinita).where(TemaInterfata.zona == "fundal")))
+    autor = (sesiune.get("nume") or "admin")[:120]
+    noi = []
+    for cheie, nume, de_la, pana_la, inaltime, durata in ANOTIMPURI:
+        if cheie in existente:
+            continue
+        t = TemaInterfata()
+        body = TemaIn(
+            nume=nume, zona="fundal", de_la=de_la, pana_la=pana_la, anual=True, sursa="predefinit",
+            cheie_predefinita=cheie, miscare="model", directie="stanga", durata_s=durata, inaltime_px=inaltime,
+        )
+        _aplica(db, t, body, autor)
+        db.add(t)
+        noi.append(t)
+    db.commit()
+    return {"adaugate": [_descrie_tema(t) for t in noi]}
+
+
 @router.put("/{tid}")
 def modifica(tid: int, body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
     t = db.get(TemaInterfata, tid)
