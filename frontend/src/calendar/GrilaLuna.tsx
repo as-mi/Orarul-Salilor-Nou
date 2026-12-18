@@ -31,11 +31,15 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onI
   }, [deschis, luna])
   const [ziDeschisa, setZiDeschisa] = useState<string | null>(null)
   const [trecute, setTrecute] = useState(false)
+  // telefon: ziua apăsată în luna mică (pentru cine planifică, e chiar ziua aleasă)
+  const [ziTel, setZiTel] = useState<string | null>(null)
   const deschide = (e: Eveniment) => (onEveniment ? onEveniment(e) : setDetalii(e))
   const azi_ = azi()
   const zile = zileIntre(luna.start, luna.sfarsit)
   const dinZi = (zi: string) => luna.evenimente.filter((e) => inZi(e, zi))
   const inLuna = (zi: string) => zi.slice(0, 7) === luna.luna
+  const ziAleasaTel = onAlege ? (ales ?? null) : ziTel && inLuna(ziTel) ? ziTel : luna.luna === azi_.slice(0, 7) ? azi_ : null
+  const alegeTel = (zi: string) => (onAlege ? onAlege(zi) : setZiTel(zi))
 
   return (
     <>
@@ -109,40 +113,85 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, deschis, onI
         ))}
       </div>
 
-      {/* telefon: agenda lunii; în luna curentă, de azi încolo (zilele trecute, la cerere) */}
+      {/* telefon: luna mică (toate zilele, cu puncte pentru evenimente) și ziua apăsată; dedesubt
+          agenda lunii — în luna curentă, de azi încolo (zilele trecute, la cerere) */}
       <div className="space-y-3 md:hidden">
+        <div className="pixel-frame bg-surface p-2">
+          <div className="grid grid-cols-7">
+            {ZILE_SCURT.map((z, i) => (
+              <div key={z} className={`hud pb-1 text-center text-[0.65rem] ${i >= 5 ? 'text-accent' : 'text-ink-muted'}`}>
+                {z}
+              </div>
+            ))}
+            {zile.map((zi) => {
+              const evs = dinZi(zi)
+              const aleasa = zi === ziAleasaTel
+              return (
+                <button
+                  key={zi}
+                  type="button"
+                  onClick={() => alegeTel(zi)}
+                  aria-pressed={aleasa}
+                  aria-label={`${dataLunga(zi)}${evs.length ? `, ${evs.length} ${evs.length === 1 ? 'eveniment' : 'evenimente'}` : ''}`}
+                  className={`flex h-11 flex-col items-center justify-center gap-0.5 ${inLuna(zi) ? '' : 'opacity-40'} ${
+                    aleasa ? 'bg-accent/15 outline outline-2 -outline-offset-2 outline-accent' : ''
+                  }`}
+                >
+                  <span
+                    className={`inline-flex h-6 min-w-6 items-center justify-center px-1 font-mono text-sm ${
+                      zi === azi_ ? 'bg-accent text-void' : ziSaptamana(zi) >= 5 ? 'text-accent' : 'text-ink'
+                    }`}
+                  >
+                    {Number(zi.slice(8))}
+                  </span>
+                  <span aria-hidden="true" className="flex h-1.5 gap-0.5">
+                    {evs.slice(0, 3).map((e) => (
+                      <span key={e.id} className="h-1.5 w-1.5" style={{ background: CATEGORII[e.categorie].culoare }} />
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        {ziAleasaTel && (
+          <section className="pixel-frame bg-surface p-3 [--px-c:var(--color-accent)]" aria-live="polite">
+            <h3 className="hud mb-2 text-xs text-accent">
+              {dataLunga(ziAleasaTel)}
+              {ziAleasaTel === azi_ && ' · azi'}
+            </h3>
+            {dinZi(ziAleasaTel).length === 0 ? (
+              <p className="text-sm text-ink-muted">Niciun eveniment.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {dinZi(ziAleasaTel).map((e) => (
+                  <li key={e.id}>
+                    <BaraEveniment e={e} zi={ziAleasaTel} mare onClick={() => deschide(e)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        <h3 className="hud pt-2 text-xs text-ink-muted">Evenimentele lunii</h3>
         {luna.luna === azi_.slice(0, 7) && !trecute && zile.some((zi) => inLuna(zi) && zi < azi_ && dinZi(zi).length > 0) && (
           <button type="button" onClick={() => setTrecute(true)} className="min-h-11 text-sm text-accent underline decoration-dotted underline-offset-4">
             Arată și zilele trecute ale lunii
           </button>
         )}
-        {zile.filter((zi) => inLuna(zi) && (trecute || luna.luna !== azi_.slice(0, 7) || zi >= azi_) && (dinZi(zi).length > 0 || zi === azi_)).map((zi) => (
-          <section key={zi} className={`pixel-frame bg-surface p-3 ${onAlege && zi === ales ? '[--px-c:var(--color-accent)]' : ''}`}>
-            <h3 className={`hud mb-2 text-xs ${zi === azi_ || (onAlege && zi === ales) ? 'text-accent' : 'text-ink-muted'}`}>
-              {onAlege ? (
-                <button type="button" onClick={() => onAlege(zi)} aria-pressed={zi === ales} className="min-h-9 text-left">
-                  {dataLunga(zi)}
-                  {zi === azi_ && ' · azi'}
-                  {zi === ales && ' · aleasă'}
-                </button>
-              ) : (
-                <>
-                  {dataLunga(zi)}
-                  {zi === azi_ && ' · azi'}
-                </>
-              )}
+        {zile.filter((zi) => inLuna(zi) && (trecute || luna.luna !== azi_.slice(0, 7) || zi >= azi_) && dinZi(zi).length > 0).map((zi) => (
+          <section key={zi} className="pixel-frame bg-surface p-3">
+            <h3 className={`hud mb-2 text-xs ${zi === azi_ ? 'text-accent' : 'text-ink-muted'}`}>
+              {dataLunga(zi)}
+              {zi === azi_ && ' · azi'}
             </h3>
-            {dinZi(zi).length === 0 ? (
-              <p className="text-sm text-ink-muted">Niciun eveniment.</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {dinZi(zi).map((e) => (
-                  <li key={e.id}>
-                    <BaraEveniment e={e} zi={zi} mare onClick={() => deschide(e)} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="space-y-1.5">
+              {dinZi(zi).map((e) => (
+                <li key={e.id}>
+                  <BaraEveniment e={e} zi={zi} mare onClick={() => deschide(e)} />
+                </li>
+              ))}
+            </ul>
           </section>
         ))}
         {onZi && (

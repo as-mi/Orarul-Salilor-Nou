@@ -60,7 +60,7 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
         extra={
           planifica ? (
             /* telefon și tabletă: unul sub altul, pe toată lățimea; desktop: unul după altul */
-            <div className="grid gap-2 @2xl:grid-flow-col @2xl:items-start @2xl:gap-3">
+            <div className="grid gap-4 @2xl:grid-flow-col @2xl:items-start @2xl:gap-3">
               <ExportaCalendar />
               <Buton varianta="primar" className="w-full" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
                 + Adaugă eveniment
@@ -99,6 +99,16 @@ const ziScurta = (zi: string) => new Date(`${zi}T12:00`).toLocaleDateString('ro-
 export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: string) => void; extra?: ReactNode }) {
   const buton =
     'pixel-frame pixel-press flex h-11 w-11 items-center justify-center bg-surface-2 text-ink-muted hover:text-accent hover:[--px-c:var(--color-accent)]'
+  const azi_ = (
+    <button
+      type="button"
+      onClick={() => onLuna(lunaCurenta())}
+      className={buton.replace('w-11', 'px-3') + ' shrink-0 text-sm font-semibold'}
+      aria-label="Înapoi la luna curentă"
+    >
+      Azi
+    </button>
+  )
   return (
     /* `@container`: butonul din `extra` stă pe rândul lunii doar dacă rândul e destul de lat (≥ 42rem);
        altfel trece dedesubt, pe toată lățimea — nu rămâne singur, înghesuit într-un colț */
@@ -106,22 +116,24 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
     <div className="flex flex-wrap items-center gap-3">
       {/* luna: pe rând îngust, pe toată lățimea (ca butonul de dedesubt), cu săgețile la margini */}
       <div className="flex w-full items-center gap-3 @2xl:w-auto">
+        {/* „Azi”, ca săgețile, de partea spre care e luna curentă: în stânga dacă te uiți în viitor,
+            în dreapta dacă te uiți în trecut */}
+        {luna > lunaCurenta() && azi_}
         <button type="button" onClick={() => onLuna(adaugaLuna(luna, -1))} className={buton} aria-label="Luna trecută">
           <ChevronIcon className="h-4 w-4 rotate-180" />
         </button>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-3 @2xl:min-w-48 @2xl:flex-none">
-          <h2 className="pixel-title text-center text-2xl text-ink" aria-live="polite">
-            {titluLuna(luna)}
-          </h2>
-          {luna !== lunaCurenta() && (
-            <button type="button" onClick={() => onLuna(lunaCurenta())} className="text-sm text-accent underline decoration-dotted underline-offset-4 hover:text-accent-strong">
-              azi
-            </button>
-          )}
-        </div>
+        <h2
+          className={`pixel-title min-w-0 flex-1 whitespace-nowrap text-center text-ink @2xl:min-w-48 @2xl:flex-none @2xl:text-2xl ${
+            luna === lunaCurenta() ? 'text-2xl' : 'text-lg @sm:text-xl'
+          }`}
+          aria-live="polite"
+        >
+          {titluLuna(luna)}
+        </h2>
         <button type="button" onClick={() => onLuna(adaugaLuna(luna, 1))} className={buton} aria-label="Luna viitoare">
           <ChevronIcon className="h-4 w-4" />
         </button>
+        {luna < lunaCurenta() && azi_}
       </div>
       {extra && <div className="basis-full @2xl:ml-auto @2xl:basis-auto">{extra}</div>}
     </div>
