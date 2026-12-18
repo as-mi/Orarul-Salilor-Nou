@@ -10,7 +10,8 @@ export function Pagina({
   lat,
   children,
 }: {
-  eticheta: ReactNode
+  /* textul mic, auriu, de deasupra titlului: doar când spune altceva decât titlul (un link înapoi) */
+  eticheta?: ReactNode
   titlu: ReactNode
   descriere?: ReactNode
   lat?: boolean
@@ -18,8 +19,8 @@ export function Pagina({
 }) {
   return (
     <div className={`mx-auto px-4 py-8 md:px-8 md:py-12 ${lat ? 'max-w-7xl' : 'max-w-5xl'}`}>
-      <div className="hud text-gold">{eticheta}</div>
-      <h1 className="pixel-title mt-2 text-3xl leading-tight text-ink md:text-4xl">{titlu}</h1>
+      {eticheta && <div className="hud mb-2 text-gold">{eticheta}</div>}
+      <h1 className="pixel-title text-3xl leading-tight text-ink md:text-4xl">{titlu}</h1>
       {descriere && <p className="mt-3 max-w-3xl text-sm text-ink-muted">{descriere}</p>}
       <div className="mt-8 space-y-8">{children}</div>
     </div>
@@ -27,7 +28,7 @@ export function Pagina({
 }
 
 export function AdminPage(props: Omit<Parameters<typeof Pagina>[0], 'eticheta'>) {
-  return <Pagina eticheta="Panou admin" {...props} />
+  return <Pagina {...props} />
 }
 
 export function Sectiune({

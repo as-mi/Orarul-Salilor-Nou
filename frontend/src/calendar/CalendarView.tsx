@@ -37,7 +37,6 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
   return (
     <Pagina
       lat
-      eticheta="Calendar ASMI"
       titlu="Calendar ASMI"
       descriere={
         <>
