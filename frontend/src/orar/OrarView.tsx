@@ -7,7 +7,7 @@ import type { Activitate, Orar, OrarulMeu, RaspunsGrupaMea, RezervarePublica } f
 import { dataLunga } from '../calendar/api'
 import { Grila, LegendaMaterii, culoriMaterii, type Context } from './Grila'
 import { PanouPersonalizare, Personalizare, usePersonalizare, type Categorie, type StocareCont } from './Personalizare'
-import { PanouMeu, etichetaAdaugata, useEditareMeu } from './OrarulMeuEditare'
+import { ButoaneMeu, PanouMeu, etichetaAdaugata, useEditareMeu } from './OrarulMeuEditare'
 import { RaporteazaProblema } from './RaporteazaProblema'
 import { Exporta } from './Exporta'
 
@@ -34,8 +34,9 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
   const { data, setData, eroare } = useApi<Orar | OrarulMeu>(url)
   const [filtru, setFiltru] = useState<Filtru | null>(null)
   const [meniu, setMeniu] = useState<Categorie | null>(null)
-  // telefon: filtrele stau strânse sub un buton, ca orarul să înceapă sus pe ecran
-  const [filtreDeschise, setFiltreDeschise] = useState(false)
+  // telefon: tot ce ține de personalizare stă strâns sub „Personalizează”, ca orarul să înceapă sus
+  const [personalizez, setPersonalizez] = useState(false)
+  const [adaug, setAdaug] = useState<string | null>(null) // „Orarul meu”: panoul „Adaugă ore”
 
   // „Orarul meu”: alegerile se salvează pe cont, iar răspunsul înlocuiește orarul afișat
   const orarMeu = meu && data && 'lipsa' in data ? data : null
@@ -82,6 +83,16 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
     { id: 'SP', t: 'Săpt. pare' },
   ]
 
+  const scoase = data ? data.activitati.filter((a) => !vizibila(a)).length : 0
+  const rezumat = [
+    semigrupa ? semigrupa.replace('_', ' ') : data?.semigrupe?.length ? 'toată grupa' : null,
+    filtre.find((f) => f.id === activ)?.t.toLowerCase(),
+    context === 'grupa' && scoase > 0 ? `${scoase} ${scoase === 1 ? 'oră ascunsă' : 'ore ascunse'}` : null,
+    orarMeu && orarMeu.activitati.some((a) => a.adaugata) ? 'ore adăugate' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <Pagina
       lat
@@ -103,41 +114,47 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
       ) : (
         <>
           {meu?.antet}
-          {orarMeu && <PanouMeu ed={editare} orar={orarMeu} ascunse={ascunse} />}
-          {eroareCont && <Mesaj ton="eroare">{eroareCont}</Mesaj>}
-          <button
-            type="button"
-            onClick={() => setFiltreDeschise((d) => !d)}
-            aria-expanded={filtreDeschise}
-            aria-controls="filtre-orar"
-            className="flex min-h-11 w-full items-center justify-between gap-3 bg-surface-2 px-3 text-left text-sm md:hidden"
-          >
-            <span className="min-w-0 truncate">
-              <span className="text-ink">Filtre</span>
-              <span className="text-ink-muted">
-                {' · '}
-                {[semigrupa ? semigrupa.replace('_', ' ') : data.semigrupe?.length ? 'toată grupa' : null, filtre.find((f) => f.id === activ)?.t.toLowerCase()]
-                  .filter(Boolean)
-                  .join(' · ')}
+          {/* „Personalizează”: pe telefon un singur buton care se desface; pe ecranele late, mereu deschis */}
+          <div className="print:hidden">
+            <button
+              type="button"
+              onClick={() => setPersonalizez((d) => !d)}
+              aria-expanded={personalizez}
+              aria-controls="personalizeaza-orar"
+              className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left md:hidden ${
+                personalizez ? 'pixel-frame-flat bg-surface [--px-c:var(--color-accent)]' : 'pixel-frame-flat bg-surface-2'
+              }`}
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-ink">Personalizează</span>
+                <span className="block truncate text-xs text-ink-muted">{rezumat}</span>
               </span>
-            </span>
-            <ChevronIcon className={`h-3 w-3 shrink-0 ${filtreDeschise ? '-rotate-90' : 'rotate-90'}`} />
-          </button>
-          <div id="filtre-orar" className={`${filtreDeschise ? 'flex' : 'hidden'} flex-wrap items-center gap-x-6 gap-y-3 md:flex`}>
-            {data.semigrupe && data.semigrupe.length > 0 && (
-              <Segmente
-                eticheta="Semigrupa"
-                optiuni={[{ id: '', t: 'Toată grupa' }, ...data.semigrupe.map((s) => ({ id: s, t: s.replace('_', ' ') }))]}
-                activ={semigrupa ?? ''}
-                {...(meu
-                  ? { onSelect: (id: string) => meu.onSemigrupa(id || null) }
-                  : { link: (id: string) => linkRuta('grupa' as P, slug, { sg: id || null }) })}
-              />
-            )}
-            <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
-            {context === 'grupa' && (
-              <Personalizare activitati={data.activitati} ascunse={ascunse} deschis={meniu} setDeschis={setMeniu} />
-            )}
+              <ChevronIcon className={`h-3 w-3 shrink-0 ${personalizez ? '-rotate-90' : 'rotate-90'}`} />
+            </button>
+            <div
+              id="personalizeaza-orar"
+              className={`${personalizez ? 'block' : 'hidden'} space-y-4 border-x-[3px] border-b-[3px] border-line bg-surface p-3 md:block md:space-y-3 md:border-0 md:bg-transparent md:p-0`}
+            >
+              {orarMeu && (
+                <ButoaneMeu ed={editare} adaug={adaug} setAdaug={setAdaug} onAles={() => setPersonalizez(false)} />
+              )}
+              <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
+                {data.semigrupe && data.semigrupe.length > 0 && (
+                  <Segmente
+                    eticheta="Semigrupa"
+                    optiuni={[{ id: '', t: 'Toată grupa' }, ...data.semigrupe.map((s) => ({ id: s, t: s.replace('_', ' ') }))]}
+                    activ={semigrupa ?? ''}
+                    {...(meu
+                      ? { onSelect: (id: string) => meu.onSemigrupa(id || null) }
+                      : { link: (id: string) => linkRuta('grupa' as P, slug, { sg: id || null }) })}
+                  />
+                )}
+                <Segmente eticheta="Săptămâna" optiuni={filtre} activ={activ} onSelect={(id) => setFiltru(id as Filtru)} />
+              </div>
+              {context === 'grupa' && (
+                <Personalizare activitati={data.activitati} ascunse={ascunse} deschis={meniu} setDeschis={setMeniu} />
+              )}
+            </div>
           </div>
           {context === 'grupa' && (
             <PanouPersonalizare
@@ -150,6 +167,8 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
               setDeschis={setMeniu}
             />
           )}
+          {orarMeu && <PanouMeu ed={editare} orar={orarMeu} ascunse={ascunse} adaug={adaug} setAdaug={setAdaug} />}
+          {eroareCont && <Mesaj ton="eroare">{eroareCont}</Mesaj>}
           {afisate.length === 0 ? (
             <p className="text-sm text-ink-muted">Nicio activitate în acest semestru.</p>
           ) : (
@@ -224,7 +243,8 @@ function Segmente({ eticheta, optiuni, activ, onSelect, link }: {
     `inline-flex min-h-11 items-center px-3 text-sm ${on ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'bg-surface-2 text-ink-muted hover:text-ink'}`
   return (
     <div role="group" aria-label={eticheta} className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-xs text-ink-muted">{eticheta}:</span>
+      {/* pe telefon eticheta stă deasupra butoanelor */}
+      <span className="mr-1 w-full text-xs text-ink-muted md:w-auto">{eticheta}:</span>
       {optiuni.map((o) =>
         link ? (
           <a key={o.id} href={link(o.id)} aria-current={o.id === activ ? 'true' : undefined} className={cls(o.id === activ)}>

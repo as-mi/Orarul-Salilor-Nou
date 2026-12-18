@@ -175,7 +175,7 @@ export function Personalizare({ activitati, ascunse, deschis, setDeschis }: {
   if (grupe.size === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-xs text-ink-muted">Afișează:</span>
+      <span className="mr-1 w-full text-xs text-ink-muted md:w-auto">Afișează:</span>
       {CATEGORII.filter((c) => grupe.has(c.id)).map((c) => {
         const materii = grupe.get(c.id)!
         const peMaterii = [...materii.values()].filter((l) => l.some((a) => !ascunse.has(cheie(a)))).length
