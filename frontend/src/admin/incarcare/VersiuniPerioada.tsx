@@ -55,7 +55,7 @@ export function VersiuniPerioada({ id, onSchimbat }: { id: number; onSchimbat: (
       ) : (
         <ol className="space-y-1.5">
           {data.versiuni.map((v) => (
-            <li key={v.id} className={`border-l-[3px] bg-surface px-3 py-2 ${v.in_vigoare ? 'border-grass' : 'border-line'}`}>
+            <li key={v.id} className="bg-surface px-3 py-2">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="font-display text-xl leading-none text-ink">v{v.numar}</span>
                 {v.in_vigoare && <Insigna ton="ok">în vigoare</Insigna>}
@@ -133,7 +133,7 @@ function ListaDif({ titlu, nota, randuri, total, plus }: { titlu: string; nota: 
       ) : (
         <ul className="max-h-72 space-y-1 overflow-y-auto">
           {randuri.map((r, i) => (
-            <li key={i} className={`border-l-[3px] bg-canvas px-2.5 py-1.5 text-sm ${plus ? 'border-grass' : 'border-coral'}`}>
+            <li key={i} className="bg-canvas px-2.5 py-1.5 text-sm">
               <span className={`mr-1.5 font-mono ${text}`}>{plus ? '+' : '−'}</span>
               <span className="text-ink">
                 {r.zi} {r.ore} · {r.materie}

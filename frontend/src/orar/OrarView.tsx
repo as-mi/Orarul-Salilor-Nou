@@ -312,7 +312,7 @@ function RezervariSala({ rezervari }: { rezervari: RezervarePublica[] }) {
         {rezervari.map((r) => {
           const zi = dataLunga(r.data)
           return (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-gold bg-canvas px-3 py-2 text-sm">
+            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-canvas px-3 py-2 text-sm">
               <span className="text-ink">
                 {r.repeta_pana ? `în fiecare ${zi.split(',')[0]}, ${ro(r.data)} – ${ro(r.repeta_pana)}` : zi}
                 , <span className="font-mono">{r.ora_inceput}–{r.ora_sfarsit}</span>

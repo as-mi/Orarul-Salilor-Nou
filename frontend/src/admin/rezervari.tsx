@@ -117,10 +117,11 @@ export function AlegeSala({ id, nume, cerere, onAlege }: {
                             onAlege(String(s.id), s.nume)
                             setDeschis(false)
                           }}
-                          className={`flex min-h-11 w-full items-center gap-2 border-l-[3px] px-2.5 py-1.5 text-left ${
-                            s.libera ? 'border-grass' : 'border-coral'
-                          } ${ales ? 'bg-navy text-accent-strong' : 'bg-surface text-ink hover:bg-surface-2'}`}
+                          className={`flex min-h-11 w-full items-center gap-2 px-2.5 py-1.5 text-left ${
+                            ales ? 'bg-navy text-accent-strong' : 'bg-surface text-ink hover:bg-surface-2'
+                          }`}
                         >
+                          <span aria-hidden="true" className={`h-2 w-2 shrink-0 ${s.libera ? 'bg-grass' : 'bg-coral'}`} />
                           <span className="min-w-0 flex-1 truncate text-sm">{s.nume}</span>
                           {s.nr_locuri != null && <span className="shrink-0 font-mono text-xs text-ink-muted">{s.nr_locuri} loc.</span>}
                           {s.blocata && <span className="shrink-0 text-[0.65rem] text-coral">blocată</span>}
@@ -250,7 +251,7 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
               comuta={() => onPublicuri(studenti ? fara(TIPURI_STUDENTI) : [...publicuri, { tip: 'studenti', valoare: '' }])}
             />
             {studenti && (
-              <div className="space-y-3 border-l-[3px] border-line pl-3">
+              <div className="space-y-3 bg-canvas p-3">
                 <Bife
                   titlu="Anul"
                   optiuni={[
