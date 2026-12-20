@@ -296,8 +296,10 @@ function SeteazaGrupaMea({ slug, semigrupa }: { slug: string; semigrupa: string 
       })
       .catch((e: Error) => setEroare(e.message))
   return (
-    <div className="flex items-center gap-3">
-      <Buton onClick={salveaza}>Setează ca grupa mea</Buton>
+    <div className="flex flex-wrap items-center gap-3">
+      <Buton onClick={salveaza} className="max-sm:grow">
+        Setează ca grupa mea
+      </Buton>
       {eroare && <span className="text-xs text-coral">{eroare}</span>}
     </div>
   )

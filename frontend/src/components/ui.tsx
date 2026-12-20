@@ -141,7 +141,7 @@ export function Insigna({ children, ton = 'info' }: { children: ReactNode; ton?:
 export function LegendaExtensibila({ titlu = 'Legendă', children }: { titlu?: string; children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="pixel-frame-flat inline-flex min-h-10 cursor-pointer list-none items-center gap-2 bg-surface-2 px-3 text-sm text-ink-muted select-none hover:text-ink group-open:text-ink [&::-webkit-details-marker]:hidden">
+      <summary className="pixel-frame-flat flex min-h-11 w-full cursor-pointer sm:inline-flex sm:w-auto list-none items-center gap-2 bg-surface-2 px-3 text-sm text-ink-muted select-none hover:text-ink group-open:text-ink [&::-webkit-details-marker]:hidden">
         <ChevronIcon className="h-3 w-3 rotate-90 group-open:-rotate-90" />
         {titlu}
       </summary>
