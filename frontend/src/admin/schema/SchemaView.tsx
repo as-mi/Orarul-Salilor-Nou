@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { CloseIcon, DatabaseIcon, GridIcon } from '../../components/icons'
 import { useApi, type Coloana, type Randuri, type Schema, type Tabela } from '../api'
-import { AdminPage, Buton, Insigna, Mesaj, SeIncarca } from '../ui'
+import { AdminPage, Buton, Insigna, LegendaExtensibila, Mesaj, SeIncarca } from '../ui'
 
 /* Diagrama bazei de date, ca pe draw.io: tabele care se trag, legături pe cheile străine,
    mutare și zoom pe pânză. Click pe o tabelă → rândurile ei. */
@@ -97,14 +97,16 @@ export function SchemaView() {
                 <GridIcon className="h-4 w-4" /> Listă
               </Buton>
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Legendă">
-              {GRUPURI.map((g) => (
-                <li key={g.cheie} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-3 w-3" style={{ background: g.culoare }} />
-                  {g.titlu}
-                </li>
-              ))}
-            </ul>
+            <LegendaExtensibila>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Legendă">
+                {GRUPURI.map((g) => (
+                  <li key={g.cheie} className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="h-3 w-3" style={{ background: g.culoare }} />
+                    {g.titlu}
+                  </li>
+                ))}
+              </ul>
+            </LegendaExtensibila>
             <span className="ml-auto font-mono text-base text-ink-muted">
               {data.tabele.length} tabele · {data.dialect}
             </span>

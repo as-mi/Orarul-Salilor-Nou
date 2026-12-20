@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { LegendaExtensibila } from '../components/ui'
 import { CalendarIcon, LinkIcon } from '../components/icons'
 import { linkRuta } from '../lib/ruta'
 import {
@@ -377,25 +378,27 @@ export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; act
 
 function Legenda() {
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted">
-      {Object.values(CATEGORII).map((c) => (
-        <span key={c.titlu} className="inline-flex items-center gap-2">
-          <span className="h-3 w-3" style={{ background: c.culoare }} aria-hidden />
-          {c.titlu}
+    <LegendaExtensibila>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted">
+        {Object.values(CATEGORII).map((c) => (
+          <span key={c.titlu} className="inline-flex items-center gap-2">
+            <span className="h-3 w-3" style={{ background: c.culoare }} aria-hidden />
+            {c.titlu}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-2">
+          <span className="font-mono" aria-hidden>
+            ◆
+          </span>
+          privat
         </span>
-      ))}
-      <span className="inline-flex items-center gap-2">
-        <span className="font-mono" aria-hidden>
-          ◆
+        <span className="inline-flex items-center gap-2">
+          <span className="font-mono text-[0.65rem] text-accent" aria-hidden>
+            IMP
+          </span>
+          săptămână impară
         </span>
-        privat
-      </span>
-      <span className="inline-flex items-center gap-2">
-        <span className="font-mono text-[0.65rem] text-accent" aria-hidden>
-          IMP
-        </span>
-        săptămână impară
-      </span>
-    </div>
+      </div>
+    </LegendaExtensibila>
   )
 }

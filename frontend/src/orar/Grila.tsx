@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { LegendaExtensibila } from '../components/ui'
 import { linkRuta } from '../lib/ruta'
 import { ZILE_AFISARE, type Activitate } from './api'
 
@@ -361,19 +362,27 @@ function ListaZile({ activitati, zile, context, estompeaza, stil, onSelect, sele
 }
 
 /* Legenda: materiile din orar, cu culoarea lor. */
-export function LegendaMaterii({ activitati, culori: culoriDate }: { activitati: Activitate[]; culori?: Map<string, number> }) {
+export function LegendaMaterii({ activitati, culori: culoriDate, children }: {
+  activitati: Activitate[]
+  culori?: Map<string, number>
+  /* explicații în plus, afișate sub materii, tot în legendă */
+  children?: ReactNode
+}) {
   const toate = culoriDate ?? culoriMaterii(activitati)
   const prezente = new Set(activitati.map((a) => a.materie))
   const culori = new Map([...toate].filter(([m]) => prezente.has(m)))
   const denumiri = new Map(activitati.map((a) => [a.materie, a.denumire]))
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Materii">
-      {Array.from(culori).map(([m, h]) => (
-        <li key={m} className="flex items-center gap-1.5" title={denumiri.get(m) ?? undefined}>
-          <span aria-hidden="true" className="h-3 w-3" style={{ background: contur(h) }} />
-          {m}
-        </li>
-      ))}
-    </ul>
+    <LegendaExtensibila titlu={`Legendă · ${culori.size} ${culori.size === 1 ? 'materie' : 'materii'}`}>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Materii">
+        {Array.from(culori).map(([m, h]) => (
+          <li key={m} className="flex items-center gap-1.5" title={denumiri.get(m) ?? undefined}>
+            <span aria-hidden="true" className="h-3 w-3" style={{ background: contur(h) }} />
+            {m}
+          </li>
+        ))}
+      </ul>
+      {children}
+    </LegendaExtensibila>
   )
 }
