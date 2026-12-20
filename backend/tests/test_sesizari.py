@@ -174,7 +174,7 @@ def test_stare_invalida_si_sesizare_inexistenta(client, orar, admin_cookie):
 def test_overview_numara_sesizarile_noi(client, orar, admin_cookie):
     _trimite(client)
     _ca(client, admin_cookie)
-    assert client.get("/api/admin/overview").json()["numere"]["sesizari_noi"] == 1
+    assert client.get("/api/admin/overview").json()["sesizari"] == {"noi": 1}
 
 
 # ------------------------------------------------------------ după review

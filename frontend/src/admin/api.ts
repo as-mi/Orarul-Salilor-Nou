@@ -27,11 +27,34 @@ export type Termen = {
   stare: 'ok' | 'de_completat' | 'intarziat'
 }
 
+/* Overview: câte un bloc pe secțiune, în ordinea din meniu; null = contul n-are acces la ea. */
 export type Overview = {
-  perioada: { an: string; semestru: number; implicita: boolean } | null
-  ultimul_import: { an: string; semestru: number; sursa: string; ingestat_la: string | null } | null
-  termene: Termen[]
-  numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii' | 'sesizari_noi', number>
+  citire: {
+    in_lucru: number
+    ultima: { id: number; an: string; semestru: number; stare: 'asteapta' | 'ruleaza' | 'gata' | 'esuat'; creat_la: string; terminat_la: string | null } | null
+  } | null
+  sesizari: { noi: number } | null
+  sali: {
+    azi: number
+    blocate: number
+    urmatoare: { data: string; de: string; pana: string; sala: string; motiv: string | null }[]
+  } | null
+  structura: { termene: Termen[] } | null
+  calendar: {
+    luna: number
+    urmatoare: { id: number; titlu: string; inceput: string; toata_ziua: boolean; fara_sfarsit: boolean; public: boolean }[]
+  } | null
+  utilizatori: { total: number; pe_rol: Partial<Record<'student' | 'voluntar' | 'profesor' | 'admin', number>> } | null
+  interfata: {
+    fundal: string | null
+    footer: string | null
+    urmatoarea: { data: string; fundal: string | null; footer: string | null } | null
+  } | null
+  incarcare: {
+    perioada: { an: string; semestru: number; implicita: boolean } | null
+    ultimul_import: { an: string; semestru: number; sursa: string; ingestat_la: string | null } | null
+    numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii', number>
+  } | null
 }
 
 export type Problema = { linie: number | null; coloana: string | null; mesaj: string }
