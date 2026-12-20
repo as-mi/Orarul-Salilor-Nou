@@ -132,7 +132,7 @@ export function OrarulMeuView({ user, loading }: { user: UserInfo | null; loadin
 
 function Cadru({ titlu = 'Orarul meu', descriere, children }: { titlu?: string; descriere?: string; children: ReactNode }) {
   return (
-    <Pagina eticheta="Orarul meu" titlu={titlu} descriere={descriere}>
+    <Pagina eticheta={titlu === 'Orarul meu' ? undefined : 'Orarul meu'} titlu={titlu} descriere={descriere}>
       {children}
     </Pagina>
   )

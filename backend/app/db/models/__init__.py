@@ -3,8 +3,8 @@ from .generator import (
     Activitate, ActivitateGrupa, ActivitateProfesor, CerintaCoprofesor, CerintaGrupa, CerintaPlan, CerintaProfesor, Disponibilitate, DisponibilitateStare,
     GenPlasare, GenRulare, GenVarianta, PachetConfig,
 )
-from .calendar import Eveniment, EvenimentPublic, RezervarePublic, RezervareSala
-from .citire import CitireRand, CitireWeb
+from .calendar import BannerEveniment, Eveniment, EvenimentPublic, RezervarePublic, RezervareSala
+from .citire import CitireRand, CitireWeb, CorecturaOcr
 from .conturi import OraAdaugata, PermisiuneModel, SsoSesiune, User
 from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .interfata import FisierInterfata, TemaInterfata
@@ -25,6 +25,7 @@ __all__ = [
     "CerintaProfesor",
     "Disponibilitate",
     "DisponibilitateStare",
+    "BannerEveniment",
     "Eveniment",
     "EvenimentPublic",
     "GenPlasare",
@@ -34,6 +35,7 @@ __all__ = [
     "AncoraSaptamana",
     "CitireRand",
     "CitireWeb",
+    "CorecturaOcr",
     "Grupa",
     "Materie",
     "Ora",

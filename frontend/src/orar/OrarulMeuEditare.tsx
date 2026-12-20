@@ -6,7 +6,7 @@ import { CampuriGrupa, useAlegereGrupa } from './Cautare'
 import { cheie } from './Personalizare'
 
 /* „Orarul meu” personalizat pe cont (vezi backend/app/public/orar_meu.py):
-   - modul „Personalizează”: fiecare oră are un „×” — orele grupei se scot (și se pot repune din
+   - modul „Elimină ore”: fiecare oră are un „−” — orele grupei se scot (și se pot repune din
      „Ore scoase”), cele adăugate din alte grupe se șterg;
    - „Adaugă ore de la altă grupă”: alegi orice grupă (alt domeniu, an, serie) și adaugi ore din
      orarul ei. Sunt legături: urmează orarul oficial al acelei grupe; cele care nu se mai găsesc
@@ -68,9 +68,9 @@ export function useEditareMeu(
       }}
       aria-label={`${a.adaugata ? 'Șterge' : 'Scoate'} ${descriere(a)}`}
       title={a.adaugata ? 'Șterge ora adăugată' : 'Scoate ora din orarul meu'}
-      className="pixel-frame-flat grid h-7 w-7 place-items-center bg-canvas text-sm leading-none text-coral [--px-c:var(--color-coral)] hover:bg-coral hover:text-void"
+      className="pixel-frame-flat grid h-8 w-8 place-items-center bg-canvas text-base font-bold leading-none text-coral [--px-c:var(--color-coral)] hover:bg-coral hover:text-void"
     >
-      ×
+      −
     </button>
   )
 
@@ -81,8 +81,52 @@ export type Editare = ReturnType<typeof useEditareMeu>
 
 /* Bara de deasupra grilei: butoanele, avertismentul pentru orele dispărute, orele scoase și
    panoul de adăugare. */
-export function PanouMeu({ ed, orar, ascunse }: { ed: Editare; orar: OrarulMeu; ascunse: Set<string> }) {
-  const [adaug, setAdaug] = useState<string | null>(null) // null = închis; '' = nicio grupă aleasă încă
+/* Butoanele din „Personalizează”: modul „Elimină ore” și „Adaugă ore de la altă grupă”.
+   `onAles`: pe telefon, panoul se strânge ca să se vadă orarul. */
+export function ButoaneMeu({ ed, adaug, setAdaug, onAles }: {
+  ed: Editare
+  adaug: string | null
+  setAdaug: (a: string | null) => void
+  onAles: () => void
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+      <Buton
+        varianta={ed.editez ? 'primar' : 'secundar'}
+        aria-pressed={ed.editez}
+        onClick={() => {
+          ed.setEditez(!ed.editez)
+          onAles()
+        }}
+      >
+        <span aria-hidden="true" className="text-base leading-none">{ed.editez ? '✓' : '−'}</span>
+        {ed.editez ? 'Gata' : 'Elimină ore'}
+      </Buton>
+      <Buton
+        aria-expanded={adaug !== null}
+        onClick={() => {
+          setAdaug(adaug === null ? '' : null)
+          onAles()
+        }}
+      >
+        <span aria-hidden="true" className="text-base leading-none">+</span>
+        <span>
+          Adaugă ore<span className="hidden sm:inline"> de la altă grupă</span>
+        </span>
+      </Buton>
+    </div>
+  )
+}
+
+/* Sub „Personalizează”: bara modului „Elimină ore”, avertismentele, orele scoase și panoul
+   de adăugare. `adaug`: null = închis; '' = nicio grupă aleasă încă. */
+export function PanouMeu({ ed, orar, ascunse, adaug, setAdaug }: {
+  ed: Editare
+  orar: OrarulMeu
+  ascunse: Set<string>
+  adaug: string | null
+  setAdaug: (a: string | null) => void
+}) {
   const scoase = useMemo(
     () => orar.activitati.filter((a) => !a.adaugata && a.pentru_tip !== 'tutoriat' && ascunse.has(cheie(a))).sort(ordine),
     [orar, ascunse],
@@ -92,19 +136,18 @@ export function PanouMeu({ ed, orar, ascunse }: { ed: Editare; orar: OrarulMeu; 
 
   return (
     <div className="space-y-3 print:hidden">
-      <div className="flex flex-wrap items-center gap-3">
-        <Buton varianta={ed.editez ? 'primar' : 'secundar'} aria-pressed={ed.editez} onClick={() => ed.setEditez(!ed.editez)}>
-          {ed.editez ? '✓ Gata' : '✎ Personalizează'}
-        </Buton>
-        <Buton aria-expanded={adaug !== null} onClick={() => setAdaug(adaug === null ? '' : null)}>
-          ＋ Adaugă ore de la altă grupă
-        </Buton>
-        {ed.editez && (
-          <span className="text-xs text-ink-muted">
-            Apasă „×” pe o oră ca s-o scoți; orele adăugate (chenar punctat) se șterg.
-          </span>
-        )}
-      </div>
+      {ed.editez && (
+        /* modul rămâne la vedere și cu „Personalizează” strâns: aici se iese din el */
+        <div className="pixel-frame-flat flex items-center gap-3 bg-surface px-3 py-2 [--px-c:var(--color-coral)]">
+          <p className="min-w-0 flex-1 text-sm text-ink">
+            Apasă <span className="font-bold text-coral">−</span> pe o oră ca s-o scoți
+            <span className="text-ink-muted">; orele adăugate (chenar punctat) se șterg.</span>
+          </p>
+          <Buton varianta="primar" onClick={() => ed.setEditez(false)} className="shrink-0">
+            ✓ Gata
+          </Buton>
+        </div>
+      )}
       {ed.eroare && <Mesaj ton="eroare">{ed.eroare}</Mesaj>}
 
       {orar.lipsa.length > 0 && (

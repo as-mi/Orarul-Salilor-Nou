@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { ListaProbleme } from '../incarcare/IncarcareView'
 import { AdminPage, Buton, Camp, Cifra, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
+import { MemorieCorecturi } from './MemorieCorecturi'
 import { JurnalCitire, ProgresCitire } from './ProgresCitire'
 
 const STARI: Record<CitireWeb['stare'], { text: string; ton: 'info' | 'ok' | 'eroare' | 'avertisment' }> = {
@@ -213,6 +214,7 @@ export function CitireWebView() {
       </Sectiune>
 
       {citire && <DetaliiCitire key={citire.id} citire={citire} onSchimbat={istoric.reincarca} />}
+      <MemorieCorecturi />
     </AdminPage>
   )
 }
@@ -359,6 +361,9 @@ function DetaliiCitire({ citire, onSchimbat }: { citire: CitireWeb; onSchimbat: 
                 <> Locurile a {rezultat.locuri.completate} săli completate din tabelul sălilor.</>
               )}
               {rezultat.tutoriate_aplicate != null && <> {rezultat.tutoriate_aplicate} tutoriate publicate.</>}
+              {rezultat.invatate != null && rezultat.invatate > 0 && (
+                <> Memoria corecturilor a reținut {rezultat.invatate} corecturi pentru citirile următoare.</>
+              )}
             </Mesaj>
             {rezultat.eroare_extra && <Mesaj ton="eroare">{rezultat.eroare_extra}</Mesaj>}
           </>
@@ -468,13 +473,23 @@ function RandDeVerificat({ baza, rand, onGata }: { baza: string; rand: RandCitit
           încredere {Math.round(rand.incredere * 100)}%
           {rand.nesigure.length > 0 && <> · nesigur: {rand.nesigure.join(', ')}</>}
         </p>
+        {rand.invatate.length > 0 && (
+          <p className="text-xs text-accent">◆ din corecturile anterioare: {rand.invatate.join(', ')}</p>
+        )}
       </div>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {CAMPURI_RAND.map((c) => (
             <Camp key={c} eticheta={c}>
               <input
-                className={`${INPUT} ${rand.nesigure.includes(c) || (c === 'materie' && !valori[c]) ? 'border-gold' : ''}`}
+                className={`${INPUT} ${
+                  rand.nesigure.includes(c) || (c === 'materie' && !valori[c])
+                    ? 'border-gold'
+                    : rand.invatate.includes(c)
+                      ? 'border-accent'
+                      : ''
+                }`}
+                title={rand.invatate.includes(c) ? 'Completat din corecturile de la importurile trecute' : undefined}
                 value={valori[c]}
                 onChange={(e) => setValori({ ...valori, [c]: e.target.value })}
               />

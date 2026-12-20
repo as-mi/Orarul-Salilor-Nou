@@ -301,3 +301,26 @@ def test_29_februarie_anual(client):
     _creeaza(client, nume="Ziua bisectă", de_la="2028-02-29", pana_la="2028-02-29")
     assert _pe_data(client, "2032-02-29")["footer"]["nume"] == "Ziua bisectă"
     assert _pe_data(client, "2027-02-28")["footer"] is None
+
+
+def test_fundalurile_anotimpurilor(client):
+    # ninsoarea există deja: nu se dublează
+    _creeaza(client, nume="Ninsoare", zona="fundal", de_la="2026-12-01", pana_la="2027-02-28",
+             cheie_predefinita="zapada", miscare="model")
+    r = client.post(f"{ADMIN}/anotimpuri")
+    assert r.status_code == 201, r.text
+    assert sorted(t["cheie_predefinita"] for t in r.json()["adaugate"]) == ["frunze", "licurici", "petale"]
+    pe_zile = {zi: _pe_data(client, zi)["fundal"]["cheie_predefinita"] for zi in
+               ("2027-03-01", "2027-05-31", "2027-06-15", "2027-08-31", "2027-09-01", "2027-11-30", "2027-12-25")}
+    assert pe_zile == {"2027-03-01": "petale", "2027-05-31": "petale", "2027-06-15": "licurici",
+                       "2027-08-31": "licurici", "2027-09-01": "frunze", "2027-11-30": "frunze",
+                       "2027-12-25": "zapada"}
+    assert _pe_data(client, "2027-01-10")["footer"] is None  # doar fundalul
+    # a doua oară nu mai adaugă nimic
+    assert client.post(f"{ADMIN}/anotimpuri").json() == {"adaugate": []}
+
+
+def test_iarna_din_anotimpuri_tine_si_29_februarie(client):
+    client.post(f"{ADMIN}/anotimpuri")
+    assert _pe_data(client, "2028-02-29")["fundal"]["cheie_predefinita"] == "zapada"
+    assert _pe_data(client, "2028-03-01")["fundal"]["cheie_predefinita"] == "petale"

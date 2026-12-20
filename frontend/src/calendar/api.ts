@@ -2,7 +2,8 @@
    datele vin ca „2026-11-26T18:00”, fără fus orar). */
 
 export type Categorie = 'activitate' | 'termen' | 'inscriere' | 'altul' | 'rezervare'
-export type TipPublic = 'conectati' | 'an' | 'terminal' | 'rol'
+export type TipPublic = 'conectati' | 'studenti' | 'an' | 'terminal' | 'spec' | 'rol'
+export type TipLoc = 'sala' | 'online' | 'extern'
 
 export type PublicEv = { tip: TipPublic; valoare: string; eticheta: string }
 
@@ -15,12 +16,24 @@ export type Eveniment = {
   inceput: string
   sfarsit: string
   toata_ziua: boolean
+  /* „sala” (atunci vine `sala`), „online” (loc = platforma, link_loc = linkul de intrare),
+     „extern” (loc = adresa, link_loc = harta) sau null */
+  tip_loc: TipLoc | null
   loc: string | null
+  link_loc: string | null
+  /* pagina cu mai multe detalii */
+  link: string | null
   categorie: Categorie
   public: boolean
   sala: { id: number; nume: string; slug: string } | null
   publicuri: PublicEv[]
+  /* imaginea arătată în locul titlului, în fereastra evenimentului */
+  banner?: Banner | null
+  /* doar ora de început (sfârșitul e egal cu începutul) */
+  fara_sfarsit?: boolean
 }
+
+export type Banner = { id: number; url: string; latime: number; inaltime: number }
 
 export type SaptamanaGrila = { luni: string; numar: number | null; paritate: 'SI' | 'SP' | null }
 
@@ -31,6 +44,7 @@ export type Luna = {
   saptamani: SaptamanaGrila[]
   evenimente: Eveniment[]
   admin: boolean
+  fara_grupa?: boolean
 }
 
 export const CATEGORII: Record<Categorie, { titlu: string; culoare: string }> = {
@@ -87,6 +101,7 @@ export function dataLunga(zi: string): string {
 export function interval(e: Eveniment): string {
   const [z1, o1] = [e.inceput.slice(0, 10), e.inceput.slice(11, 16)]
   const [z2, o2] = [e.sfarsit.slice(0, 10), e.sfarsit.slice(11, 16)]
+  if (e.fara_sfarsit) return `${dataLunga(z1)}, de la ${o1}`
   if (z1 === z2) return e.toata_ziua ? `${dataLunga(z1)}, toată ziua` : `${dataLunga(z1)}, ${o1}–${o2}`
   return e.toata_ziua ? `${dataLunga(z1)} – ${dataLunga(z2)}` : `${dataLunga(z1)} ${o1} – ${dataLunga(z2)} ${o2}`
 }
@@ -94,3 +109,63 @@ export function interval(e: Eveniment): string {
 /* ora de început, afișată doar în prima zi a unui eveniment cu oră */
 export const oraScurta = (e: Eveniment, zi: string) =>
   e.toata_ziua || e.inceput.slice(0, 10) !== zi ? '' : e.inceput.slice(11, 16)
+
+/* Harta locului: linkul pus de organizator sau o căutare pe Google Maps după adresă. */
+export function linkHarta(e: Eveniment): string | null {
+  if (e.tip_loc !== 'extern' || !e.loc) return null
+  return e.link_loc || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc)}`
+}
+
+/* Linkul de distribuit: /calendar?luna=2026-11&e=12 deschide direct evenimentul. */
+export const linkEveniment = (e: Eveniment) =>
+  `${location.origin}/calendar?luna=${e.inceput.slice(0, 7)}&e=${encodeURIComponent(String(e.id))}`
+
+/* Unde, pe un rând: sala, „Online · Google Meet”, adresa. */
+export function locScurt(e: Eveniment): string | null {
+  if (e.sala) return `Sala ${e.sala.nume}`
+  if (e.tip_loc === 'online') return e.loc ? `Online · ${e.loc}` : 'Online'
+  return e.loc
+}
+
+/* „Adaugă în Google Calendar”: șablon de eveniment, cu ora locală a Bucureștiului. */
+export function linkGoogleCalendar(e: Eveniment): string {
+  const compact = (s: string) => s.replace(/[-:]/g, '')
+  let dates: string
+  if (e.toata_ziua) {
+    const d = new Date(`${e.sfarsit.slice(0, 10)}T00:00`)
+    d.setDate(d.getDate() + 1)
+    dates = `${compact(e.inceput.slice(0, 10))}/${compact(isoZi(d))}`
+  } else {
+    dates = `${compact(e.inceput)}00/${compact(e.sfarsit)}00`
+  }
+  const detalii = [e.descriere, e.link && `Detalii: ${e.link}`, e.tip_loc === 'online' && e.link_loc && `Link de intrare: ${e.link_loc}`, linkEveniment(e)]
+    .filter(Boolean)
+    .join('\n\n')
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.titlu, dates, ctz: 'Europe/Bucharest', details: detalii })
+  const loc = e.tip_loc === 'online' ? e.link_loc || locScurt(e) : locScurt(e)
+  if (loc) q.set('location', loc)
+  return `https://calendar.google.com/calendar/render?${q.toString()}`
+}
+
+const TIPURI_STUDENTI: TipPublic[] = ['studenti', 'an', 'terminal', 'spec']
+const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} sau ${xs[xs.length - 1]}`)
+
+/* „studenții de la CTI sau INFO, din licență anul 1; Voluntari ASMI” */
+export function rezumatPublicuri(publicuri: PublicEv[]): string {
+  const parti: string[] = []
+  if (publicuri.some((p) => TIPURI_STUDENTI.includes(p.tip))) {
+    const spec = publicuri.filter((p) => p.tip === 'spec').map((p) => p.eticheta)
+    const ani = publicuri.filter((p) => p.tip === 'an' || p.tip === 'terminal').map((p) => p.eticheta.toLowerCase())
+    parti.push(`studenții${spec.length ? ` de la ${lista(spec)}` : ''}${ani.length ? `${spec.length ? ',' : ''} din ${lista(ani)}` : ''}`)
+  }
+  for (const p of publicuri.filter((x) => x.tip === 'rol')) parti.push(p.eticheta)
+  if (publicuri.some((p) => p.tip === 'conectati')) parti.push('toți cei conectați')
+  return parti.join('; ')
+}
+
+/* „1 student” / „5 studenți” / „20 de studenți” */
+export function cuNumar(n: number, unu: string, multi: string): string {
+  if (n === 1) return `1 ${unu}`
+  const r = n % 100
+  return `${n.toLocaleString('ro-RO')}${r === 0 || r >= 20 ? ' de' : ''} ${multi}`
+}

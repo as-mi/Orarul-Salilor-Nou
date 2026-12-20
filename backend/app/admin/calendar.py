@@ -2,37 +2,63 @@
 a facultății rezervată (rezervarea legată ține pasul cu evenimentul și dispare odată cu el)."""
 from __future__ import annotations
 
+import hashlib
+import re
+import unicodedata
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
-from ..db.models import Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala
-from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR
-from ..public.calendar import NIVELURI_AN, evenimente_in, nivel_grupe
+from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
+from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR, TIPURI_LOC
+from ..domain.calendar import Public, vede
+from ..public.calendar import (
+    NIVELURI_AN,
+    Grupe,
+    bannere_pentru,
+    eveniment_json,
+    evenimente_in,
+    nivel_grupe,
+    profil_cont,
+    roluri_cont,
+)
 from .deps import utilizator_conectat
+from .interfata import _citeste_imaginea
 from .sali import PublicIn, conflicte, publicuri_valide
 
 router = APIRouter(prefix="/calendar", tags=["admin: calendar ASMI"])
 
 Admin = Annotated[dict[str, Any], Depends(utilizator_conectat)]
 
+#: Câte sugestii arată completarea titlului și printre câte evenimente (cele mai recente) caută.
+MAX_SUGESTII = 8
+MAX_EVENIMENTE_SUGESTII = 5000
+
 
 @router.get("/optiuni")
 def optiuni(db: Session = Depends(get_db)) -> dict:
-    """Ce se poate alege în formular: categoriile, anii de studiu existenți, rolurile propuse."""
+    """Ce se poate alege în formular: categoriile, anii de studiu și specializările existente,
+    rolurile propuse, sălile, felurile de loc."""
     p = perioada_efectiva(db)
     ani: set[tuple[str, int]] = set()
+    specializari: dict[str, str] = {}
     if p is not None:
         grupe = {g.id_grupa: g for g in db.scalars(select(Grupa).where(Grupa.an_universitar == p.an_univ))}
         niveluri = nivel_grupe(grupe)
         ani = {(niveluri[g.id_grupa], g.an_studiu) for g in grupe.values() if g.tip == "grupa" and g.an_studiu}
+        coduri = {g.specializare for g in grupe.values() if g.tip == "grupa" and g.specializare}
+        nume = {g.specializare: g.nume for g in grupe.values() if g.tip == "specializare" and g.specializare}
+        specializari = {c: nume.get(c, c) for c in sorted(coduri)}
     return {
+        "tipuri_loc": TIPURI_LOC,
+        "specializari": [{"valoare": c, "eticheta": n} for c, n in specializari.items()],
         "categorii": CATEGORII_EVENIMENT,
         "ani": [
             {"valoare": f"{n}:{a}", "eticheta": f"{NIVELURI_AN[n]} anul {a}"}
@@ -52,18 +78,100 @@ def evenimente(de: date = Query(...), pana: date = Query(...), db: Session = Dep
     return evenimente_in(db, datetime.combine(de, time.min), datetime.combine(pana, time.max))
 
 
+def _fara_diacritice(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+
+
+@router.get("/sugestii")
+def sugestii(q: str = Query("", max_length=160), db: Session = Depends(get_db)) -> list[dict]:
+    """Completarea titlului, ca în Google Calendar: evenimentele de până acum al căror titlu se
+    potrivește cu ce s-a scris (fără diacritice și majuscule), câte unul pe titlu — cel mai recent —,
+    cu tot ce au (descriere, durată, loc, sală, cine le vede), ca formularul să le copieze.
+    Întâi titlurile care încep cu textul, apoi cele care îl conțin într-un cuvânt, apoi restul."""
+    cauta = _fara_diacritice(" ".join(q.split()))
+    if len(cauta) < 2:
+        return []
+    alese: dict[str, tuple[int, Eveniment]] = {}
+    for e in db.scalars(select(Eveniment).order_by(Eveniment.inceput.desc(), Eveniment.id.desc()).limit(MAX_EVENIMENTE_SUGESTII)):
+        titlu = _fara_diacritice(" ".join(e.titlu.split()))
+        if titlu in alese or cauta not in titlu:
+            continue
+        rang = 0 if titlu.startswith(cauta) else 1 if f" {cauta}" in f" {titlu}" else 2
+        alese[titlu] = (rang, e)
+    primele = sorted(alese.values(), key=lambda x: (x[0], -x[1].inceput.timestamp()))[:MAX_SUGESTII]
+    ids = [e.id for _, e in primele] or [-1]
+    publicuri: dict[int, list[EvenimentPublic]] = {}
+    for x in db.scalars(select(EvenimentPublic).where(EvenimentPublic.id_eveniment.in_(ids)).order_by(EvenimentPublic.id)):
+        publicuri.setdefault(x.id_eveniment, []).append(x)
+    sali = {
+        r.id_eveniment: (r, s)
+        for r, s in db.execute(
+            select(RezervareSala, Sala).join(Sala, Sala.id_sala == RezervareSala.id_sala).where(RezervareSala.id_eveniment.in_(ids))
+        )
+    }
+    bannere = bannere_pentru(db, [e for _, e in primele])
+    return [eveniment_json(e, publicuri.get(e.id, []), sali.get(e.id), bannere.get(e.id_banner)) for _, e in primele]
+
+
+class PublicAles(BaseModel):
+    public: bool = True
+    publicuri: list[PublicIn] = []
+
+
+@router.post("/acoperire")
+def acoperire(body: PublicAles, db: Session = Depends(get_db)) -> dict:
+    """Câte conturi din Orar ar vedea un eveniment cu aceste publicuri (după rolurile de la ultima
+    lor conectare și grupa din „Orarul meu”). Un eveniment public îl vede oricine, și fără cont."""
+    total = db.scalar(select(func.count()).select_from(User)) or 0
+    if body.public:
+        return {"conturi": total, "total": total, "fara_grupa": 0}
+    publicuri = [Public(t, v) for t, v in publicuri_valide(False, body.publicuri, "un eveniment privat")]
+    grupe = Grupe(db)
+    conturi = fara_grupa = 0
+    filtreaza_studenti = any(x.tip in ("an", "terminal", "spec") for x in publicuri)
+    for u in db.scalars(select(User)):
+        p = profil_cont(u, roluri_cont(u), grupe=grupe)
+        if vede(False, publicuri, p):
+            conturi += 1
+        elif filtreaza_studenti and p.student and u.id_grupa is None:
+            fara_grupa += 1
+    return {"conturi": conturi, "total": total, "fara_grupa": fara_grupa}
+
+
+def _link(v: str | None, ce: str) -> str | None:
+    v = (v or "").strip()
+    if not v:
+        return None
+    if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", v) and not v.lower().startswith(("http://", "https://")):
+        raise HTTPException(422, f"{ce} trebuie să înceapă cu https://")
+    if not v.lower().startswith(("http://", "https://")):
+        v = "https://" + v
+    u = urlparse(v)
+    if not u.hostname or "." not in u.hostname or any(c.isspace() for c in v):
+        raise HTTPException(422, f"{ce} nu e un link valid")
+    return v
+
+
 class EvenimentIn(BaseModel):
     titlu: str = Field(min_length=1, max_length=160)
     descriere: str | None = Field(default=None, max_length=4000)
     inceput: datetime
     sfarsit: datetime
     toata_ziua: bool = False
+    #: „sala”, „online”, „extern” sau nimic; fără el: „sala” dacă vine o sală, „extern” dacă vine un loc
+    tip_loc: str | None = None
     loc: str | None = Field(default=None, max_length=160)
+    link_loc: str | None = Field(default=None, max_length=500)
+    link: str | None = Field(default=None, max_length=500)
     categorie: str = "activitate"
     public: bool = True
     publicuri: list[PublicIn] = []
     #: Sală a facultății rezervată pe durata evenimentului (doar pentru evenimente de o zi).
     id_sala: int | None = None
+    #: Doar ora de început (evenimentul „se termină când începe”); nu merge cu o sală rezervată.
+    fara_sfarsit: bool = False
+    #: Bannerul arătat în locul titlului (încărcat înainte cu POST /banner).
+    id_banner: int | None = None
     forteaza: bool = False
 
 
@@ -73,6 +181,8 @@ def _normalizeaza(body: EvenimentIn) -> tuple[datetime, datetime, list[tuple[str
     a, b = body.inceput.replace(second=0, microsecond=0, tzinfo=None), body.sfarsit.replace(second=0, microsecond=0, tzinfo=None)
     if body.toata_ziua:
         a, b = datetime.combine(a.date(), time.min), datetime.combine(b.date(), time(23, 59))
+    elif body.fara_sfarsit:
+        return a, a, publicuri_valide(body.public, body.publicuri, "un eveniment privat")
     if b < a or (not body.toata_ziua and b == a):
         raise HTTPException(422, "sfârșitul trebuie să fie după început")
     return a, b, publicuri_valide(body.public, body.publicuri, "un eveniment privat")
@@ -80,6 +190,19 @@ def _normalizeaza(body: EvenimentIn) -> tuple[datetime, datetime, list[tuple[str
 
 def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any]) -> dict:
     a, b, publicuri = _normalizeaza(body)
+    tip_loc = body.tip_loc or ("sala" if body.id_sala is not None else "extern" if (body.loc or "").strip() else None)
+    if tip_loc is not None and tip_loc not in TIPURI_LOC:
+        raise HTTPException(422, "fel de loc necunoscut")
+    if tip_loc == "sala" and body.id_sala is None:
+        raise HTTPException(422, "alege sala")
+    if tip_loc == "extern" and not (body.loc or "").strip():
+        raise HTTPException(422, "scrie adresa sau numele locului")
+    if tip_loc != "sala":
+        body.id_sala = None
+    if body.id_sala is not None and b == a and not body.toata_ziua:
+        raise HTTPException(422, "pentru o sală rezervată pune și ora de final")
+    if body.id_banner is not None and db.get(BannerEveniment, body.id_banner) is None:
+        raise HTTPException(404, "bannerul nu există; încarcă-l din nou")
     if body.id_sala is not None:
         if db.get(Sala, body.id_sala) is None:
             raise HTTPException(404, "sala nu există")
@@ -88,8 +211,12 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
     e.titlu = " ".join(body.titlu.split())
     e.descriere = (body.descriere or "").strip() or None
     e.inceput, e.sfarsit, e.toata_ziua = a, b, body.toata_ziua
-    e.loc = None if body.id_sala is not None else ((body.loc or "").strip() or None)
+    e.tip_loc = tip_loc
+    e.loc = None if tip_loc in (None, "sala") else ((body.loc or "").strip() or None)
+    e.link_loc = None if tip_loc in (None, "sala") else _link(body.link_loc, "linkul locului")
+    e.link = _link(body.link, "linkul cu detalii")
     e.categorie, e.public = body.categorie, body.public
+    e.id_banner = body.id_banner
     if e.id is None:
         db.add(e)
     db.flush()
@@ -113,6 +240,7 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
         if not body.forteaza and (c := conflicte(db, rez, exclus=rez.id)):
             db.rollback()
             raise HTTPException(409, "Sala e deja ocupată: " + "; ".join(c[:3]))
+    sterge_bannere_nefolosite(db)
     db.commit()
     return next(x for x in evenimente_in(db, a - timedelta(seconds=1), b) if x["id"] == e.id)
 
@@ -138,5 +266,39 @@ def sterge(eid: int, db: Session = Depends(get_db)) -> dict:
     db.execute(delete(RezervareSala).where(RezervareSala.id_eveniment == eid))
     db.execute(delete(EvenimentPublic).where(EvenimentPublic.id_eveniment == eid))
     db.delete(e)
+    db.flush()
+    sterge_bannere_nefolosite(db)
     db.commit()
     return {"ok": True}
+
+
+def sterge_bannere_nefolosite(db: Session, acum: datetime | None = None) -> int:
+    """Șterge bannerele pe care nu le mai folosește niciun eveniment. Cele încărcate în ultima zi
+    rămân: pot fi într-un formular încă nesalvat."""
+    prag = (acum or datetime.now()) - timedelta(days=1)
+    folosite = select(Eveniment.id_banner).where(Eveniment.id_banner.is_not(None))
+    r = db.execute(delete(BannerEveniment).where(BannerEveniment.id.not_in(folosite), BannerEveniment.creat_la < prag))
+    return r.rowcount or 0
+
+
+#: Bannerele: PNG / JPEG / WebP / GIF, cel mult 3 MB și 4096 px pe latură.
+FORMATE_BANNER = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif"}
+MARIME_MAX_BANNER = 3 * 1024 * 1024
+LATURA_MAX_BANNER = 4096
+
+
+@router.post("/banner", status_code=201)
+async def incarca_banner(fisier: Annotated[UploadFile, File()], db: Session = Depends(get_db)) -> dict:
+    """Încarcă un banner (aceeași imagine de două ori = același banner)."""
+    continut = await fisier.read(MARIME_MAX_BANNER + 1)
+    if len(continut) > MARIME_MAX_BANNER:
+        raise HTTPException(413, f"imaginea e prea mare (cel mult {MARIME_MAX_BANNER // (1024 * 1024)} MB)")
+    tip, w, h = _citeste_imaginea(continut, FORMATE_BANNER, LATURA_MAX_BANNER)
+    amprenta = hashlib.sha256(continut).hexdigest()
+    b = db.scalar(select(BannerEveniment).where(BannerEveniment.sha256 == amprenta))
+    if b is None:
+        b = BannerEveniment(tip_mime=tip, date=continut, marime=len(continut), latime=w, inaltime=h, sha256=amprenta)
+        db.add(b)
+    b.creat_la = datetime.now()  # proaspăt: nu-l șterge curățenia până nu se salvează formularul
+    db.commit()
+    return {"id": b.id, "url": f"/api/calendar/banner/{b.id}?v={amprenta[:12]}", "latime": b.latime, "inaltime": b.inaltime}

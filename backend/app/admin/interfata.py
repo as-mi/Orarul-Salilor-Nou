@@ -154,6 +154,37 @@ def creeaza(body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> di
     return _descrie_tema(t)
 
 
+#: Fundalurile anotimpurilor (desen, nume, început, sfârșit, înălțimea pătratului, durata):
+#: perioade anuale care se ating cap la cap. Februarie se termină pe 29: anul e doar purtătorul datei.
+ANOTIMPURI = (
+    ("petale", "Primăvară: petale", date(2026, 3, 1), date(2026, 5, 31), 192, 28),
+    ("licurici", "Vară: licurici", date(2026, 6, 1), date(2026, 8, 31), 192, 48),
+    ("frunze", "Toamnă: frunze care cad", date(2026, 9, 1), date(2026, 11, 30), 192, 24),
+    ("zapada", "Iarnă: ninsoare", date(2026, 12, 1), date(2028, 2, 29), 192, 16),
+)
+
+
+@router.post("/anotimpuri", status_code=201)
+def adauga_anotimpurile(sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
+    """Adaugă fundalurile celor patru anotimpuri; sare peste desenele care au deja o temă pe fundal."""
+    existente = set(db.scalars(select(TemaInterfata.cheie_predefinita).where(TemaInterfata.zona == "fundal")))
+    autor = (sesiune.get("nume") or "admin")[:120]
+    noi = []
+    for cheie, nume, de_la, pana_la, inaltime, durata in ANOTIMPURI:
+        if cheie in existente:
+            continue
+        t = TemaInterfata()
+        body = TemaIn(
+            nume=nume, zona="fundal", de_la=de_la, pana_la=pana_la, anual=True, sursa="predefinit",
+            cheie_predefinita=cheie, miscare="model", directie="stanga", durata_s=durata, inaltime_px=inaltime,
+        )
+        _aplica(db, t, body, autor)
+        db.add(t)
+        noi.append(t)
+    db.commit()
+    return {"adaugate": [_descrie_tema(t) for t in noi]}
+
+
 @router.put("/{tid}")
 def modifica(tid: int, body: TemaIn, sesiune: Sesiune, db: Session = Depends(get_db)) -> dict:
     t = db.get(TemaInterfata, tid)
@@ -174,8 +205,11 @@ def sterge(tid: int, db: Session = Depends(get_db)) -> dict:
     return {"ok": True}
 
 
-def _citeste_imaginea(continut: bytes) -> tuple[str, int, int]:
-    """Tipul și dimensiunile, din conținut. Orice nu e PNG / GIF / WebP valid e refuzat."""
+def _citeste_imaginea(
+    continut: bytes, formate: dict[str, str] = FORMATE, latura_max: int = LATURA_MAX
+) -> tuple[str, int, int]:
+    """Tipul și dimensiunile, din conținut. Orice nu e o imagine validă într-unul din `formate` e refuzat."""
+    nume_formate = ", ".join(f.replace("WEBP", "WebP") for f in formate)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -185,14 +219,14 @@ def _citeste_imaginea(continut: bytes) -> tuple[str, int, int]:
                 cadre = getattr(im, "n_frames", 1)
                 im.verify()
     except Exception as e:  # noqa: BLE001 -- orice eroare de citire înseamnă „nu e o imagine bună”
-        raise HTTPException(422, "fișierul nu e o imagine PNG, GIF sau WebP") from e
-    if fmt not in FORMATE:
-        raise HTTPException(422, "doar imagini PNG, GIF sau WebP")
-    if not (0 < w <= LATURA_MAX and 0 < h <= LATURA_MAX):
-        raise HTTPException(422, f"imaginea trebuie să aibă cel mult {LATURA_MAX}×{LATURA_MAX} pixeli")
+        raise HTTPException(422, f"fișierul nu e o imagine ({nume_formate})") from e
+    if fmt not in formate:
+        raise HTTPException(422, f"doar imagini {nume_formate}")
+    if not (0 < w <= latura_max and 0 < h <= latura_max):
+        raise HTTPException(422, f"imaginea trebuie să aibă cel mult {latura_max}×{latura_max} pixeli")
     if cadre > CADRE_MAX:
         raise HTTPException(422, f"animația are prea multe cadre ({cadre}; cel mult {CADRE_MAX})")
-    return FORMATE[fmt], w, h
+    return formate[fmt], w, h
 
 
 def _nume_curat(nume: str | None) -> str:

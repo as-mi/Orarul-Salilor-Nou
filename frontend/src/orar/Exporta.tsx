@@ -14,7 +14,7 @@ import type { Context } from './Grila'
    Bifa „Pe toată ziua” (ținută în browser) pune fiecare oră în banda de sus a zilei, cu ora în
    titlu, pentru „Adaugă în calendar” și pentru „Abonare”. */
 
-type Abonament = { nume: string; url: string; webcal: string; google: string }
+export type Abonament = { nume: string; url: string; webcal: string; google: string }
 type Optiune = 'pdf' | 'calendar' | 'abonare'
 
 /* Numele calendarului și al PDF-ului, ca `nume_calendar` din backend/app/public/export.py:
@@ -222,51 +222,72 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
       )}
 
       {abonament && (
-        <div
-          role="dialog"
-          aria-label="Abonare la calendar"
-          className="pixel-frame absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 bg-surface p-4"
-        >
-          <p className="text-sm text-ink">
-            Abonează-te la <span className="text-gold">{abonament.nume}</span>: calendarul se actualizează singur când se
-            schimbă orarul.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={abonament.google}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
-            >
-              Google Calendar
-            </a>
-            <a
-              href={abonament.webcal}
-              className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
-            >
-              Apple / Outlook
-            </a>
-            <Buton onClick={() => copiaza(abonament.url)}>{copiat ? '✓ Copiat' : 'Copiază linkul'}</Buton>
-          </div>
-          <input
-            readOnly
-            value={abonament.url}
-            onFocus={(e) => e.currentTarget.select()}
-            aria-label="Linkul abonamentului"
-            className="w-full bg-canvas px-2 py-1 font-mono text-xs text-ink-muted"
-          />
-          <p className="text-xs text-ink-muted">
-            Google reîncarcă abonamentele o dată la câteva ore.{' '}
-            {context === 'meu'
+        <PanouAbonament
+          abonament={abonament}
+          copiat={copiat}
+          onCopiaza={() => copiaza(abonament.url)}
+          cand="când se schimbă orarul"
+          nota={
+            context === 'meu'
               ? 'Ce scoți sau adaugi în „Orarul meu” apare singur și în calendar.'
               : context === 'grupa'
                 ? 'Dacă schimbi ce e ascuns în orar, abonează-te din nou.'
-                : ''}{' '}
-            Ai un abonament mai vechi care apare cu linkul în loc de nume? Redenumește-l din setările calendarului sau
-            abonează-te din nou.
-          </p>
-        </div>
+                : ''
+          }
+        />
       )}
+    </div>
+  )
+}
+
+/* Panoul de după „Abonare”: Google Calendar, Apple / Outlook (webcal), linkul de copiat. */
+export function PanouAbonament({ abonament, copiat, onCopiaza, cand, nota, dreapta }: {
+  abonament: Abonament
+  copiat: boolean
+  onCopiaza: () => void
+  /* butonul e în dreapta rândului când încape (container query @2xl): panoul se deschide spre stânga */
+  dreapta?: boolean
+  /* când se actualizează: „când se schimbă orarul” */
+  cand: string
+  nota?: string
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Abonare la calendar"
+      className={`pixel-frame absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 bg-surface p-4 ${dreapta ? '@2xl:left-auto @2xl:right-0' : ''}`}
+    >
+      <p className="text-sm text-ink">
+        Abonează-te la <span className="text-gold">{abonament.nume}</span>: calendarul se actualizează singur {cand}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={abonament.google}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
+        >
+          Google Calendar
+        </a>
+        <a
+          href={abonament.webcal}
+          className="pixel-frame pixel-press inline-flex min-h-11 items-center bg-surface-2 px-3 text-sm text-ink hover:text-gold"
+        >
+          Apple / Outlook
+        </a>
+        <Buton onClick={onCopiaza}>{copiat ? '✓ Copiat' : 'Copiază linkul'}</Buton>
+      </div>
+      <input
+        readOnly
+        value={abonament.url}
+        onFocus={(e) => e.currentTarget.select()}
+        aria-label="Linkul abonamentului"
+        className="w-full bg-canvas px-2 py-1 font-mono text-xs text-ink-muted"
+      />
+      <p className="text-xs text-ink-muted">
+        Google reîncarcă abonamentele o dată la câteva ore.{nota ? ` ${nota}` : ''} Ai un abonament mai vechi care apare cu
+        linkul în loc de nume? Redenumește-l din setările calendarului sau abonează-te din nou.
+      </p>
     </div>
   )
 }

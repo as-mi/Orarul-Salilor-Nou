@@ -197,6 +197,11 @@ body {
   from { background-position-y: 0; }
   to { background-position-y: var(--inalt); }
 }
+/* frunze, petale, licurici: pătratul se mută --vx lățimi în lateral și --vy înălțimi în jos pe ciclu */
+@keyframes orar-pluteste {
+  from { background-position: 0 0; }
+  to { background-position: calc(var(--lat) * var(--vx, 0)) calc(var(--inalt) * var(--vy, 1)); }
+}
 @keyframes orar-balans {
   0%, 100% { background-position-y: var(--y); }
   50% { background-position-y: calc(var(--y) - 4px); }
@@ -204,12 +209,13 @@ body {
 .tema-traverseaza { animation: orar-traverseaza var(--durata) steps(var(--pasi)) infinite; }
 .tema-deriva { animation: orar-deriva var(--durata) steps(var(--pasi)) infinite; }
 .tema-cade { animation: orar-cade var(--durata) steps(var(--pasi)) infinite; }
+.tema-pluteste { animation: orar-pluteste var(--durata) steps(var(--pasi)) infinite; }
 .tema-balans { animation: orar-balans var(--durata) step-end infinite; }
 .tema-invers { animation-direction: reverse; }
 .tema-pixeli { image-rendering: pixelated; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tema-traverseaza, .tema-deriva, .tema-cade, .tema-balans { animation: none; }
+  .tema-traverseaza, .tema-deriva, .tema-cade, .tema-pluteste, .tema-balans { animation: none; }
   /* fără mișcare, desenul care traversează stă în mijloc, nu în afara cadrului */
   .tema-traverseaza { background-position-x: center; }
 }

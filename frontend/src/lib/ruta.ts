@@ -13,15 +13,16 @@ import { useEffect, useState } from 'react'
    /libere?data=&de=&pana=   sălile libere într-o fereastră
    /tutoriate                tutoriatele semestrului, pe serii
    /confidentialitate, /cookies, /date-personale   politicile din footer
+   /panou-admin              panoul de admin (Overview); /panou-admin/<secțiune>, de ex. /panou-admin/interfata
    Serverul trebuie să răspundă cu index.html la orice astfel de cale (Vite o face deja). */
 
 export type Pagina = 'acasa' | 'grupe' | 'grupa' | 'sala' | 'profesor' | 'profesori' | 'sali' | 'libere' | 'orarul-meu' | 'calendar' | 'tutoriate'
-  | 'confidentialitate' | 'cookies' | 'date-personale'
+  | 'confidentialitate' | 'cookies' | 'date-personale' | 'panou-admin'
 
 /** `url` = path + query; se schimbă la fiecare navigare (bun ca `key` / dependență de efect). */
 export type Ruta = { pagina: Pagina; slug: string | null; params: URLSearchParams; url: string }
 
-const PAGINI: Pagina[] = ['grupe', 'grupa', 'sala', 'profesor', 'profesori', 'sali', 'libere', 'orarul-meu', 'calendar', 'tutoriate', 'confidentialitate', 'cookies', 'date-personale']
+const PAGINI: Pagina[] = ['grupe', 'grupa', 'sala', 'profesor', 'profesori', 'sali', 'libere', 'orarul-meu', 'calendar', 'tutoriate', 'confidentialitate', 'cookies', 'date-personale', 'panou-admin']
 const EVENIMENT = 'orar:ruta'
 
 export function parseRuta(cale: string, query: string): Ruta {

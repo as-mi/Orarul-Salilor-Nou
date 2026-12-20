@@ -34,7 +34,7 @@ def test_previzualizare_aplicare_si_perioada_implicita(client):
     client.post(f"/api/admin/perioade/{ids[('2026-2027', 1)]}/implicita")
     rez = client.post(f"/api/admin/perioade/{ids[('2026-2027', 2)]}/implicita").json()
     assert [x["semestru"] for x in rez["perioade"] if x["implicita"]] == [2]
-    assert client.get("/api/admin/overview").json()["perioada"]["semestru"] == 2
+    assert client.get("/api/admin/overview").json()["incarcare"]["perioada"]["semestru"] == 2
 
 
 def test_import_cu_erori_e_refuzat(client):

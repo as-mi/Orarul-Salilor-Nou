@@ -55,6 +55,9 @@ FELURI_SURSA = ("csv", "web")
 STARI_CITIRE = ("asteapta", "ruleaza", "gata", "esuat")
 #: Felul unui rând citit: activitate din orarul grupelor sau ședință de tutoriat.
 FELURI_RAND = ("orar", "tutoriat")
+#: Câmpurile unui rând citit din care învață memoria corecturilor (CORECTURA_OCR). Ziua și
+#: orele nu: țin de poziția celulei în tabel, nu de textul citit.
+CAMPURI_INVATATE = ("formatiune", "materie", "profesor", "sala", "tip", "frecventa", "saptamani", "semigrupa", "sectiune")
 
 #: Numerotarea academică are cel mult atâtea săptămâni pe semestru.
 SAPTAMANI_PE_SEMESTRU = 14
@@ -110,15 +113,22 @@ CATEGORII_EVENIMENT = {
     "altul": "Altul",
 }
 
-#: Cine vede un eveniment privat. VALOARE: „licenta:1” / „master:2” pentru `an`, numele rolului
-#: Keycloak pentru `rol`, gol pentru `conectati` și `terminal`.
-TIPURI_PUBLIC = ("conectati", "an", "terminal", "rol")
+#: Cine vede un eveniment privat. VALOARE: „licenta:1” / „master:2” pentru `an`, codul specializării
+#: (CTI, INFO, …) pentru `spec`, numele rolului Keycloak pentru `rol`, gol pentru `conectati`,
+#: `studenti` și `terminal`. `studenti`, `an`, `terminal` și `spec` formează împreună publicul
+#: „studenți”: anii între ei cu SAU, specializările între ele cu SAU, iar anii cu specializările cu ȘI.
+TIPURI_PUBLIC = ("conectati", "studenti", "an", "terminal", "spec", "rol")
+
+#: Unde se ține un eveniment: o sală a facultății (o rezervă), online, sau în altă parte.
+TIPURI_LOC = {"sala": "Sală a facultății", "online": "Online", "extern": "Altă locație"}
 
 #: Rolurile Keycloak propuse în formular, cu eticheta lor; adminul poate scrie și altele.
 ROLURI_CALENDAR = {
     #: dat de SSO oricărui email @asmi.ro verificat
     "voluntar": "Voluntari ASMI",
     "asmi-member": "Membri ASMI",
+    #: rol de realm din SSO („Utilizator de CDDD”)
+    "cddd": "CDDD",
     "decanat": "Decanat",
 }
 
@@ -134,7 +144,7 @@ ZONE_TEMA = ("fundal", "footer")
 #: Ce arată: un desen din aplicație sau o imagine încărcată (FISIER_INTERFATA).
 SURSE_TEMA = ("predefinit", "imagine")
 #: Desenele pixel art din frontend (frontend/src/components/tema/predefinite.tsx).
-TEME_PREDEFINITE = ("sanie", "dubita", "zapada", "valuri", "stele")
+TEME_PREDEFINITE = ("sanie", "dubita", "zapada", "valuri", "stele", "frunze", "petale", "licurici")
 #: model = repetat ca un tapet; traverseaza = trece dintr-o parte în alta; balans = se leagănă pe loc.
 MISCARI_TEMA = ("model", "traverseaza", "balans", "static")
 DIRECTII_TEMA = ("stanga", "dreapta")

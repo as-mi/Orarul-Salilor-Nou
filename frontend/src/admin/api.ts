@@ -27,11 +27,34 @@ export type Termen = {
   stare: 'ok' | 'de_completat' | 'intarziat'
 }
 
+/* Overview: câte un bloc pe secțiune, în ordinea din meniu; null = contul n-are acces la ea. */
 export type Overview = {
-  perioada: { an: string; semestru: number; implicita: boolean } | null
-  ultimul_import: { an: string; semestru: number; sursa: string; ingestat_la: string | null } | null
-  termene: Termen[]
-  numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii' | 'sesizari_noi', number>
+  citire: {
+    in_lucru: number
+    ultima: { id: number; an: string; semestru: number; stare: 'asteapta' | 'ruleaza' | 'gata' | 'esuat'; creat_la: string; terminat_la: string | null } | null
+  } | null
+  sesizari: { noi: number } | null
+  sali: {
+    azi: number
+    blocate: number
+    urmatoare: { data: string; de: string; pana: string; sala: string; motiv: string | null }[]
+  } | null
+  structura: { termene: Termen[] } | null
+  calendar: {
+    luna: number
+    urmatoare: { id: number; titlu: string; inceput: string; toata_ziua: boolean; fara_sfarsit: boolean; public: boolean }[]
+  } | null
+  utilizatori: { total: number; pe_rol: Partial<Record<'student' | 'voluntar' | 'profesor' | 'admin', number>> } | null
+  interfata: {
+    fundal: string | null
+    footer: string | null
+    urmatoarea: { data: string; fundal: string | null; footer: string | null } | null
+  } | null
+  incarcare: {
+    perioada: { an: string; semestru: number; implicita: boolean } | null
+    ultimul_import: { an: string; semestru: number; sursa: string; ingestat_la: string | null } | null
+    numere: Record<'ore' | 'grupe' | 'sali' | 'profesori' | 'materii', number>
+  } | null
 }
 
 export type Problema = { linie: number | null; coloana: string | null; mesaj: string }
@@ -70,6 +93,8 @@ export type RezultatImport = {
     materii_noi: number
   }
   avertismente: number
+  /* citirea web: câte corecturi a învățat memoria din import (null = n-a mers) */
+  invatate?: number | null
   /* doar la citirile de pe site */
   locuri?: { completate: number; adaugate: string[] } | null
   tutoriate_aplicate?: number | null
@@ -201,6 +226,27 @@ export type RandCitit = {
   pagina: string
   confirmat: boolean
   omis: boolean
+  /* câmpurile completate sau confirmate de memoria corecturilor */
+  invatate: string[]
+}
+
+/* Memoria corecturilor: ce a învățat citirea din importurile trecute. */
+export type CorecturaInvatata = {
+  camp: string
+  citit: string
+  corect: string
+  aparitii: number
+  citiri: number
+  /* greutatea pentru o citire nouă în perioada `tinta` (declin în timp × relevanța perioadei) */
+  greutate: number
+  /* „2026-2027 · sem. 1”, cele mai noi primele */
+  perioade: string[]
+  ultima: string | null
+}
+export type MemorieCorecturi = {
+  tinta: { an: string; semestru: number } | null
+  corecturi: CorecturaInvatata[]
+  confirmari: number
 }
 
 export type CoadaCitire = {

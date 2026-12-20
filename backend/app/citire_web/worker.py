@@ -258,6 +258,16 @@ def citeste(c: CitireWeb, progres: Jurnal) -> tuple[list[CitireRand], list[str],
     if c.url_tutoriate:
         progres.incepe(ETAPA_TUTORIATE)
         randuri += _citeste_tutoriate(c, radacina, motor, lexicon, progres, raport)
+
+    # La urmă, după toți pașii automați: ce s-a corectat la importurile trecute (vezi `memorie`).
+    from .memorie import Memorie, Tinta, aplica_memoria
+
+    # cântărită pentru citirea asta: corecturile recente și din aceeași perioadă contează mai mult
+    with sesiune() as db:
+        memorie = Memorie.din_baza(db, Tinta(c.an_univ, c.semestru, _acum()))
+    statistici = aplica_memoria(randuri, memorie)
+    progres(statistici.ca_text())
+    raport.append(statistici.ca_text())
     return randuri, raport, sali_tabel
 
 

@@ -94,6 +94,46 @@ def test_rolul_de_client_deschide_doar_sectiunea_lui(client, fa_cookie):
         assert client.get(url).status_code == 403, url
 
 
+def test_overview_arata_doar_sectiunile_permise(client, fa_cookie):
+    _ca(client, fa_cookie(False, sub="s", client=["structura"]))
+    o = client.get("/api/admin/overview").json()
+    assert o["structura"] is not None and o["structura"]["termene"]
+    assert [k for k, v in o.items() if v is not None] == ["structura"]
+
+
+def test_overview_adminului_are_toate_sectiunile_in_ordinea_meniului(client, fa_cookie):
+    _ca(client, fa_cookie(True, sub="a"))
+    o = client.get("/api/admin/overview").json()
+    assert list(o) == ["citire", "sesizari", "sali", "structura", "calendar", "utilizatori", "interfata", "incarcare"]
+    assert all(v is not None for v in o.values())
+
+
+def test_overview_rezervari_si_evenimente_care_urmeaza(client, db, fa_cookie):
+    from datetime import date, timedelta
+
+    from app.db.models import Sala
+
+    db.add(Sala(nume="S.101", slug="s-101", tip="fizica"))
+    db.commit()
+
+    _ca(client, fa_cookie(True, sub="a"))
+    sala = [x for x in client.get("/api/admin/sali-admin").json()["sali"] if not x["blocata"]]
+    maine = (date.today() + timedelta(days=1)).isoformat()
+    r = client.post("/api/admin/sali-admin/rezervari", json={
+        "id_sala": sala[0]["id"], "data": maine, "ora_inceput": "10:00", "ora_sfarsit": "12:00", "motiv": "Ședință CDDD",
+    })
+    assert r.status_code in (200, 201), r.text
+    e = client.post("/api/admin/calendar", json={
+        "titlu": "Seara de boardgames", "categorie": "activitate", "toata_ziua": False,
+        "inceput": f"{maine}T18:00", "sfarsit": f"{maine}T18:00", "fara_sfarsit": True, "public": True, "publicuri": [],
+    })
+    assert e.status_code in (200, 201), e.text
+    o = client.get("/api/admin/overview").json()
+    assert {"data": maine, "de": "10:00", "pana": "12:00", "sala": sala[0]["nume"], "motiv": "Ședință CDDD"} in o["sali"]["urmatoare"]
+    ev = next(x for x in o["calendar"]["urmatoare"] if x["titlu"] == "Seara de boardgames")
+    assert ev["fara_sfarsit"] is True
+
+
 def test_oficiul_secretar_aduce_setul_lui(client, fa_cookie):
     _ca(client, fa_cookie(False, sub="sec", realm=["secretar"]))
     assert client.get("/api/admin/incarcare/istoric").status_code == 200

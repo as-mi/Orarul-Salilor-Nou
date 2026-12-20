@@ -3,8 +3,10 @@ import { CloseIcon } from '../components/icons'
 
 /* Fereastră modală peste <dialog> nativ: focusul rămâne înăuntru, Escape o închide,
    click pe fundal la fel. */
-export function Fereastra({ titlu, deschisa, onInchide, children, lata }: {
+export function Fereastra({ titlu, banner, deschisa, onInchide, children, lata }: {
   titlu: ReactNode
+  /* imaginea arătată în locul titlului (titlul rămâne textul ei alternativ) */
+  banner?: { url: string; latime: number; inaltime: number } | null
   deschisa: boolean
   onInchide: () => void
   children: ReactNode
@@ -28,7 +30,19 @@ export function Fereastra({ titlu, deschisa, onInchide, children, lata }: {
       {deschisa && (
         <div className="max-h-[85vh] overflow-y-auto p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
-            <h2 className="pixel-title text-2xl leading-tight text-ink">{titlu}</h2>
+            {banner ? (
+              <h2 className="min-w-0 flex-1">
+                <img
+                  src={banner.url}
+                  alt={typeof titlu === 'string' ? titlu : ''}
+                  width={banner.latime}
+                  height={banner.inaltime}
+                  className="h-auto max-h-60 w-full object-contain object-left"
+                />
+              </h2>
+            ) : (
+              <h2 className="pixel-title text-2xl leading-tight text-ink">{titlu}</h2>
+            )}
             <button
               type="button"
               onClick={onInchide}

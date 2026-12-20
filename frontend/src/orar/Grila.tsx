@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { linkRuta } from '../lib/ruta'
 import { ZILE_AFISARE, type Activitate } from './api'
 
@@ -123,11 +123,48 @@ export function Grila({ activitati, context, estompeaza, culori: culoriDate, onS
     return { border: `2px ${a.adaugata ? 'dashed' : 'solid'} ${contur(h)}`, background: fundal(h) }
   }
 
+  const [vedere, setVedere] = useVedere(onSelect ? 'grila' : 'lista')
+
   return (
     <>
+      {/* telefon: lista pe zile (implicit) sau grila; la tipărire, mereu grila */}
+      <div className="space-y-3 p-3 md:hidden print:hidden">
+        <div role="group" aria-label="Cum arată orarul" className="flex gap-1 text-sm">
+          {(
+            [
+              ['lista', 'Listă pe zile'],
+              ['grila', 'Grilă'],
+            ] as const
+          ).map(([v, t]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={vedere === v}
+              onClick={() => setVedere(v)}
+              className={`min-h-10 flex-1 px-3 ${vedere === v ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'bg-surface-2 text-ink-muted'}`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        {vedere === 'lista' && (
+          <ListaZile
+            activitati={activitati}
+            zile={zile}
+            context={context}
+            estompeaza={estompeaza}
+            stil={stil}
+            onSelect={onSelect}
+            selectat={selectat}
+            etichete={etichete}
+            actiune={actiune}
+          />
+        )}
+      </div>
+
       {/* zilele pe verticală, orele pe orizontală; pe ecrane înguste tabelul se derulează
           stânga–dreapta, iar coloana zilelor rămâne fixă */}
-      <div className="overflow-x-auto overscroll-x-contain">
+      <div className={`overflow-x-auto overscroll-x-contain ${vedere === 'lista' ? 'hidden md:block print:block' : ''}`}>
         <div
           className="grid [--zi:4.5rem] md:[--zi:5.5rem]"
           style={{ gridTemplateColumns: 'var(--zi) minmax(0, 1fr)', minWidth: 960 }}
@@ -203,6 +240,123 @@ export function Grila({ activitati, context, estompeaza, culori: culoriDate, onS
       </div>
 
     </>
+  )
+}
+
+const CHEIE_VEDERE = 'orar:vedere-telefon'
+type Vedere = 'lista' | 'grila'
+
+/* Lista sau grila pe telefon, ținută în browser. */
+function useVedere(implicita: Vedere): [Vedere, (v: Vedere) => void] {
+  const [v, setV] = useState<Vedere>(() => {
+    try {
+      const salvata = localStorage.getItem(CHEIE_VEDERE)
+      return salvata === 'lista' || salvata === 'grila' ? salvata : implicita
+    } catch {
+      return implicita
+    }
+  })
+  return [
+    v,
+    (nou) => {
+      setV(nou)
+      try {
+        localStorage.setItem(CHEIE_VEDERE, nou)
+      } catch {
+        /* fără stocare: alegerea ține cât e deschisă pagina */
+      }
+    },
+  ]
+}
+
+const ZI_JS = ['Duminica', 'Luni', 'Marti', 'Miercuri', 'Joi', 'Vineri', 'Sambata']
+
+/* Telefon: orarul pe zile, câte un card pe oră, în ordinea orelor. Sus, zilele: implicit azi
+   (dacă are ore), altfel toată săptămâna. */
+function ListaZile({ activitati, zile, context, estompeaza, stil, onSelect, selectat, etichete, actiune }: {
+  activitati: Activitate[]
+  zile: string[]
+  context: Context
+  estompeaza: (a: Activitate) => boolean
+  stil: (a: Activitate) => { border: string; background: string }
+  onSelect?: (a: Activitate) => void
+  selectat?: number | null
+  etichete?: (a: Activitate) => string[]
+  actiune?: (a: Activitate) => ReactNode
+}) {
+  const cuOre = zile.filter((z) => activitati.some((a) => a.zi === z))
+  const azi = ZI_JS[new Date().getDay()]
+  const [zi, setZi] = useState<string | null>(() => (cuOre.includes(azi) ? azi : null))
+  const ziAleasa = zi && cuOre.includes(zi) ? zi : null
+  const afisate = ziAleasa ? [ziAleasa] : cuOre
+  const chip = (on: boolean) =>
+    `min-h-10 shrink-0 px-3 text-sm ${on ? 'pixel-frame-flat bg-surface-2 text-ink [--px-c:var(--color-accent)]' : 'text-ink-muted'}`
+
+  if (cuOre.length === 0) return <p className="text-sm text-ink-muted">Nicio oră de afișat.</p>
+  return (
+    <div className="space-y-3">
+      <div role="group" aria-label="Ziua" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        <button type="button" aria-pressed={ziAleasa === null} onClick={() => setZi(null)} className={chip(ziAleasa === null)}>
+          Toate
+        </button>
+        {cuOre.map((z) => (
+          <button key={z} type="button" aria-pressed={ziAleasa === z} onClick={() => setZi(z)} className={chip(ziAleasa === z)}>
+            {ZILE_AFISARE[z].slice(0, 2)}
+            {z === azi && <span className="ml-1 text-xs text-accent">azi</span>}
+          </button>
+        ))}
+      </div>
+      {afisate.map((z) => {
+        const ale = activitati
+          .filter((a) => a.zi === z)
+          .sort((a, b) => minute(a.inceput) - minute(b.inceput) || minute(a.sfarsit) - minute(b.sfarsit))
+        return (
+          <section key={z} aria-label={ZILE_AFISARE[z]} className="space-y-2">
+            <h3 className="hud text-xs text-accent">
+              {ZILE_AFISARE[z]}
+              {z === azi && <span className="text-ink-muted"> · azi</span>}
+            </h3>
+            <ul className="space-y-2">
+              {ale.map((a) => {
+                const etich = [
+                  a.frecventa ? (a.frecventa === 'SI' ? 'impar' : 'par') : null,
+                  a.semigrupa?.replace('_', ' '),
+                  a.sectiune?.replace('_', ' '),
+                  a.saptamani,
+                  ...(etichete?.(a) ?? []),
+                ].filter(Boolean) as string[]
+                const Corp = onSelect ? 'button' : 'div'
+                return (
+                  <li key={a.id} className={`relative ${estompeaza(a) ? 'opacity-40' : ''}`}>
+                    <Corp
+                      {...(onSelect ? { type: 'button' as const, onClick: () => onSelect(a), 'aria-pressed': selectat === a.id } : {})}
+                      className={`flex w-full gap-3 px-3 py-2.5 text-left text-sm leading-snug ${selectat === a.id ? 'outline-2 outline-offset-1 outline-gold' : ''}`}
+                      style={stil(a)}
+                    >
+                      <span className="w-12 shrink-0 font-mono text-ink">
+                        {a.inceput}
+                        <span className="block text-ink-muted">{a.sfarsit}</span>
+                      </span>
+                      <span className={`min-w-0 flex-1 space-y-0.5 ${actiune ? 'pr-8' : ''}`}>
+                        <Detalii a={a} context={context} faraLinkuri={!!onSelect} />
+                        {etich.length > 0 && (
+                          <span className="flex flex-wrap gap-x-2 text-xs text-gold">
+                            {etich.map((e) => (
+                              <span key={e}>{e}</span>
+                            ))}
+                          </span>
+                        )}
+                      </span>
+                    </Corp>
+                    {actiune && <div className="absolute right-1 top-1">{actiune(a)}</div>}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
   )
 }
 

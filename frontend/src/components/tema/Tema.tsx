@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { TemaPublica, Zona } from '../../lib/interfata'
-import { spritePredefinit } from './predefinite'
+import { PLUTIRE, spritePredefinit } from './predefinite'
 
 /* Cum se desenează o temă: o imagine de fundal (desenul predefinit ca SVG sau imaginea
    încărcată) plus clasele de mișcare din index.css. Același strat merge pe banda footerului, pe
@@ -31,6 +31,8 @@ export function stratTema(t: TemaPublica | null, zona: Zona): { className: strin
   const lat = Math.max(1, Math.round((h * latime) / inaltime))
   const jos = zona === 'footer'
   const ninge = t.cheie_predefinita === 'zapada'
+  // frunzele, petalele, licuricii: plutesc în diagonală (vezi PLUTIRE)
+  const plutire = t.sursa === 'predefinit' && t.cheie_predefinita ? PLUTIRE[t.cheie_predefinita] : undefined
 
   const clase: string[] = []
   let repeta = 'no-repeat'
@@ -46,8 +48,9 @@ export function stratTema(t: TemaPublica | null, zona: Zona): { className: strin
     repeta = jos ? 'repeat-x' : 'repeat'
     x = '0'
     y = jos ? '100%' : '0'
-    clase.push(ninge ? 'tema-cade' : 'tema-deriva')
-    if (!ninge && spreStanga) clase.push('tema-invers')
+    if (plutire) clase.push('tema-pluteste')
+    else clase.push(ninge ? 'tema-cade' : 'tema-deriva')
+    if (!ninge && !plutire && spreStanga) clase.push('tema-invers')
   } else if (!jos && t.sursa === 'imagine') {
     marime = 'cover' // o imagine statică pe fundal îl acoperă tot
   }
@@ -65,6 +68,7 @@ export function stratTema(t: TemaPublica | null, zona: Zona): { className: strin
     '--durata': `${Math.max(2, t.durata_s)}s`,
     '--pasi': String(Math.max(8, Math.round(t.durata_s * 6))),
     '--y': y,
+    ...(plutire ? { '--vx': String(plutire[0] * (spreStanga ? -1 : 1)), '--vy': String(plutire[1]) } : {}),
     backgroundColor: 'var(--color-canvas)',
     backgroundImage: straturi(val ?? '', url),
     backgroundRepeat: straturi('repeat', repeta),

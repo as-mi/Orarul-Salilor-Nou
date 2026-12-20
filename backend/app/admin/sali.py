@@ -24,7 +24,7 @@ Admin = Annotated[dict[str, Any], Depends(utilizator_conectat)]
 
 
 class PublicIn(BaseModel):
-    tip: Literal["conectati", "an", "terminal", "rol"]
+    tip: Literal["conectati", "studenti", "an", "terminal", "spec", "rol"]
     valoare: str = Field(default="", max_length=60)
 
 
@@ -34,9 +34,10 @@ def publicuri_valide(public: bool, publicuri: list[PublicIn], ce: str) -> list[t
         return []
     rez: list[tuple[str, str]] = []
     for x in publicuri:
-        v = x.valoare.strip() if x.tip in ("an", "rol") else ""
-        if x.tip in ("an", "rol") and not v:
-            raise HTTPException(422, "alege anul sau scrie rolul")
+        cu_valoare = x.tip in ("an", "spec", "rol")
+        v = x.valoare.strip() if cu_valoare else ""
+        if cu_valoare and not v:
+            raise HTTPException(422, "alege anul, specializarea sau rolul")
         if (x.tip, v) not in rez:
             rez.append((x.tip, v))
     if not rez:

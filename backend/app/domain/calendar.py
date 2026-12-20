@@ -48,10 +48,14 @@ class Profil:
     logat: bool = False
     admin: bool = False
     roluri: frozenset[str] = field(default_factory=frozenset)
-    #: Din grupa salvată în „Orarul meu”: „licenta” / „master”, anul de studiu, dacă e an terminal.
+    #: Student: are grupa salvată în „Orarul meu” sau rolul `student` din SSO (și nu e profesor).
+    student: bool = False
+    #: Din grupa salvată în „Orarul meu”: „licenta” / „master”, anul de studiu, dacă e an terminal,
+    #: codul specializării (CTI, INFO, …).
     nivel: str | None = None
     an_studiu: int | None = None
     terminal: bool = False
+    specializare: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,20 +64,38 @@ class Public:
     valoare: str = ""
 
 
+#: Publicurile care descriu studenții: „studenti” (toți), plus filtrele pe an și specializare.
+TIPURI_STUDENTI = ("studenti", "an", "terminal", "spec")
+
+
+def vede_ca_student(publicuri: Iterable[Public], p: Profil) -> bool:
+    """Publicul „studenți” al evenimentului, cu filtrele lui: anii (inclusiv „an terminal”) se
+    leagă prin SAU, la fel specializările; între ani și specializări e ȘI. Fără niciun filtru,
+    îl vede orice student. Filtrele cer grupa din „Orarul meu” (de acolo vin anul și specializarea)."""
+    studenti = [x for x in publicuri if x.tip in TIPURI_STUDENTI]
+    if not studenti or not p.student:
+        return False
+    ani = [x for x in studenti if x.tip in ("an", "terminal")]
+    specializari = {x.valoare for x in studenti if x.tip == "spec"}
+    an_ok = not ani or any(
+        (x.tip == "terminal" and p.terminal)
+        or (x.tip == "an" and p.nivel is not None and p.an_studiu is not None and x.valoare == f"{p.nivel}:{p.an_studiu}")
+        for x in ani
+    )
+    return an_ok and (not specializari or p.specializare in specializari)
+
+
 def vede(public: bool, publicuri: Iterable[Public], p: Profil) -> bool:
     """Un eveniment public îl vede oricine; unul privat, adminii și cei care se potrivesc
-    cu cel puțin unul dintre publicurile lui."""
+    cu cel puțin unul dintre publicurile lui (toți conectații, studenții filtrați, un rol)."""
     if public or p.admin:
         return True
     if not p.logat:
         return False
+    publicuri = list(publicuri)
     for x in publicuri:
         if x.tip == "conectati":
             return True
         if x.tip == "rol" and x.valoare in p.roluri:
             return True
-        if x.tip == "terminal" and p.terminal:
-            return True
-        if x.tip == "an" and p.nivel and p.an_studiu is not None and x.valoare == f"{p.nivel}:{p.an_studiu}":
-            return True
-    return False
+    return vede_ca_student(publicuri, p)
