@@ -155,6 +155,20 @@ def test_tema_invalida_e_refuzata(client, gresit):
     assert client.post(ADMIN, json=_tema(**gresit)).status_code == 422
 
 
+@pytest.mark.parametrize("gresit", ["javascript:alert(1)", "https://", "ftp://x.ro/a", "https://ex ample.ro", "localhost"])
+def test_link_invalid_e_refuzat(client, gresit):
+    assert client.post(ADMIN, json=_tema(link=gresit)).status_code == 422
+
+
+def test_link_pe_footer_ajunge_pe_site_iar_pe_fundal_e_ignorat(client):
+    t = _creeaza(client, link="cid.galantom.ro")
+    assert t["link"] == "https://cid.galantom.ro"
+    zi = client.get(f"{ADMIN}/calendar?data=2026-12-20").json()
+    assert zi["footer"]["link"] == "https://cid.galantom.ro"
+    f = _creeaza(client, zona="fundal", cheie_predefinita="zapada", miscare="model", link="https://cid.galantom.ro")
+    assert f["link"] is None
+
+
 def test_imagine_inexistenta_e_refuzata(client):
     assert client.post(ADMIN, json=_tema(sursa="imagine", id_fisier=999)).status_code == 422
 

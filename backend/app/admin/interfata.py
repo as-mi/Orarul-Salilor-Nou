@@ -7,6 +7,7 @@ import unicodedata
 import warnings
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from PIL import Image
@@ -48,6 +49,7 @@ def _descrie_tema(t: TemaInterfata) -> dict:
         "cheie_predefinita": t.cheie_predefinita,
         "id_fisier": t.id_fisier,
         "text": t.text,
+        "link": t.link,
         "miscare": t.miscare,
         "directie": t.directie,
         "durata_s": t.durata_s,
@@ -81,6 +83,7 @@ class TemaIn(BaseModel):
     cheie_predefinita: Literal[TEME_PREDEFINITE] | None = None  # type: ignore[valid-type]
     id_fisier: int | None = None
     text: str | None = Field(default=None, max_length=40)
+    link: str | None = Field(default=None, max_length=300)
     miscare: Literal["model", "traverseaza", "balans", "static"]
     directie: Literal["stanga", "dreapta"] = "dreapta"
     durata_s: int = Field(default=20, ge=2, le=600)
@@ -100,6 +103,20 @@ class TemaIn(BaseModel):
     def _text(cls, v: str | None) -> str | None:
         return (v or "").strip() or None
 
+    @field_validator("link")
+    @classmethod
+    def _link(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if "://" not in v:
+            v = "https://" + v
+        u = urlsplit(v)
+        # doar adrese web obișnuite: fără javascript:, fără spații sau caractere de control
+        if u.scheme not in ("http", "https") or not u.hostname or "." not in u.hostname or any(c.isspace() or ord(c) < 32 for c in v):
+            raise ValueError("linkul trebuie să fie o adresă web, de ex. https://cid.galantom.ro")
+        return v
+
     @model_validator(mode="after")
     def _coerent(self) -> TemaIn:
         if self.sursa == "predefinit" and self.cheie_predefinita is None:
@@ -108,6 +125,8 @@ class TemaIn(BaseModel):
             raise ValueError("alege o imagine")
         if not self.anual and self.pana_la < self.de_la:
             raise ValueError("perioada se termină înainte să înceapă")
+        if self.zona != "footer":
+            self.link = None  # pe fundal nu are pe ce da click
         return self
 
 

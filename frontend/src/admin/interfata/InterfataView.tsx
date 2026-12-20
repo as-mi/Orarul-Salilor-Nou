@@ -59,12 +59,13 @@ function dataValida(iso: string, anual: boolean): string {
   return `${a}-02-29`
 }
 
-function ciornaNoua(): Ciorna {
+function ciornaNoua(zona: Zona): Ciorna {
   const an = new Date().getFullYear()
+  const cheie: CheiePredefinita = zona === 'footer' ? 'sanie' : 'zapada'
   return {
-    id: null, nume: '', zona: 'footer', activa: true, de_la: `${an}-12-01`, pana_la: `${an}-12-31`, anual: true,
-    sursa: 'predefinit', cheie_predefinita: 'sanie', id_fisier: null, text: null, miscare: 'traverseaza',
-    directie: 'stanga', durata_s: 18, inaltime_px: 56, estompare: 0,
+    id: null, nume: '', zona, activa: true, de_la: `${an}-12-01`, pana_la: `${an}-12-31`, anual: true,
+    sursa: 'predefinit', cheie_predefinita: cheie, id_fisier: null, text: null, link: null, miscare: 'traverseaza',
+    directie: 'stanga', durata_s: 18, inaltime_px: 56, estompare: 0, ...IMPLICITE[cheie],
   }
 }
 
@@ -75,7 +76,7 @@ function caPublica(c: Ciorna, fisiere: Fisier[]): TemaPublica {
     id: c.id, nume: c.nume || 'Temă fără nume', zona: c.zona, sursa: c.sursa,
     cheie_predefinita: c.sursa === 'predefinit' ? c.cheie_predefinita : null,
     imagine: c.sursa === 'imagine' && f ? { url: f.url, latime: f.latime, inaltime: f.inaltime } : null,
-    text: c.text, miscare: c.miscare, directie: c.directie, durata_s: c.durata_s, inaltime_px: c.inaltime_px,
+    text: c.text, link: c.zona === 'footer' ? c.link : null, miscare: c.miscare, directie: c.directie, durata_s: c.durata_s, inaltime_px: c.inaltime_px,
     estompare: c.estompare,
   }
 }
@@ -120,7 +121,10 @@ export function InterfataView({ onPrevizualizare }: { onPrevizualizare: () => vo
               onPrevizualizare={onPrevizualizare}
             />
           ) : (
-            <ListaTeme teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua())} onSchimbat={salvat} />
+            <>
+              <ListaTeme zona="fundal" teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua('fundal'))} onSchimbat={salvat} />
+              <ListaTeme zona="footer" teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua('footer'))} onSchimbat={salvat} />
+            </>
           )}
           <Imagini fisiere={data.fisiere} onSchimbat={reincarca} />
         </>
@@ -234,7 +238,9 @@ const corpTema = (t: Tema): Omit<Ciorna, 'id'> => {
   return rest
 }
 
-function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
+/* Temele unei zone: fundalurile paginilor sau banda footerului. */
+function ListaTeme({ zona, teme: toate, onEditeaza, onNoua, onSchimbat }: {
+  zona: Zona
   teme: Tema[]
   onEditeaza: (c: Ciorna) => void
   onNoua: () => void
@@ -242,6 +248,7 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
 }) {
   const [lucreaza, setLucreaza] = useState<number | null>(null)
   const [eroare, setEroare] = useState<string | null>(null)
+  const teme = toate.filter((t) => t.zona === zona)
 
   const [info, setInfo] = useState<string | null>(null)
   /* frunze toamna, ninsoare iarna, petale primăvara, licurici vara; ce există deja rămâne cum e */
@@ -279,20 +286,24 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
 
   return (
     <Sectiune
-      titlu="Temele"
+      titlu={zona === 'fundal' ? 'Fundaluri' : 'Footer'}
       actiuni={
         <div className="flex flex-wrap gap-2">
-          <Buton disabled={lucreaza !== null} onClick={() => void anotimpuri()}>
-            Fundalurile anotimpurilor
-          </Buton>
-          <Buton varianta="primar" onClick={onNoua}>+ Temă nouă</Buton>
+          {zona === 'fundal' && (
+            <Buton disabled={lucreaza !== null} onClick={() => void anotimpuri()}>
+              Fundalurile anotimpurilor
+            </Buton>
+          )}
+          <Buton varianta="primar" onClick={onNoua}>{zona === 'fundal' ? '+ Fundal nou' : '+ Footer nou'}</Buton>
         </div>
       }
     >
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
       {info && <Mesaj ton="info">{info}</Mesaj>}
       {teme.length === 0 ? (
-        <p className="text-sm text-ink-muted">Nicio temă încă: site-ul arată valurile și cerul cu stele.</p>
+        <p className="text-sm text-ink-muted">
+          {zona === 'fundal' ? 'Niciun fundal încă: site-ul arată cerul cu stele.' : 'Niciun footer încă: site-ul arată valurile.'}
+        </p>
       ) : (
         <ul className="@container space-y-3">
           {teme.map((t) => (
@@ -306,8 +317,9 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
                     {!t.activa && <span className="whitespace-nowrap"><Insigna ton="avertisment">oprită</Insigna></span>}
                   </div>
                   <div className="text-xs leading-relaxed text-ink-muted">
-                    {ZONE[t.zona]} · {perioada(t)} ·{' '}
+                    {perioada(t)} ·{' '}
                     {t.sursa === 'predefinit' && t.cheie_predefinita ? ETICHETE_PREDEFINITE[t.cheie_predefinita] : 'imagine încărcată'}
+                    {t.link && <> · duce la <span className="break-all text-ink">{t.link.replace(/^https?:\/\//, '')}</span></>}
                   </div>
                 </div>
               </div>
@@ -431,6 +443,19 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
           {c.sursa === 'predefinit' && c.cheie_predefinita === 'dubita' && (
             <Camp eticheta="Textul de pe dubiță" ajutor="Litere, cifre, spațiu, ! - . (diacriticele devin litera simplă).">
               <input className={INPUT} maxLength={40} value={c.text ?? ''} onChange={(e) => pune({ text: e.target.value })} />
+            </Camp>
+          )}
+          {c.zona === 'footer' && (
+            <Camp eticheta="Link (opțional)" ajutor="Un click pe bandă deschide adresa într-o filă nouă, de ex. sania → cid.galantom.ro.">
+              <input
+                className={INPUT}
+                type="url"
+                inputMode="url"
+                maxLength={300}
+                placeholder="https://cid.galantom.ro"
+                value={c.link ?? ''}
+                onChange={(e) => pune({ link: e.target.value || null })}
+              />
             </Camp>
           )}
           <div>

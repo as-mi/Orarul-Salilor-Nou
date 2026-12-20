@@ -99,9 +99,39 @@ export function ScenaFooter({ tema }: { tema: TemaPublica | null }) {
       </div>
     )
   }
+  const desen = <div className={`absolute inset-0 ${strat.className}`} style={{ ...strat.style, backgroundColor: 'transparent' }} />
+  const inaltime = { height: tema!.inaltime_px + 8 }
+  const link = linkSigur(tema!.link)
+  if (link) {
+    // banda întreagă duce la link: desenul se mișcă (e un fundal animat), deci nu are un contur fix
+    return (
+      <a
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${tema!.nume} · ${new URL(link).hostname}`}
+        aria-label={`${tema!.nume}: deschide ${new URL(link).hostname} într-o filă nouă`}
+        className="relative block cursor-pointer overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gold"
+        style={inaltime}
+      >
+        {desen}
+      </a>
+    )
+  }
   return (
-    <div className="relative overflow-hidden" style={{ height: tema!.inaltime_px + 8 }} aria-hidden="true">
-      <div className={`absolute inset-0 ${strat.className}`} style={{ ...strat.style, backgroundColor: 'transparent' }} />
+    <div className="relative overflow-hidden" style={inaltime} aria-hidden="true">
+      {desen}
     </div>
   )
+}
+
+/* Doar adrese http(s) valide; orice altceva (de ex. o ciornă alterată cu javascript:) e ignorat. */
+function linkSigur(v: string | null | undefined): string | null {
+  if (!v) return null
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null
+  } catch {
+    return null
+  }
 }

@@ -16,6 +16,8 @@ export type TemaPublica = {
   cheie_predefinita: CheiePredefinita | null
   imagine: { url: string; latime: number; inaltime: number } | null
   text: string | null
+  /* doar pe footer: unde duce un click pe desen */
+  link?: string | null
   miscare: Miscare
   directie: 'stanga' | 'dreapta'
   durata_s: number
