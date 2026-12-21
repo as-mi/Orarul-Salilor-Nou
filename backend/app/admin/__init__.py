@@ -38,6 +38,6 @@ for r, garda in (
     (utilizatori, cere_permisiune("utilizatori")),
     (sesizari, cere_permisiune("sesizari")),
     (interfata, cere_permisiune("interfata")),
-    (tutoriate, None),
+    (tutoriate, cere_permisiune("tutoriate")),
 ):
     router.include_router(r, dependencies=[Depends(garda)] if garda else [])

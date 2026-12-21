@@ -15,6 +15,7 @@ from .config import Config, load_config
 from .conturi import asigura_cont, profesorul_contului
 from .db.engine import get_db
 from .permisiuni import drepturi
+from .tutoriate.interogari import tutoriate_tinute
 from .sso import EroareSso, furnizor, userinfo_din_token
 
 router = APIRouter()
@@ -152,4 +153,6 @@ def me(request: Request, db: Session = Depends(get_db)):
         "profesor": {"id": prof.id_profesor, "nume": prof.nume} if prof else None,
         "permisiuni": sorted(d.permisiuni),
         "are_panou": d.are_panou,
+        # pentru meniul tutorului („Tutoriatele mele”)
+        "tutoriate_tinute": tutoriate_tinute(db, cont.id),
     }

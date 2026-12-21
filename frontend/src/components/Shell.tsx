@@ -23,6 +23,7 @@ import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
 import { SesizariView } from '../admin/sesizari/SesizariView'
 import { InterfataView } from '../admin/interfata/InterfataView'
+import { TutoriateAdminView } from '../admin/tutoriate/TutoriateAdminView'
 import { iesiDinPrevizualizare, useInterfata } from '../lib/interfata'
 import { stratTema } from './tema/Tema'
 import { IncarcareView } from '../admin/incarcare/IncarcareView'
@@ -220,6 +221,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
                   users: <AdminUsers />,
                   sesizari: <SesizariView />,
                   interfata: <InterfataView onPrevizualizare={inchideAdmin} />,
+                  tutoriate: <TutoriateAdminView />,
                 }[view]
               ) : (
                 pagina()

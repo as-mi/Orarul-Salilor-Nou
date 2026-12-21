@@ -13,6 +13,8 @@ export type UserInfo = {
   profesor: ProfesorRef | null
   permisiuni: string[]
   are_panou: boolean
+  /* tutoriatele pe care le ține contul (meniul tutorului) */
+  tutoriate_tinute: number[]
 }
 
 export const poate = (u: UserInfo | null, cheie: string) => !!u && (u.e_admin || u.permisiuni.includes(cheie))
