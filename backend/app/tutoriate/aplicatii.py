@@ -1,0 +1,100 @@
+"""Aplicațiile tutorilor, pentru responsabili (#27): lista cu filtre și detaliile.
+Datele personale (nume, email, răspunsuri) se văd doar cu permisiunea `tutoriate` (garda
+routerului de admin)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from ..db.engine import get_db
+from ..db.models import AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, Grupa, User
+from . import schema as s
+from .aplicare import _materii, disponibilitate, raspunsuri
+from .campanie import campania
+from .formular import intrebari_campaniei
+
+router = APIRouter()
+
+PE_PAGINA = 50
+
+
+def _rezumat(db: Session, a: AplicatieTutoriat, u: User, g: Grupa | None) -> dict:
+    numar = dict(db.execute(
+        select(AplicatieDisponibilitate.stare, func.count()).where(AplicatieDisponibilitate.id_aplicatie == a.id_aplicatie)
+        .group_by(AplicatieDisponibilitate.stare)
+    ).all())
+    return dict(
+        id=a.id_aplicatie, nume=u.nume, email=u.email, grupa=g.nume if g else None, an_studiu=g.an_studiu if g else None,
+        stare=a.stare, eligibil=a.eligibil, derogare_ceruta=a.derogare_ceruta, materii=_materii(db, a),
+        nr_nu_pot=numar.get("nu_pot", 0), nr_nu_prefer=numar.get("nu_prefer", 0), modificat_la=a.modificat_la,
+    )
+
+
+def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
+    u = db.get(User, a.id_user)
+    g = db.get(Grupa, u.id_grupa) if u and u.id_grupa else None
+    primite = raspunsuri(a)
+    afisate = [
+        s.RaspunsAfisat(intrebare=q.text, raspuns=primite[str(q.id_intrebare)])
+        for q in intrebari_campaniei(db, a.id_campanie) if str(q.id_intrebare) in primite
+    ]
+    return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota)
+
+
+def aplicatia(db: Session, id_aplicatie: int) -> AplicatieTutoriat:
+    a = db.get(AplicatieTutoriat, id_aplicatie)
+    if a is None:
+        raise HTTPException(404, "aplicația nu există")
+    return a
+
+
+@router.get("/campanie/{id_campanie}/aplicatii", response_model=s.PaginaAplicatii)
+def aplicatiile(
+    id_campanie: int,
+    db: Session = Depends(get_db),
+    pozitie: int | None = None,
+    stare: s.StareAplicatie | None = None,
+    eligibil: Literal["da", "nu", "derogare"] | None = None,
+    q: str = Query(default="", max_length=80),
+    pagina: int = Query(default=1, ge=1),
+    pe_pagina: int = Query(default=PE_PAGINA, ge=1, le=100),
+) -> s.PaginaAplicatii:
+    c = campania(db, id_campanie)
+    cerere = (
+        select(AplicatieTutoriat, User, Grupa)
+        .join(User, User.id == AplicatieTutoriat.id_user)
+        .outerjoin(Grupa, Grupa.id_grupa == User.id_grupa)
+        .where(AplicatieTutoriat.id_campanie == c.id_campanie)
+    )
+    if pozitie is not None:
+        cerere = cerere.where(AplicatieTutoriat.id_aplicatie.in_(
+            select(AplicatieMaterie.id_aplicatie).where(AplicatieMaterie.id_pozitie == pozitie)
+        ))
+    if stare is not None:
+        cerere = cerere.where(AplicatieTutoriat.stare == stare)
+    if eligibil == "da":
+        cerere = cerere.where(AplicatieTutoriat.eligibil.is_(True))
+    elif eligibil == "nu":
+        cerere = cerere.where(AplicatieTutoriat.eligibil.is_(False))
+    elif eligibil == "derogare":
+        cerere = cerere.where(AplicatieTutoriat.derogare_ceruta.is_(True))
+    if q.strip():
+        tipar = f"%{q.strip().lower()}%"
+        cerere = cerere.where(or_(func.lower(User.nume).like(tipar), func.lower(func.coalesce(User.email, "")).like(tipar)))
+    total = db.scalar(select(func.count()).select_from(cerere.subquery())) or 0
+    randuri = db.execute(
+        cerere.order_by(AplicatieTutoriat.modificat_la.desc(), AplicatieTutoriat.id_aplicatie.desc())
+        .offset((pagina - 1) * pe_pagina).limit(pe_pagina)
+    ).all()
+    return s.PaginaAplicatii(
+        aplicatii=[s.AplicatieRezumat(**_rezumat(db, a, u, g)) for a, u, g in randuri],
+        total=total, pagina=pagina, pe_pagina=pe_pagina,
+    )
+
+
+@router.get("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
+def aplicatia_detaliu(id_aplicatie: int, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
+    return descrie_detaliu(db, aplicatia(db, id_aplicatie))

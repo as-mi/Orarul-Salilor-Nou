@@ -3,26 +3,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import campanie, formular, mock, pozitii
+from . import aplicatii, campanie, formular, mock, pozitii
 from . import schema as s
 
 router = APIRouter(prefix="/tutoriate", tags=["admin tutoriate"])
 router.include_router(campanie.router)
 router.include_router(pozitii.router)
 router.include_router(formular.router)
+router.include_router(aplicatii.router)
 
 
 # ---------------------------------------------------------------- aplicațiile
-
-
-@router.get("/campanie/{id_campanie}/aplicatii", response_model=s.PaginaAplicatii)
-def aplicatiile(id_campanie: int) -> s.PaginaAplicatii:
-    return s.PaginaAplicatii(aplicatii=[mock.APLICATIE], total=1, pagina=1, pe_pagina=50)
-
-
-@router.get("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
-def aplicatia(id_aplicatie: int) -> s.AplicatieDetaliu:
-    return mock.APLICATIE
 
 
 @router.put("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
