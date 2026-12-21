@@ -99,3 +99,37 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
             m = gasite.setdefault(cheie, MaterieDinOrar(id_materie, nume, s.specializare, s.an_studiu))
             m.serii.add(s.numar)
     return sorted(gasite.values(), key=lambda m: (m.specializare, m.an_studiu, m.materie.lower()))
+
+
+def stramosi(ier: Ierarhie, id_grupa: int) -> list[int]:
+    """Grupa și toți părinții ei (semigrupă → grupă → serie → specializare)."""
+    lant, curent = [], ier.grupe.get(id_grupa)
+    while curent is not None and curent.id_grupa not in lant:
+        lant.append(curent.id_grupa)
+        curent = ier.grupe.get(curent.parinte) if curent.parinte is not None else None
+    return lant
+
+
+def ore_grupei(db: Session, p: Perioada, ier: Ierarhie, id_grupa: int, semigrupa: str | None = None) -> list[Ora]:
+    """Orele pe care le are o grupă: ale ei și ale părinților (cursul seriei), plus legăturile
+    explicite. Orele altei semigrupe nu intră."""
+    grupe = stramosi(ier, id_grupa)
+    legate = select(OraGrupa.id_ora).where(OraGrupa.id_grupa.in_(grupe))
+    ore = db.scalars(select(Ora).where(
+        Ora.id_perioada == p.id_perioada, (Ora.id_grupa.in_(grupe)) | (Ora.id_ora.in_(legate)),
+    ))
+    return [o for o in ore if not (o.semigrupa and semigrupa and o.semigrupa != semigrupa)]
+
+
+def sloturi_ocupate(ore: list[Ora], zile: tuple[str, ...], sloturi: tuple[int, ...], durata: int) -> set[tuple[str, int]]:
+    """Sloturile (zi, oră de început) în care se suprapune măcar o oră."""
+    ocupate = set()
+    for o in ore:
+        if o.zi_saptamana not in zile:
+            continue
+        inceput = o.ora_inceput.hour + o.ora_inceput.minute / 60
+        sfarsit = o.ora_sfarsit.hour + o.ora_sfarsit.minute / 60
+        for s in sloturi:
+            if inceput < s + durata and s < sfarsit:
+                ocupate.add((o.zi_saptamana, s))
+    return ocupate

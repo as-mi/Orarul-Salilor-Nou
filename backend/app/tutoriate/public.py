@@ -3,33 +3,19 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from . import mock
+from . import aplicare, mock
 from . import schema as s
 from .deps import cere_tutor
 
 router = APIRouter(prefix="/api/tutoriate", tags=["tutoriate"])
 #: Rutele unui tutoriat anume: doar tutorii lui și responsabilii.
 TUTOR = [Depends(cere_tutor)]
+router.include_router(aplicare.router)
 
 
 @router.get("/campanie", response_model=s.TutoriatePublice)
 def tutoriatele_campaniei() -> s.TutoriatePublice:
     return s.TutoriatePublice(campanie=mock.CAMPANIE, sursa="campanie", tutoriate=[mock.TUTORIAT])
-
-
-@router.get("/aplica", response_model=s.Formular)
-def formularul() -> s.Formular:
-    return s.Formular(
-        campanie=mock.CAMPANIE, deschis=True, motiv=None, grupa="Grupa 231", intrebari=[mock.INTREBARE],
-        pozitii=[s.PozitiePublica(id=1, materie="ProgAlgo", specializare="INFO", an_studiu=1, eligibil=True, motiv=None)],
-        zile=["Luni", "Marti", "Miercuri", "Joi", "Vineri"], sloturi=[8, 10, 12, 14, 16, 18], ocupate=[],
-        aplicatie=None,
-    )
-
-
-@router.post("/aplica", response_model=s.AplicatieMea)
-def aplica(_body: s.AplicatieTrimisa) -> s.AplicatieMea:
-    return mock.APLICATIE_MEA
 
 
 @router.get("/mele", response_model=s.TutoriateleMele)

@@ -14,6 +14,7 @@ import { CalendarAdminView } from '../admin/calendar/CalendarAdminView'
 import { SaliAdminView } from '../admin/sali/SaliAdminView'
 import { LibereView } from '../orar/LibereView'
 import { TutoriateView } from '../orar/TutoriateView'
+import { Aplica } from '../tutoriate/Aplica'
 import { PoliticiView } from './PoliticiView'
 import type { Tab } from '../orar/Cautare'
 import { Footer } from './Footer'
@@ -117,7 +118,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
       case 'libere':
         return <LibereView params={ruta.params} />
       case 'tutoriate':
-        return <TutoriateView />
+        return s === 'aplica' ? <Aplica key={user ? 'conectat' : 'anonim'} /> : <TutoriateView />
       case 'confidentialitate':
       case 'cookies':
       case 'date-personale':

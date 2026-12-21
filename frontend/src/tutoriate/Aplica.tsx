@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import { api, useApi } from '../lib/http'
+import { linkRuta } from '../lib/ruta'
+import { Buton, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
+import { GrilaDisponibilitate } from './GrilaDisponibilitate'
+import { IntrebariFormular, lipsa } from './IntrebariFormular'
+import { Materii, type Alese } from './Materii'
+import { STARI_APLICATIE, URL_PUBLIC, type AplicatieMea, type Formular, type Raspunsuri, type SlotDisponibilitate } from './api'
+
+/* /tutoriate/aplica: înscrierea ca tutore. Cere cont și grupă salvată în „Orarul meu”; cât
+   recrutarea e deschisă, aplicația se poate modifica (o nouă trimitere o actualizează). */
+
+export function Aplica() {
+  const { data, setData, eroare } = useApi<Formular>(`${URL_PUBLIC}/aplica`)
+  const [raspunsuri, setRaspunsuri] = useState<Raspunsuri>({})
+  const [alese, setAlese] = useState<Alese>({})
+  const [sloturi, setSloturi] = useState<SlotDisponibilitate[]>([])
+  const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
+  const [trimite, setTrimite] = useState(false)
+
+  useEffect(() => {
+    const a = data?.aplicatie
+    if (!a) return
+    setRaspunsuri(a.raspunsuri)
+    setAlese(Object.fromEntries(a.materii.map((m) => [m.id_pozitie, { justificare: m.justificare ?? '' }])))
+    setSloturi(a.disponibilitate)
+  }, [data?.aplicatie])
+
+  if (eroare) return <Pagina titlu="Aplică pentru tutoriat"><Mesaj ton="eroare">{eroare}</Mesaj></Pagina>
+  if (!data) return <Pagina titlu="Aplică pentru tutoriat"><SeIncarca /></Pagina>
+
+  const neCompletate = lipsa(data.intrebari, raspunsuri)
+  const ids = Object.keys(alese).map(Number)
+  const faraJustificare = data.pozitii.filter((p) => !p.eligibil && ids.includes(p.id) && !alese[p.id]?.justificare.trim())
+  const poateTrimite = data.deschis && ids.length > 0 && neCompletate.length === 0 && faraJustificare.length === 0
+
+  const trimiteAplicatia = async () => {
+    setTrimite(true)
+    try {
+      const a = await api.post<AplicatieMea>(`${URL_PUBLIC}/aplica`, {
+        raspunsuri,
+        materii: ids.map((id) => ({ id_pozitie: id, justificare_derogare: alese[id].justificare.trim() || null })),
+        disponibilitate: sloturi,
+      })
+      setData({ ...data, aplicatie: a })
+      setMesaj({ ton: 'ok', text: data.aplicatie ? 'Aplicația ta a fost actualizată.' : 'Aplicația ta a fost trimisă. Mulțumim!' })
+    } catch (e) {
+      setMesaj({ ton: 'eroare', text: (e as Error).message })
+    } finally {
+      setTrimite(false)
+    }
+  }
+
+  return (
+    <Pagina
+      eticheta={<a href={linkRuta('tutoriate')} className="hover:text-ink">← Tutoriate</a>}
+      titlu="Aplică pentru tutoriat"
+      descriere={
+        data.campanie &&
+        `Tutoriatele ASMI, ${data.campanie.an_univ}, semestrul ${data.campanie.semestru}: ține un tutoriat săptămânal pentru studenții din anii mai mici.`
+      }
+    >
+      {!data.deschis && (
+        <Mesaj ton="info">
+          {data.motiv}{' '}
+          {data.motiv?.includes('Conectează-te') && (
+            <a href="/auth/login" className="font-semibold text-accent underline">
+              Conectează-te
+            </a>
+          )}
+          {data.motiv?.includes('Orarul meu') && (
+            <a href={linkRuta('orarul-meu')} className="font-semibold text-accent underline">
+              Deschide „Orarul meu”
+            </a>
+          )}
+        </Mesaj>
+      )}
+      {data.aplicatie && (
+        <Mesaj ton="ok">
+          Ai aplicat deja ({STARI_APLICATIE[data.aplicatie.stare].toLowerCase()}).{' '}
+          {data.deschis ? 'Poți modifica aplicația cât recrutarea e deschisă.' : ''}
+        </Mesaj>
+      )}
+      {data.campanie && (data.deschis || data.aplicatie) && (
+        <>
+          {data.intrebari.length > 0 && (
+            <Sectiune titlu="Despre tine">
+              <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} dezactivat={!data.deschis} />
+            </Sectiune>
+          )}
+          <Sectiune titlu="La ce materie/materii vrei să susții tutoriat?">
+            <Materii pozitii={data.pozitii} alese={alese} onChange={setAlese} dezactivat={!data.deschis} />
+          </Sectiune>
+          <Sectiune titlu="Disponibilitatea ta">
+            <p className="mb-3 text-sm text-ink-muted">
+              Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
+            </p>
+            <GrilaDisponibilitate zile={data.zile} sloturi={data.sloturi} valoare={sloturi} onChange={setSloturi} ocupate={data.ocupate} dezactivat={!data.deschis} />
+          </Sectiune>
+          {data.deschis && (
+            <div className="space-y-3">
+              {neCompletate.length > 0 && (
+                <p className="text-sm text-ink-muted">Completează: {neCompletate.map((q) => `„${q.text}”`).join(', ')}.</p>
+              )}
+              {ids.length === 0 && <p className="text-sm text-ink-muted">Alege cel puțin o materie.</p>}
+              {faraJustificare.length > 0 && (
+                <p className="text-sm text-ink-muted">Scrie justificarea derogării pentru {faraJustificare.map((p) => p.materie).join(', ')}.</p>
+              )}
+              {mesaj && <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>}
+              <Buton varianta="primar" disabled={!poateTrimite || trimite} onClick={() => void trimiteAplicatia()}>
+                {data.aplicatie ? 'Actualizează aplicația' : 'Trimite aplicația'}
+              </Buton>
+            </div>
+          )}
+        </>
+      )}
+    </Pagina>
+  )
+}
