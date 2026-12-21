@@ -73,8 +73,6 @@ class StareCampanieDetaliu(BaseModel):
 
 class Tranzitie(BaseModel):
     stare: StareCampanie
-    #: Confirmarea explicită a unei tranziții cu avertismente (de ex. poziții fără tutor).
-    confirmat: bool = False
 
 
 class Campanii(BaseModel):
@@ -335,6 +333,8 @@ class RezultatPlanificare(BaseModel):
 
 class PornireRulare(BaseModel):
     id_campanie: int
+    #: Confirmarea explicită că pozițiile fără niciun tutor alocat rămân neplanificate.
+    confirmat: bool = False
     limita_secunde: int = Field(default=60, ge=5, le=600)
     #: Ședințele fixate de responsabil: rămân la re-rulare.
     fixate: list[SedintaFixata] = Field(default_factory=list, max_length=200)

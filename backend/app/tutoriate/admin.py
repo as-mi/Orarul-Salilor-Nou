@@ -13,24 +13,6 @@ router.include_router(formular.router)
 router.include_router(aplicatii.router)
 
 
-# ---------------------------------------------------------------- aplicațiile
-
-
-@router.put("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
-def evalueaza(id_aplicatie: int, _body: s.Evaluare) -> s.AplicatieDetaliu:
-    return mock.APLICATIE
-
-
-@router.put("/aplicatii/{id_aplicatie}/materii/{id_pozitie}", response_model=s.AplicatieDetaliu)
-def decide_derogarea(id_aplicatie: int, id_pozitie: int, _body: s.DecizieDerogare) -> s.AplicatieDetaliu:
-    return mock.APLICATIE
-
-
-@router.put("/aplicatii/{id_aplicatie}/alocare", response_model=s.AplicatieDetaliu)
-def aloca(id_aplicatie: int, _body: s.Alocare) -> s.AplicatieDetaliu:
-    return mock.APLICATIE
-
-
 # ---------------------------------------------------------------- planificarea
 
 

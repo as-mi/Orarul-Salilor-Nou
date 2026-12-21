@@ -122,3 +122,40 @@ def eligibilitate(
     if an_user <= an_pozitie:
         return False, f"Ești în anul {an_user}; materia e în anul {an_pozitie}."
     return True, None
+
+
+#: Stările unei aplicații și unde poate trece fiecare. Orice decizie se poate revizui, dar o
+#: aplicație nu sare înapoi „în așteptare” după ce a fost respinsă sau acceptată decât explicit.
+STARI_APLICATIE = ("in_asteptare", "acceptat", "asteptare", "respins")
+TRANZITII_APLICATIE: dict[str, tuple[str, ...]] = {
+    "in_asteptare": ("acceptat", "asteptare", "respins"),
+    "asteptare": ("acceptat", "respins", "in_asteptare"),
+    "acceptat": ("asteptare", "respins", "in_asteptare"),
+    "respins": ("acceptat", "asteptare", "in_asteptare"),
+}
+
+#: Când se pot evalua aplicațiile: din timpul recrutării până la publicare.
+STARI_EVALUARE = ("recrutare_deschisa", "selectie_si_planificare")
+
+
+def tranzitie_aplicatie(stare: str, noua: str) -> str:
+    if noua not in TRANZITII_APLICATIE:
+        raise TranzitieRefuzata(f"stare necunoscută: {noua}")
+    if noua != stare and noua not in TRANZITII_APLICATIE[stare]:
+        raise TranzitieRefuzata(f"aplicația nu poate trece din „{stare}” în „{noua}”")
+    return noua
+
+
+def poate_fi_alocat(eligibil: bool, fortat: bool, stare_derogare: str | None) -> bool:
+    """Un aplicant acceptat se alocă pe o poziție doar dacă e eligibil, forțat eligibil de un
+    responsabil sau are derogarea aprobată."""
+    return eligibil or fortat or stare_derogare == "aprobata"
+
+
+def verifica_pozitii_acoperite(fara_tutor: list[str], confirmat: bool) -> None:
+    """Planificarea cere cel puțin un tutor pe fiecare poziție, sau confirmarea explicită că
+    pozițiile fără tutor rămân neacoperite."""
+    if fara_tutor and not confirmat:
+        raise TranzitieRefuzata(
+            "Poziții fără niciun tutor alocat: " + ", ".join(fara_tutor) + ". Alocă tutori sau confirmă explicit."
+        )

@@ -6,11 +6,12 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
-from ..db.models import AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, Grupa, User
+from ..db.models import AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, User
+from ..domain.tutoriate import STARI_EVALUARE, TranzitieRefuzata, poate_fi_alocat, tranzitie_aplicatie
 from . import schema as s
 from .aplicare import _materii, disponibilitate, raspunsuri
 from .campanie import campania
@@ -98,3 +99,81 @@ def aplicatiile(
 @router.get("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
 def aplicatia_detaliu(id_aplicatie: int, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
     return descrie_detaliu(db, aplicatia(db, id_aplicatie))
+
+
+def _evaluabila(db: Session, a: AplicatieTutoriat) -> None:
+    c = db.get(CampanieTutoriate, a.id_campanie)
+    if c.stare not in STARI_EVALUARE:
+        raise HTTPException(422, "aplicațiile se evaluează doar în recrutare sau în selecție")
+
+
+def _materia(db: Session, a: AplicatieTutoriat, id_pozitie: int) -> AplicatieMaterie:
+    m = db.get(AplicatieMaterie, (a.id_aplicatie, id_pozitie))
+    if m is None:
+        raise HTTPException(404, "aplicația nu conține această materie")
+    return m
+
+
+def _recalculeaza(db: Session, a: AplicatieTutoriat) -> None:
+    materii = list(db.scalars(select(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie)))
+    a.eligibil = all(m.eligibil or m.fortat for m in materii)
+    a.derogare_ceruta = any(m.stare_derogare is not None for m in materii)
+
+
+@router.put("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
+def evalueaza(id_aplicatie: int, body: s.Evaluare, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
+    a = aplicatia(db, id_aplicatie)
+    _evaluabila(db, a)
+    if body.stare is not None:
+        try:
+            a.stare = tranzitie_aplicatie(a.stare, body.stare)
+        except TranzitieRefuzata as e:
+            raise HTTPException(422, str(e)) from e
+        if a.stare != "acceptat":
+            db.execute(update(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie).values(alocat=False))
+    if "nota" in body.model_fields_set:
+        a.nota = (body.nota or "").strip() or None
+    db.commit()
+    return descrie_detaliu(db, a)
+
+
+@router.put("/aplicatii/{id_aplicatie}/materii/{id_pozitie}", response_model=s.AplicatieDetaliu)
+def decide_derogarea(id_aplicatie: int, id_pozitie: int, body: s.DecizieDerogare, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
+    a = aplicatia(db, id_aplicatie)
+    _evaluabila(db, a)
+    m = _materia(db, a, id_pozitie)
+    if body.stare is not None:
+        if m.stare_derogare is None:
+            raise HTTPException(422, "pentru această materie nu s-a cerut o derogare")
+        m.stare_derogare = body.stare
+    if body.fortat is not None:
+        nota = (body.nota or "").strip()
+        if body.fortat and not nota:
+            raise HTTPException(422, "eligibilitatea forțată cere o notă")
+        m.fortat = body.fortat
+        if nota:
+            a.nota = f"{a.nota}\n{nota}" if a.nota else nota
+    if not poate_fi_alocat(m.eligibil, m.fortat, m.stare_derogare):
+        m.alocat = False
+    _recalculeaza(db, a)
+    db.commit()
+    return descrie_detaliu(db, a)
+
+
+@router.put("/aplicatii/{id_aplicatie}/alocare", response_model=s.AplicatieDetaliu)
+def aloca(id_aplicatie: int, body: s.Alocare, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
+    a = aplicatia(db, id_aplicatie)
+    _evaluabila(db, a)
+    if body.id_pozitii and a.stare != "acceptat":
+        raise HTTPException(422, "doar un aplicant acceptat se alocă pe poziții")
+    materii = {m.id_pozitie: m for m in db.scalars(select(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie))}
+    for id_p in body.id_pozitii:
+        m = materii.get(id_p)
+        if m is None:
+            raise HTTPException(422, "aplicantul nu a ales această materie")
+        if not poate_fi_alocat(m.eligibil, m.fortat, m.stare_derogare):
+            raise HTTPException(422, "materia e neeligibilă pentru aplicant și nu are derogare aprobată")
+    for id_p, m in materii.items():
+        m.alocat = id_p in body.id_pozitii
+    db.commit()
+    return descrie_detaliu(db, a)

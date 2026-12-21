@@ -31,7 +31,7 @@ export type CampanieNoua = { an_univ: string; semestru: number }
 export type CampanieModificare = { praguri: Praguri }
 export type Pas = { text: string; facut: boolean }
 export type StareCampanieDetaliu = { campanie: Campanie; tranzitii: StareCampanie[]; pasi: Pas[] }
-export type Tranzitie = { stare: StareCampanie; confirmat?: boolean }
+export type Tranzitie = { stare: StareCampanie }
 export type Campanii = { campanii: Campanie[] }
 
 /* ---------------------------------------------------------------- pozițiile */
@@ -152,7 +152,7 @@ export type AcoperireMaterie = {
 }
 
 export type RezultatPlanificare = { fezabil: boolean; sedinte: Sedinta[]; penalizare: number; acoperire: AcoperireMaterie[]; mesaj: string | null }
-export type PornireRulare = { id_campanie: number; limita_secunde?: number; fixate?: SedintaFixata[] }
+export type PornireRulare = { id_campanie: number; confirmat?: boolean; limita_secunde?: number; fixate?: SedintaFixata[] }
 
 export type Rulare = {
   id: number
