@@ -78,7 +78,7 @@ def test_rulare_tipica_sub_60_de_secunde():
     pozitii = [
         Pozitie(100 + j, f"M{j}", 1 + j % 3, (2 * j, 2 * j + 1), grupe=tuple(
             GrupaTinta(1000 * j + g, f"G{j}.{g}", 25,
-                       ocupat=frozenset((z, s) for k, (z, s) in enumerate(sorted(TOATE)) if (k + g + j) % 3 == 0))
+                       ocupat=frozenset((z, s) for k, (z, s) in enumerate(sorted(TOATE)) if (k + g + j) % 7 == 0))
             for g in range(6)
         ))
         for j in range(30)

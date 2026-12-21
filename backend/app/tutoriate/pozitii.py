@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Materie, PozitieTutoriat
-from ..domain.tutoriate import prag_efectiv, prag_implicit, serii_lista, serii_text
+from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, prag_implicit, serii_lista, serii_text
 from . import schema as s
 from .campanie import campania
 from .orar import materii_din_orar
@@ -23,12 +23,13 @@ def praguri(c: CampanieTutoriate) -> tuple[int, int, int]:
 
 
 def nr_tutori(db: Session, id_pozitie: int) -> int:
-    return db.scalar(
-        select(func.count()).select_from(AplicatieMaterie)
+    """Candidații poziției: aplicanți acceptați care au ales-o și pot fi alocați pe ea."""
+    rows = db.execute(
+        select(AplicatieMaterie.eligibil, AplicatieMaterie.fortat, AplicatieMaterie.stare_derogare)
         .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
-        .where(AplicatieMaterie.id_pozitie == id_pozitie, AplicatieMaterie.alocat.is_(True),
-               AplicatieTutoriat.stare == "acceptat")
-    ) or 0
+        .where(AplicatieMaterie.id_pozitie == id_pozitie, AplicatieTutoriat.stare == "acceptat")
+    )
+    return sum(1 for el, fo, de in rows if poate_fi_alocat(bool(el), bool(fo), de))
 
 
 def descrie_pozitie(db: Session, p: PozitieTutoriat, c: CampanieTutoriate) -> s.Pozitie:

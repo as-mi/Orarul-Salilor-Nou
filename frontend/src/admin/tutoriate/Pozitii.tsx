@@ -46,13 +46,12 @@ function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibi
           <div className="font-semibold text-ink">{p.materie}</div>
           <div className="text-xs text-ink-muted">
             {p.specializare}, anul {p.an_studiu} ·{' '}
-            <span className={p.nr_tutori > p.nr_tutoriate ? 'text-gold' : p.nr_tutori === 0 ? 'text-coral' : ''}>
-              {p.nr_tutori} / {p.nr_tutoriate} tutori alocați
+            {p.nr_tutoriate} {p.nr_tutoriate === 1 ? 'tutoriat' : 'tutoriate'} ·{' '}
+            <span className={p.nr_tutori === 0 ? 'text-coral' : ''}>
+              {p.nr_tutori} {p.nr_tutori === 1 ? 'candidat' : 'candidați'}
             </span>
           </div>
-          {p.nr_tutori > p.nr_tutoriate && (
-            <div className="text-xs text-gold">Peste capacitate: mai mulți tutori decât tutoriate.</div>
-          )}
+          {p.nr_tutori === 0 && <div className="text-xs text-coral">Niciun tutor acceptat nu poate ține materia încă.</div>}
         </div>
         <div className="flex items-center gap-2">
           <Insigna ton={p.prag_override !== null ? 'avertisment' : 'info'}>prag {p.prag}%</Insigna>

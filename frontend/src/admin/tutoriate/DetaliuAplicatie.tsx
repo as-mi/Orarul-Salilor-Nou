@@ -37,7 +37,7 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
               checked={m.alocat}
               onChange={() => void trimite(`${URL_ADMIN}/aplicatii/${a.id}/alocare`, { id_pozitii: m.alocat ? alocate.filter((x) => x !== m.id_pozitie) : [...alocate, m.id_pozitie] })}
             />
-            Alocat pe poziție
+            Sigur ține tutoriatul
           </label>
         )}
       </div>
@@ -124,7 +124,11 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
 
       <div className="space-y-2">
         <h4 className="hud text-gold">Materii</h4>
-        {a.stare !== 'acceptat' && <p className="text-xs text-ink-muted">Alocarea pe poziții apare după acceptare.</p>}
+        {a.stare === 'acceptat' ? (
+          <p className="text-xs text-ink-muted">Planificarea repartizează singură tutorii acceptați pe materiile alese. Bifează „Sigur ține tutoriatul” doar ca să-l impui.</p>
+        ) : (
+          <p className="text-xs text-ink-muted">Tutorul intră în repartiție după acceptare.</p>
+        )}
         <ul className="space-y-2">
           {a.materii.map((m) => (
             <RandMaterie key={m.id_pozitie} m={m} a={a} trimite={trimite} />

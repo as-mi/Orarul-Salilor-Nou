@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..admin.deps import utilizator_conectat
 from ..db.engine import get_db
-from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, PozitieTutoriat, Tutoriat
+from ..db.models import AplicatieTutoriat, CampanieTutoriate, PozitieTutoriat, Tutoriat
 from ..domain.tutoriate import ContextCampanie, TranzitieRefuzata, tranzitie, tranzitii_posibile
 from . import schema as s
 
@@ -55,15 +55,13 @@ def context(db: Session, c: CampanieTutoriate) -> ContextCampanie:
 
 
 def pozitii_fara_tutor(db: Session, id_campanie: int) -> list[PozitieTutoriat]:
-    """Pozițiile pe care nu e alocat niciun aplicant acceptat."""
-    alocate = (
-        select(AplicatieMaterie.id_pozitie)
-        .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
-        .where(AplicatieMaterie.alocat.is_(True), AplicatieTutoriat.stare == "acceptat")
-    )
-    return list(db.scalars(select(PozitieTutoriat).where(
-        PozitieTutoriat.id_campanie == id_campanie, PozitieTutoriat.id_pozitie.not_in(alocate),
-    )))
+    """Pozițiile fără niciun candidat: niciun aplicant acceptat care a ales materia și poate
+    fi alocat pe ea (repartiția o face planificarea, dintre candidați)."""
+    from .date import candidati  # date importă din acest modul
+
+    cu_candidati = set(candidati(db, id_campanie)[0])
+    return [p for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == id_campanie))
+            if p.id_pozitie not in cu_candidati]
 
 
 def _pasi(db: Session, c: CampanieTutoriate, ctx: ContextCampanie) -> list[s.Pas]:
