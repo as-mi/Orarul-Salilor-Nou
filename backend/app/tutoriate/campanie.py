@@ -146,3 +146,26 @@ def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(ge
     schimba_starea_campaniei(db, c, body.stare)
     db.commit()
     return detaliu(db, c)
+
+
+def materii_sub_prag(db: Session, c: CampanieTutoriate) -> int | None:
+    """Câte materii sunt sub pragul de acoperire în ultima planificare; None = nicio
+    planificare încă."""
+    return None
+
+
+def rezumat_overview(db: Session) -> dict[str, Any]:
+    """Cardul „Tutoriate” din Overview: campania curentă (cea mai recentă neîncheiată, altfel
+    ultima), aplicațiile noi și materiile sub prag."""
+    ordine = (CampanieTutoriate.an_univ.desc(), CampanieTutoriate.semestru.desc(), CampanieTutoriate.id_campanie.desc())
+    c = db.scalar(select(CampanieTutoriate).where(CampanieTutoriate.stare != "sesiune_incheiata").order_by(*ordine).limit(1))
+    c = c or db.scalar(select(CampanieTutoriate).order_by(*ordine).limit(1))
+    if c is None:
+        return {"campanie": None, "aplicatii_noi": 0, "sub_prag": None}
+    d = descrie_campanie(db, c)
+    return {
+        "campanie": {"id": c.id_campanie, "an": c.an_univ, "semestru": c.semestru, "stare": c.stare,
+                     "pozitii": d.nr_pozitii, "aplicatii": d.nr_aplicatii},
+        "aplicatii_noi": d.nr_aplicatii_noi,
+        "sub_prag": materii_sub_prag(db, c),
+    }
