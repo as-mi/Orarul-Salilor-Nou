@@ -115,10 +115,14 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   // progresul: citit la 2 secunde cât rularea e în coadă sau în desfășurare
   useEffect(() => {
     if (!rulare || !IN_LUCRU.includes(rulare.stare)) return
+    let activ = true
     const t = setInterval(() => {
-      api.get<Rulare>(`${URL_ADMIN}/planificare/${rulare.id}`).then(setRulare).catch(() => undefined)
+      api.get<Rulare>(`${URL_ADMIN}/planificare/${rulare.id}`).then((r) => activ && setRulare(r)).catch(() => undefined)
     }, 2000)
-    return () => clearInterval(t)
+    return () => {
+      activ = false
+      clearInterval(t)
+    }
   }, [rulare, setRulare])
 
   // ședințele de lucru pornesc de la rezultatul ultimei rulări
@@ -168,7 +172,9 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   if (eroare) return <Mesaj ton="eroare">{eroare}</Mesaj>
   if (!detaliu || (seIncarca && ultima === null)) return <SeIncarca />
   const stare = detaliu.campanie.stare
-  const poatePlanifica = stare === 'selectie_si_planificare' || stare === 'activ'
+  // rularea doar în selecție; publicarea (și re-publicarea) și cât campania e activă
+  const poatePlanifica = stare === 'selectie_si_planificare'
+  const poatePublica = poatePlanifica || stare === 'activ'
   const s = sedinte.find((x) => cheie(x) === aleasa) ?? null
   const conflicte = verificare?.conflicte ?? []
   const subPrag = (verificare?.acoperire ?? []).filter((a) => a.sub_prag).length
@@ -189,7 +195,15 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
               {rulare?.rezultat ? 'Re-rulează (păstrează ce e fixat)' : 'Pornește planificarea'}
             </Buton>
             {ruleaza && rulare && (
-              <Buton varianta="pericol" onClick={() => void api.post<Rulare>(`${URL_ADMIN}/planificare/${rulare.id}/anuleaza`).then(setRulare)}>
+              <Buton
+                varianta="pericol"
+                onClick={() =>
+                  void api
+                    .post<Rulare>(`${URL_ADMIN}/planificare/${rulare.id}/anuleaza`)
+                    .then(setRulare)
+                    .catch((e: Error) => setMesaj({ ton: 'eroare', text: e.message }))
+                }
+              >
                 Anulează
               </Buton>
             )}
@@ -266,7 +280,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
               {subPrag > 0 && (
                 <p className="text-sm text-ink-muted">Publicarea e blocată cât timp o materie e sub prag. Coboară pragul poziției (cu motiv) sau ajustează ședințele.</p>
               )}
-              <Buton varianta="primar" disabled={!poatePlanifica || ruleaza || conflicte.length > 0 || subPrag > 0} onClick={() => void publica()}>
+              <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0 || subPrag > 0} onClick={() => void publica()}>
                 Publică tutoriatele
               </Buton>
             </div>

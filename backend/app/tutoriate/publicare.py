@@ -2,8 +2,8 @@
 
 `verifica` spune instant conflictele și acoperirea unui set de ședințe; `publica` scrie
 rânduri TUTORIAT (cu ID_CAMPANIE și ID_POZITIE) și TUTOR și trece campania în `activ`. O
-re-publicare înlocuiește doar tutoriatele campaniei (cele din OCR ale semestrului rămân),
-păstrând linkurile și descrierea pe aceeași poziție și același tutor."""
+re-publicare atinge doar tutoriatele campaniei (cele din OCR ale semestrului rămân) și le
+actualizează pe loc pe aceeași poziție și același tutor (linkuri, anunțuri, excepții rămân)."""
 from __future__ import annotations
 
 from collections import Counter
@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
-from ..db.models import CampanieTutoriate, PozitieTutoriat, Tutor, Tutoriat
+from ..db.models import CampanieTutoriate, PozitieTutoriat, Tutor, Tutoriat, TutoriatExceptie
 from ..db.vocabular import DURATA_SLOT_TUTORIAT
 from . import schema as s
 from .campanie import campania, descrie_campanie, schimba_starea_campaniei
@@ -98,28 +98,40 @@ def publica(id_campanie: int, body: s.Publicare, db: Session = Depends(get_db)) 
 
 
 def _scrie_tutoriate(db: Session, c: CampanieTutoriate, sedinte: list[Sedinta]) -> int:
-    """Înlocuiește tutoriatele campaniei (fără commit), păstrând linkurile pe poziție și tutor."""
-    vechi: dict[tuple[int | None, int], Tutoriat] = {}
-    for t in db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie)):
+    """Aduce tutoriatele campaniei la ședințele date (fără commit). Un tutoriat cu aceeași poziție
+    și același tutor se actualizează pe loc: păstrează linkurile, descrierea, anunțurile și (dacă
+    ziua rămâne) anulările și mutările. Cele care nu mai sunt în planificare se șterg."""
+    vechi: dict[tuple[int | None, int], list[Tutoriat]] = {}
+    for t in db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie).order_by(Tutoriat.id_tutoriat)):
         for id_user in db.scalars(select(Tutor.id_user).where(Tutor.id_tutoriat == t.id_tutoriat)):
-            vechi.setdefault((t.id_pozitie, id_user), t)
-    pastrate = {k: (t.link_whatsapp, t.link_github, t.descriere) for k, t in vechi.items()}
-    for t in db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie)):
-        db.delete(t)
-    db.flush()
+            vechi.setdefault((t.id_pozitie, id_user), []).append(t)
     pozitii = {p.id_pozitie: p for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie))}
     inst_nume = {p.id: p.materie for p in incarca_instanta(db, c).pozitii}
+    pastrate: set[int] = set()
     acum = datetime.now()
     for x in sorted(sedinte, key=lambda x: (x.id_pozitie, x.zi, x.slot)):
         p = pozitii[x.id_pozitie]
-        wa, gh, desc = pastrate.get((x.id_pozitie, x.id_tutor), (None, None, None))
-        t = Tutoriat(
-            an_univ=c.an_univ, semestru=c.semestru, materie=inst_nume.get(x.id_pozitie, "?"), zi_saptamana=x.zi,
-            ora_inceput=time(x.slot), ora_sfarsit=time(x.slot + DURATA_SLOT_TUTORIAT), specializare=p.specializare,
-            serii=p.serii, creat_la=acum, id_campanie=c.id_campanie, id_pozitie=p.id_pozitie,
-            link_whatsapp=wa, link_github=gh, descriere=desc,
-        )
-        db.add(t)
-        db.flush()
-        db.add(Tutor(id_user=x.id_tutor, id_tutoriat=t.id_tutoriat))
+        libere = [t for t in vechi.get((x.id_pozitie, x.id_tutor), []) if t.id_tutoriat not in pastrate]
+        # întâi cel din aceeași zi (excepțiile lui rămân valabile)
+        t = next((t for t in libere if t.zi_saptamana == x.zi), libere[0] if libere else None)
+        if t is None:
+            t = Tutoriat(an_univ=c.an_univ, semestru=c.semestru, creat_la=acum, id_campanie=c.id_campanie,
+                         id_pozitie=p.id_pozitie, zi_saptamana=x.zi, ora_inceput=time(x.slot), ora_sfarsit=time(x.slot),
+                         materie="", specializare=p.specializare, serii=p.serii)
+            db.add(t)
+            db.flush()
+            db.add(Tutor(id_user=x.id_tutor, id_tutoriat=t.id_tutoriat))
+        elif t.zi_saptamana != x.zi:
+            # altă zi: anulările și mutările vechi nu mai corespund ședințelor
+            for e in db.scalars(select(TutoriatExceptie).where(TutoriatExceptie.id_tutoriat == t.id_tutoriat)):
+                db.delete(e)
+        t.zi_saptamana, t.ora_inceput, t.ora_sfarsit = x.zi, time(x.slot), time(x.slot + DURATA_SLOT_TUTORIAT)
+        t.materie, t.specializare, t.serii = inst_nume.get(x.id_pozitie, "?"), p.specializare, p.serii
+        pastrate.add(t.id_tutoriat)
+    for lista in vechi.values():
+        for t in lista:
+            if t.id_tutoriat not in pastrate:
+                db.delete(t)
+                pastrate.add(t.id_tutoriat)
+    db.flush()
     return len(sedinte)

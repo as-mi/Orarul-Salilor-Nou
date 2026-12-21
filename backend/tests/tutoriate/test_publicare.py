@@ -1,9 +1,9 @@
 """#32: previzualizarea, ajustările manuale, re-rularea parțială și publicarea."""
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 
-from app.db.models import Grupa, Materie, Ora, Perioada, Tutor, Tutoriat
+from app.db.models import Grupa, Materie, Ora, Perioada, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie
 
 from .conftest import URL
 from .test_rulari import selectie  # noqa: F401
@@ -56,13 +56,18 @@ def test_publicarea_scrie_tutoriatele_si_activeaza_campania(client, db, selectie
     ale_campaniei = db.query(Tutoriat).filter_by(id_campanie=cid).all()
     assert len(ale_campaniei) == 2 and all(t.id_pozitie for t in ale_campaniei)
     assert db.query(Tutor).count() == 2
-    # linkul pus de tutor rămâne la re-publicare; tutoriatul din OCR nu se atinge
+    # linkul, anunțul și excepția puse de tutor rămân la re-publicare; tutoriatul din OCR nu se atinge
     ale_campaniei[0].link_github = "https://github.com/asmi/x"
+    db.add(TutoriatAnunt(id_tutoriat=ale_campaniei[0].id_tutoriat, text="tema", creat_la=datetime.now()))
+    db.add(TutoriatExceptie(id_tutoriat=ale_campaniei[0].id_tutoriat, data=date(2026, 12, 1), fel="anulat", motiv="x",
+                            creat_la=datetime.now()))
     db.commit()
     assert client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte}).status_code == 200
     db.expire_all()
     assert db.query(Tutoriat).filter_by(id_campanie=cid).count() == 2
     assert db.query(Tutoriat).filter(Tutoriat.link_github.isnot(None)).count() == 1
+    assert db.query(TutoriatAnunt).count() == 1 and db.query(TutoriatExceptie).count() == 1
+    assert db.query(Tutor).count() == 2
     assert db.get(Tutoriat, ocr.id_tutoriat) is not None
 
 

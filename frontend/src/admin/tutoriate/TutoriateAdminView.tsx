@@ -134,7 +134,7 @@ export function TutoriateAdminView() {
               {tab === 'pozitii' && <Pozitii cid={cid} onSchimbat={reincarca} />}
               {tab === 'formular' && <Formular cid={cid} />}
               {tab === 'aplicatii' && <Aplicatii cid={cid} onSchimbat={reincarca} />}
-              {tab === 'planificare' && <Planificare cid={cid} onSchimbat={reincarca} />}
+              {tab === 'planificare' && <Planificare key={cid} cid={cid} onSchimbat={reincarca} />}
             </div>
           )}
         </>
