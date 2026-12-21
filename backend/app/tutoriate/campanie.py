@@ -1,0 +1,148 @@
+"""Campania de tutoriate: crearea, pragurile și tranzițiile de stare (#20)."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..admin.deps import utilizator_conectat
+from ..db.engine import get_db
+from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, PozitieTutoriat, Tutoriat
+from ..domain.tutoriate import ContextCampanie, TranzitieRefuzata, tranzitie, tranzitii_posibile
+from . import schema as s
+
+router = APIRouter()
+
+Sesiune = Annotated[dict[str, Any], Depends(utilizator_conectat)]
+
+
+def campania(db: Session, id_campanie: int) -> CampanieTutoriate:
+    c = db.get(CampanieTutoriate, id_campanie)
+    if c is None:
+        raise HTTPException(404, "campania nu există")
+    return c
+
+
+def _numara(db: Session, model: Any, *conditii: Any) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(*conditii)) or 0
+
+
+def descrie_campanie(db: Session, c: CampanieTutoriate) -> s.Campanie:
+    aplicatii = AplicatieTutoriat.id_campanie == c.id_campanie
+    return s.Campanie(
+        id=c.id_campanie, an_univ=c.an_univ, semestru=c.semestru, stare=c.stare,
+        praguri=s.Praguri(unu=c.prag_1, doi=c.prag_2, trei=c.prag_3), creat_de=c.creat_de, creat_la=c.creat_la,
+        nr_pozitii=_numara(db, PozitieTutoriat, PozitieTutoriat.id_campanie == c.id_campanie),
+        nr_aplicatii=_numara(db, AplicatieTutoriat, aplicatii),
+        nr_aplicatii_noi=_numara(db, AplicatieTutoriat, aplicatii, AplicatieTutoriat.stare == "in_asteptare"),
+    )
+
+
+def context(db: Session, c: CampanieTutoriate) -> ContextCampanie:
+    alta = db.scalar(select(CampanieTutoriate.id_campanie).where(
+        CampanieTutoriate.an_univ == c.an_univ, CampanieTutoriate.semestru == c.semestru,
+        CampanieTutoriate.stare == "activ", CampanieTutoriate.id_campanie != c.id_campanie,
+    ).limit(1))
+    return ContextCampanie(
+        stare=c.stare,
+        nr_pozitii=_numara(db, PozitieTutoriat, PozitieTutoriat.id_campanie == c.id_campanie),
+        planificare_publicata=_numara(db, Tutoriat, Tutoriat.id_campanie == c.id_campanie) > 0,
+        alta_activa=alta is not None,
+    )
+
+
+def pozitii_fara_tutor(db: Session, id_campanie: int) -> list[PozitieTutoriat]:
+    """Pozițiile pe care nu e alocat niciun aplicant acceptat."""
+    alocate = (
+        select(AplicatieMaterie.id_pozitie)
+        .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
+        .where(AplicatieMaterie.alocat.is_(True), AplicatieTutoriat.stare == "acceptat")
+    )
+    return list(db.scalars(select(PozitieTutoriat).where(
+        PozitieTutoriat.id_campanie == id_campanie, PozitieTutoriat.id_pozitie.not_in(alocate),
+    )))
+
+
+def _pasi(db: Session, c: CampanieTutoriate, ctx: ContextCampanie) -> list[s.Pas]:
+    """Ce mai e de făcut până la starea următoare."""
+    if c.stare == "draft":
+        return [s.Pas(text="Adaugă cel puțin o poziție", facut=ctx.nr_pozitii > 0),
+                s.Pas(text="Deschide recrutarea", facut=False)]
+    if c.stare == "recrutare_deschisa":
+        aplicatii = _numara(db, AplicatieTutoriat, AplicatieTutoriat.id_campanie == c.id_campanie)
+        return [s.Pas(text="Strânge aplicații de la tutori", facut=aplicatii > 0),
+                s.Pas(text="Închide recrutarea și treci la selecție", facut=False)]
+    if c.stare == "selectie_si_planificare":
+        return [s.Pas(text="Acceptă și alocă cel puțin un tutor pe fiecare poziție",
+                      facut=not pozitii_fara_tutor(db, c.id_campanie)),
+                s.Pas(text="Rulează planificarea și publică tutoriatele", facut=ctx.planificare_publicata)]
+    if c.stare == "activ":
+        return [s.Pas(text="Tutoriatele sunt publicate", facut=True),
+                s.Pas(text="La finalul semestrului, încheie campania", facut=False)]
+    return [s.Pas(text="Campania s-a încheiat", facut=True)]
+
+
+def detaliu(db: Session, c: CampanieTutoriate) -> s.StareCampanieDetaliu:
+    ctx = context(db, c)
+    return s.StareCampanieDetaliu(
+        campanie=descrie_campanie(db, c), tranzitii=tranzitii_posibile(ctx), pasi=_pasi(db, c, ctx),
+    )
+
+
+def schimba_starea_campaniei(db: Session, c: CampanieTutoriate, stare: str) -> None:
+    """Aplică tranziția (fără commit) sau ridică 422 cu motivul."""
+    try:
+        c.stare = tranzitie(context(db, c), stare)
+    except TranzitieRefuzata as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.get("/campanii", response_model=s.Campanii)
+def campaniile(db: Session = Depends(get_db)) -> s.Campanii:
+    toate = db.scalars(select(CampanieTutoriate).order_by(
+        CampanieTutoriate.an_univ.desc(), CampanieTutoriate.semestru.desc(), CampanieTutoriate.id_campanie.desc(),
+    ))
+    return s.Campanii(campanii=[descrie_campanie(db, c) for c in toate])
+
+
+@router.post("/campanii", response_model=s.Campanie)
+def campanie_noua(body: s.CampanieNoua, sesiune: Sesiune, db: Session = Depends(get_db)) -> s.Campanie:
+    deschisa = db.scalar(select(CampanieTutoriate.id_campanie).where(
+        CampanieTutoriate.an_univ == body.an_univ, CampanieTutoriate.semestru == body.semestru,
+        CampanieTutoriate.stare != "sesiune_incheiata",
+    ).limit(1))
+    if deschisa is not None:
+        raise HTTPException(409, "semestrul are deja o campanie neîncheiată")
+    c = CampanieTutoriate(
+        an_univ=body.an_univ, semestru=body.semestru, creat_la=datetime.now(),
+        creat_de=(sesiune.get("nume") or sesiune.get("email") or "responsabil")[:120],
+    )
+    db.add(c)
+    db.commit()
+    return descrie_campanie(db, c)
+
+
+@router.get("/campanie/{id_campanie}", response_model=s.StareCampanieDetaliu)
+def campania_detaliu(id_campanie: int, db: Session = Depends(get_db)) -> s.StareCampanieDetaliu:
+    return detaliu(db, campania(db, id_campanie))
+
+
+@router.put("/campanie/{id_campanie}", response_model=s.Campanie)
+def modifica_campania(id_campanie: int, body: s.CampanieModificare, db: Session = Depends(get_db)) -> s.Campanie:
+    c = campania(db, id_campanie)
+    if c.stare in ("activ", "sesiune_incheiata"):
+        raise HTTPException(422, "pragurile nu se mai schimbă după publicare")
+    c.prag_1, c.prag_2, c.prag_3 = body.praguri.unu, body.praguri.doi, body.praguri.trei
+    db.commit()
+    return descrie_campanie(db, c)
+
+
+@router.post("/campanie/{id_campanie}/stare", response_model=s.StareCampanieDetaliu)
+def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(get_db)) -> s.StareCampanieDetaliu:
+    c = campania(db, id_campanie)
+    schimba_starea_campaniei(db, c, body.stare)
+    db.commit()
+    return detaliu(db, c)

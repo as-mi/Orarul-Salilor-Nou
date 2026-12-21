@@ -1,0 +1,90 @@
+"""Logica pură a campaniei de tutoriate: stările și tranzițiile.
+
+    draft → recrutare_deschisa → selectie_si_planificare → activ → sesiune_incheiata
+
+Întoarcerile au sens doar unde nu pierd nimic: recrutarea se poate închide înapoi în ciornă sau
+redeschide din selecție, iar o campanie activă se poate întoarce în selecție pentru o
+re-planificare (re-publicarea înlocuiește doar tutoriatele ei). Sesiunea încheiată e finală.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+STARI = ("draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata")
+
+#: Tranzițiile permise: starea curentă → stările în care poate trece.
+TRANZITII: dict[str, tuple[str, ...]] = {
+    "draft": ("recrutare_deschisa",),
+    "recrutare_deschisa": ("draft", "selectie_si_planificare"),
+    "selectie_si_planificare": ("recrutare_deschisa", "activ"),
+    "activ": ("selectie_si_planificare", "sesiune_incheiata"),
+    "sesiune_incheiata": (),
+}
+
+ETICHETE = {
+    "draft": "ciornă",
+    "recrutare_deschisa": "recrutare deschisă",
+    "selectie_si_planificare": "selecție și planificare",
+    "activ": "activă",
+    "sesiune_incheiata": "sesiune încheiată",
+}
+
+assert set(TRANZITII) == set(STARI)
+
+
+class TranzitieRefuzata(ValueError):
+    """Tranziția nu e permisă; mesajul e pentru utilizator."""
+
+
+@dataclass(frozen=True)
+class ContextCampanie:
+    """Ce trebuie știut despre campanie ca să decizi o tranziție."""
+
+    stare: str
+    nr_pozitii: int = 0
+    #: Există tutoriate publicate de campanie (rânduri TUTORIAT cu ID_CAMPANIE).
+    planificare_publicata: bool = False
+    #: Altă campanie din același semestru e deja activă.
+    alta_activa: bool = False
+
+
+def tranzitie(c: ContextCampanie, stare_noua: str) -> str:
+    """Verifică trecerea campaniei în `stare_noua`; întoarce noua stare sau ridică
+    `TranzitieRefuzata` cu motivul."""
+    if stare_noua not in TRANZITII:
+        raise TranzitieRefuzata(f"stare necunoscută: {stare_noua}")
+    if stare_noua == c.stare:
+        raise TranzitieRefuzata(f"campania e deja în starea „{ETICHETE[stare_noua]}”")
+    if stare_noua not in TRANZITII[c.stare]:
+        raise TranzitieRefuzata(
+            f"din „{ETICHETE[c.stare]}” campania nu poate trece în „{ETICHETE[stare_noua]}”"
+        )
+    if stare_noua == "recrutare_deschisa" and c.nr_pozitii < 1:
+        raise TranzitieRefuzata("recrutarea cere cel puțin o poziție deschisă")
+    if stare_noua == "activ":
+        if not c.planificare_publicata:
+            raise TranzitieRefuzata("campania devine activă doar după publicarea planificării")
+        if c.alta_activa:
+            raise TranzitieRefuzata("o altă campanie e deja activă în acest semestru")
+    return stare_noua
+
+
+def tranzitii_posibile(c: ContextCampanie) -> list[str]:
+    """Stările în care campania poate trece acum (fără cele refuzate de verificări)."""
+    posibile = []
+    for s in TRANZITII[c.stare]:
+        try:
+            posibile.append(tranzitie(c, s))
+        except TranzitieRefuzata:
+            pass
+    return posibile
+
+
+def accepta_aplicatii(stare: str) -> bool:
+    """Formularul public primește aplicații doar cât recrutarea e deschisă."""
+    return stare == "recrutare_deschisa"
+
+
+def formular_editabil(stare: str) -> bool:
+    """Întrebările se pot edita doar înainte de selecție."""
+    return stare in ("draft", "recrutare_deschisa")

@@ -3,45 +3,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import mock
+from . import campanie, mock
 from . import schema as s
 
 router = APIRouter(prefix="/tutoriate", tags=["admin tutoriate"])
-
-
-# ---------------------------------------------------------------- campania
-
-
-@router.get("/campanii", response_model=s.Campanii)
-def campaniile() -> s.Campanii:
-    return s.Campanii(campanii=[mock.CAMPANIE])
-
-
-@router.post("/campanii", response_model=s.Campanie)
-def campanie_noua(_body: s.CampanieNoua) -> s.Campanie:
-    return mock.CAMPANIE
-
-
-def _detaliu() -> s.StareCampanieDetaliu:
-    return s.StareCampanieDetaliu(
-        campanie=mock.CAMPANIE, tranzitii=["draft", "selectie_si_planificare"],
-        pasi=[s.Pas(text="Adaugă cel puțin o poziție", facut=True)],
-    )
-
-
-@router.get("/campanie/{id_campanie}", response_model=s.StareCampanieDetaliu)
-def campania(id_campanie: int) -> s.StareCampanieDetaliu:
-    return _detaliu()
-
-
-@router.put("/campanie/{id_campanie}", response_model=s.Campanie)
-def modifica_campania(id_campanie: int, _body: s.CampanieModificare) -> s.Campanie:
-    return mock.CAMPANIE
-
-
-@router.post("/campanie/{id_campanie}/stare", response_model=s.StareCampanieDetaliu)
-def schimba_starea(id_campanie: int, _body: s.Tranzitie) -> s.StareCampanieDetaliu:
-    return _detaliu()
+router.include_router(campanie.router)
 
 
 # ---------------------------------------------------------------- pozițiile
