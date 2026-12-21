@@ -104,7 +104,7 @@ def test_overview_arata_doar_sectiunile_permise(client, fa_cookie):
 def test_overview_adminului_are_toate_sectiunile_in_ordinea_meniului(client, fa_cookie):
     _ca(client, fa_cookie(True, sub="a"))
     o = client.get("/api/admin/overview").json()
-    assert list(o) == ["citire", "sesizari", "sali", "structura", "calendar", "utilizatori", "interfata", "incarcare"]
+    assert list(o) == ["citire", "sesizari", "sali", "structura", "calendar", "tutoriate", "utilizatori", "interfata", "incarcare"]
     assert all(v is not None for v in o.values())
 
 
