@@ -3,44 +3,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import campanie, mock, pozitii
+from . import campanie, formular, mock, pozitii
 from . import schema as s
 
 router = APIRouter(prefix="/tutoriate", tags=["admin tutoriate"])
 router.include_router(campanie.router)
 router.include_router(pozitii.router)
-
-
-# ---------------------------------------------------------------- formularul
-
-
-def _intrebari() -> s.Intrebari:
-    return s.Intrebari(intrebari=[mock.INTREBARE], editabil=True, nr_aplicatii=1)
-
-
-@router.get("/campanie/{id_campanie}/intrebari", response_model=s.Intrebari)
-def intrebarile(id_campanie: int) -> s.Intrebari:
-    return _intrebari()
-
-
-@router.post("/campanie/{id_campanie}/intrebari", response_model=s.Intrebari)
-def intrebare_noua(id_campanie: int, _body: s.IntrebareNoua) -> s.Intrebari:
-    return _intrebari()
-
-
-@router.put("/campanie/{id_campanie}/intrebari/ordine", response_model=s.Intrebari)
-def reordoneaza(id_campanie: int, _body: s.OrdineIntrebari) -> s.Intrebari:
-    return _intrebari()
-
-
-@router.put("/intrebari/{id_intrebare}", response_model=s.Intrebari)
-def modifica_intrebarea(id_intrebare: int, _body: s.IntrebareNoua) -> s.Intrebari:
-    return _intrebari()
-
-
-@router.delete("/intrebari/{id_intrebare}", response_model=s.Intrebari)
-def sterge_intrebarea(id_intrebare: int) -> s.Intrebari:
-    return _intrebari()
+router.include_router(formular.router)
 
 
 # ---------------------------------------------------------------- aplicațiile

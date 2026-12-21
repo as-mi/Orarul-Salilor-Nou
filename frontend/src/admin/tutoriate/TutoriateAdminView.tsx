@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react'
 import { anUniversitarAl, api, useApi } from '../api'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
 import { STARI_CAMPANIE, URL_ADMIN, type Campanie, type Campanii } from '../../tutoriate/api'
+import { Formular } from './Formular'
 import { Pozitii } from './Pozitii'
 
 /* Tutoriatele ASMI (permisiunea `tutoriate`): campania semestrului, de la recrutare la sesiune. */
 
-type Tab = 'pozitii'
+type Tab = 'pozitii' | 'formular'
 
-const TABURI: { id: Tab; titlu: string }[] = [{ id: 'pozitii', titlu: 'Poziții' }]
+const TABURI: { id: Tab; titlu: string }[] = [
+  { id: 'pozitii', titlu: 'Poziții' },
+  { id: 'formular', titlu: 'Formular' },
+]
 
 function CampanieNoua({ onCreata, onInchide }: { onCreata: (c: Campanie) => void; onInchide?: () => void }) {
   const [an, setAn] = useState(anUniversitarAl())
@@ -121,6 +125,7 @@ export function TutoriateAdminView() {
           {cid !== null && (
             <div key={cid} className="space-y-8">
               {tab === 'pozitii' && <Pozitii cid={cid} onSchimbat={reincarca} />}
+              {tab === 'formular' && <Formular cid={cid} />}
             </div>
           )}
         </>
