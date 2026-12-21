@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import Base, check_in
 from ..vocabular import (
     FELURI_EXCEPTIE_TUTORIAT, PRAGURI_ACOPERIRE, SLOTURI_TUTORIAT, STARI_APLICATIE,
-    STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, TIPURI_INTREBARE, ZILE,
+    STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE, ZILE,
     ZILE_GENERATOR,
 )
 
@@ -305,3 +305,29 @@ class TutoriatAnunt(Base):
     text: Mapped[str] = mapped_column("TEXT", String(1000), nullable=False)
     id_autor: Mapped[int | None] = mapped_column("ID_AUTOR", Integer, ForeignKey("USER.ID", ondelete="SET NULL"))
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
+
+
+class TutoriatPlanificare(Base):
+    """O rulare a planificării, pe tiparul GEN_RULARE: coada e chiar tabela (worker-ul ia
+    rânduri cu SKIP LOCKED); progresul, anularea și rezultatul (JSON) stau pe rând."""
+
+    __tablename__ = "TUTORIAT_PLANIFICARE"
+    __table_args__ = (check_in("STARE", STARI_RULARE, "stare"), Index(None, "ID_CAMPANIE", "CREAT_LA"), {"info": {"grup": GRUP}})
+
+    id: Mapped[int] = mapped_column("ID", Integer, primary_key=True)
+    id_campanie: Mapped[int] = mapped_column(
+        "ID_CAMPANIE", Integer, ForeignKey("CAMPANIE_TUTORIATE.ID_CAMPANIE", ondelete="CASCADE"), nullable=False
+    )
+    stare: Mapped[str] = mapped_column("STARE", String(14), nullable=False, default="in_asteptare", index=True)
+    progres: Mapped[int] = mapped_column("PROGRES", Integer, nullable=False, default=0, server_default="0")
+    mesaj: Mapped[str | None] = mapped_column("MESAJ", String(500))
+    limita_secunde: Mapped[int] = mapped_column("LIMITA_SECUNDE", Integer, nullable=False, default=60, server_default="60")
+    #: JSON: ședințele fixate de responsabil ({id_pozitie, id_tutor, zi, slot}).
+    fixate: Mapped[str] = mapped_column("FIXATE", Text, nullable=False, default="[]", server_default="[]")
+    #: JSON: RezultatPlanificare (schema API).
+    rezultat: Mapped[str | None] = mapped_column("REZULTAT", Text)
+    anulare: Mapped[bool] = mapped_column("ANULARE", Boolean, nullable=False, default=False, server_default=false())
+    creat_de: Mapped[str | None] = mapped_column("CREAT_DE", String(120))
+    creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
+    pornit_la: Mapped[datetime | None] = mapped_column("PORNIT_LA", DateTime)
+    terminat_la: Mapped[datetime | None] = mapped_column("TERMINAT_LA", DateTime)

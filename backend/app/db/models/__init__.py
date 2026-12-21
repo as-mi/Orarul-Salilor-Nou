@@ -12,7 +12,7 @@ from .orar import Ora, OraGrupa, OraProfesor
 from .sesizari import Sesizare
 from .tutoriate import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, FormularIntrebare,
-    PozitieTutoriat, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie,
+    PozitieTutoriat, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie, TutoriatPlanificare,
 )
 from .abonamente import AbonamentCalendar
 from .timp import AncoraSaptamana, Setare, StructuraAn, SursaOrar, VersiuneOrar
@@ -55,6 +55,7 @@ __all__ = [
     "Tutor",
     "TutoriatAnunt",
     "TutoriatExceptie",
+    "TutoriatPlanificare",
     "PermisiuneModel",
     "RezervarePublic",
     "RezervareSala",

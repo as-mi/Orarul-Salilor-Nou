@@ -16,6 +16,7 @@ from sqlalchemy import select, update
 
 from ..db.engine import sesiune
 from ..db.models import GenRulare, GenVarianta
+from ..tutoriate import worker as tutoriate
 from .conflicte import diagnosticheaza
 from .date import citeste_varianta, incarca_instanta, salveaza_varianta, vecinatate
 from .instanta import Config, Plasare
@@ -160,6 +161,7 @@ def main() -> None:
                     .values(stare="esuata", terminata_la=_acum(), rezultat=json.dumps({"mesaj": "worker-ul a fost repornit"}))
                 )
                 db.commit()
+            tutoriate.repara_ramase()
             break
         except Exception:  # noqa: BLE001 - baza poate să nu fie încă pregătită (migrările)
             log.info("aștept baza de date…")
@@ -173,6 +175,12 @@ def main() -> None:
             time.sleep(5)
             continue
         if id_rulare is None:
+            # fără rulări de orar: planificările tutoriatelor (aceeași coadă, alt tabel)
+            try:
+                if tutoriate.ia_si_executa():
+                    continue
+            except Exception:  # noqa: BLE001
+                log.exception("planificarea tutoriatelor a eșuat")
             time.sleep(2)
             continue
         log.info("rularea %s pornește", id_rulare)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import aplicatii, campanie, formular, mock, pozitii
+from . import aplicatii, campanie, formular, mock, pozitii, rulari
 from . import schema as s
 
 router = APIRouter(prefix="/tutoriate", tags=["admin tutoriate"])
@@ -11,29 +11,10 @@ router.include_router(campanie.router)
 router.include_router(pozitii.router)
 router.include_router(formular.router)
 router.include_router(aplicatii.router)
+router.include_router(rulari.router)
 
 
 # ---------------------------------------------------------------- planificarea
-
-
-@router.post("/planificare", response_model=s.Rulare)
-def porneste_planificarea(_body: s.PornireRulare) -> s.Rulare:
-    return mock.RULARE
-
-
-@router.get("/planificare/{id_rulare}", response_model=s.Rulare)
-def rularea(id_rulare: int) -> s.Rulare:
-    return mock.RULARE
-
-
-@router.get("/campanie/{id_campanie}/planificare", response_model=s.Rulare | None)
-def ultima_rulare(id_campanie: int) -> s.Rulare | None:
-    return mock.RULARE
-
-
-@router.post("/planificare/{id_rulare}/anuleaza", response_model=s.Rulare)
-def anuleaza_rularea(id_rulare: int) -> s.Rulare:
-    return mock.RULARE
 
 
 @router.post("/campanie/{id_campanie}/verifica", response_model=s.RezultatVerificare)

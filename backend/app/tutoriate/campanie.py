@@ -151,7 +151,9 @@ def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(ge
 def materii_sub_prag(db: Session, c: CampanieTutoriate) -> int | None:
     """Câte materii sunt sub pragul de acoperire în ultima planificare; None = nicio
     planificare încă."""
-    return None
+    from .rulari import sub_prag_din_ultima  # rulari importă din acest modul
+
+    return sub_prag_din_ultima(db, c)
 
 
 def rezumat_overview(db: Session) -> dict[str, Any]:
