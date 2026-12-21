@@ -157,6 +157,15 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
     }
   }
 
+  const exporta = async () => {
+    try {
+      const nume = await api.descarca(`${URL_ADMIN}/campanie/${cid}/export`, { sedinte: sedinte.map(simpla) }, 'tutoriate.xlsx')
+      setMesaj({ ton: 'ok', text: `Am descărcat ${nume}. Se deschide în Excel sau, încărcat în Google Drive, cu Google Sheets.` })
+    } catch (e) {
+      setMesaj({ ton: 'eroare', text: (e as Error).message })
+    }
+  }
+
   const publica = async () => {
     if (!confirm('Publici planificarea? Tutoriatele campaniei sunt înlocuite, iar campania devine activă.')) return
     try {
@@ -280,9 +289,14 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
               {subPrag > 0 && (
                 <p className="text-sm text-ink-muted">Publicarea e blocată cât timp o materie e sub prag. Coboară pragul poziției (cu motiv) sau ajustează ședințele.</p>
               )}
-              <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0 || subPrag > 0} onClick={() => void publica()}>
-                Publică tutoriatele
-              </Buton>
+              <div className="flex flex-wrap gap-3">
+                <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0 || subPrag > 0} onClick={() => void publica()}>
+                  Publică tutoriatele
+                </Buton>
+                <Buton varianta="secundar" onClick={() => void exporta()}>
+                  Exportă în Excel / Google Sheets
+                </Buton>
+              </div>
             </div>
           </Sectiune>
         </>
