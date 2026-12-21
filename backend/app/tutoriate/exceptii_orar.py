@@ -1,14 +1,14 @@
-"""Excepțiile tutoriatelor în forma activităților din orar (JSON) și înapoi, pentru exportul în
-calendar. Modul fără dependențe de restul pachetului: îl importă `public/orar.py`."""
+"""Excepțiile și anunțurile tutoriatelor în forma activităților din orar (JSON), și excepțiile
+înapoi, pentru exportul în calendar. Modul fără dependențe de restul pachetului: îl importă `public/orar.py`."""
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db.models import Sala, TutoriatExceptie
+from ..db.models import Sala, TutoriatAnunt, TutoriatExceptie
 from ..domain.sedinte_tutoriat import ExceptieSedinta
 
 
@@ -30,6 +30,20 @@ def exceptii_tutoriate(db: Session, ids: list[int]) -> dict[int, list[dict]]:
             "inceput_nou": _hm(e.ora_inceput_noua), "sfarsit_nou": _hm(e.ora_sfarsit_noua), "sala_noua": sala, "motiv": e.motiv,
         })
     return dict(rez)
+
+
+#: Cât timp un anunț e „nou” (insigna din orar).
+ZILE_ANUNT_NOU = 7
+
+
+def anunturi_noi(db: Session, ids: list[int], acum: datetime | None = None) -> set[int]:
+    """Tutoriatele cu un anunț din ultimele 7 zile."""
+    if not ids:
+        return set()
+    prag = (acum or datetime.now()) - timedelta(days=ZILE_ANUNT_NOU)
+    return set(db.scalars(select(TutoriatAnunt.id_tutoriat).where(
+        TutoriatAnunt.id_tutoriat.in_(ids), TutoriatAnunt.creat_la >= prag,
+    )))
 
 
 def anulat_in_saptamana(exceptii: list[dict], luni: date) -> bool:

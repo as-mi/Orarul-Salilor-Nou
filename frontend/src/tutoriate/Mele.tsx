@@ -4,6 +4,7 @@ import { linkRuta } from '../lib/ruta'
 import type { UserInfo } from '../lib/api'
 import { Buton, Camp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
 import { ZILE_AFISARE } from '../orar/api'
+import { AnunturiTutoriat } from './AnunturiTutoriat'
 import { ExceptiiTutoriat } from './ExceptiiTutoriat'
 import { URL_PUBLIC, type TutoriatMeu, type TutoriateleMele } from './api'
 
@@ -76,6 +77,7 @@ function Tutoriat({ t, onSchimbat, reincarca }: { t: TutoriatMeu; onSchimbat: (t
           )}
         </dl>
         <Editare t={t} onSalvat={onSchimbat} />
+        <AnunturiTutoriat id={t.id} anunturi={t.anunturi} onSchimbat={reincarca} />
         <ExceptiiTutoriat id={t.id} exceptii={t.toate_exceptiile} onSchimbat={reincarca} />
       </div>
     </Sectiune>

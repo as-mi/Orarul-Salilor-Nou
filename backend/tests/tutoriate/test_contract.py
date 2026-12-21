@@ -1,5 +1,5 @@
 """#18: contractul API. Fiecare rută apare în OpenAPI cu schema ei, iar răspunsurile au forma
-DTO-ului declarat (mock sau real)."""
+DTO-ului declarat."""
 from __future__ import annotations
 
 import re

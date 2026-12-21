@@ -45,7 +45,7 @@ export function CardTutoriat({ t, alAmeu }: { t: TutoriatPublic; alAmeu: boolean
         </p>
       ))}
       {t.ultimul_anunt && (
-        <p className="text-ink">
+        <p className="whitespace-pre-line break-words text-ink">
           {anuntNou && (
             <span className="mr-2">
               <Insigna ton="avertisment">anunț nou</Insigna>
