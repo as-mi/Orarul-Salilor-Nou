@@ -17,6 +17,7 @@ from .public.export_calendar_asmi import router as export_calendar_asmi_router
 from .public.orar_meu import router as orar_meu_router
 from .public.interfata import router as interfata_router
 from .public.sesizari import router as sesizari_router
+from .tutoriate.public import router as tutoriate_router
 
 app = FastAPI(title="Orarul Sălilor", version="0.1.0")
 
@@ -38,6 +39,7 @@ app.include_router(orar_meu_router)
 app.include_router(calendar_router)
 app.include_router(sesizari_router)
 app.include_router(interfata_router)
+app.include_router(tutoriate_router)
 
 
 @app.get("/")

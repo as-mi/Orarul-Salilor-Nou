@@ -1,0 +1,456 @@
+"""Contractul API al tutoriatelor: DTO-urile cererilor și ale răspunsurilor.
+
+Tipurile TypeScript din `frontend/src/tutoriate/api.ts` le oglindesc unu la unu; o schimbare
+aici se face și acolo. Valorile permise vin din vocabular (`app/db/vocabular.py`)."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+StareCampanie = Literal["draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata"]
+TipIntrebare = Literal["text", "single", "multi"]
+StareAplicatie = Literal["in_asteptare", "acceptat", "asteptare", "respins"]
+StareDerogare = Literal["ceruta", "aprobata", "respinsa"]
+StareSlot = Literal["nu_pot", "nu_prefer"]
+Zi = Literal["Luni", "Marti", "Miercuri", "Joi", "Vineri"]
+FelExceptie = Literal["anulat", "mutat"]
+StareRulare = Literal["in_asteptare", "ruleaza", "terminata", "esuata", "anulata"]
+
+TEXT_SCURT = 500
+TEXT_LUNG = 4000
+
+
+# ---------------------------------------------------------------- campania
+
+
+class Praguri(BaseModel):
+    """Pragurile de acoperire (procente), după câte tutoriate are o materie: 1, 2, 3+."""
+
+    unu: int = Field(ge=0, le=100)
+    doi: int = Field(ge=0, le=100)
+    trei: int = Field(ge=0, le=100)
+
+
+class Campanie(BaseModel):
+    id: int
+    an_univ: str
+    semestru: int
+    stare: StareCampanie
+    praguri: Praguri
+    creat_de: str
+    creat_la: datetime
+    nr_pozitii: int
+    nr_aplicatii: int
+    #: Aplicațiile încă neevaluate (`in_asteptare`).
+    nr_aplicatii_noi: int
+
+
+class CampanieNoua(BaseModel):
+    an_univ: str = Field(pattern=r"^\d{4}-\d{4}$")
+    semestru: int = Field(ge=1, le=2)
+
+
+class CampanieModificare(BaseModel):
+    praguri: Praguri
+
+
+class Pas(BaseModel):
+    """Un pas rămas până la starea următoare („Adaugă cel puțin o poziție”)."""
+
+    text: str
+    facut: bool
+
+
+class StareCampanieDetaliu(BaseModel):
+    """Campania, tranzițiile posibile din starea ei și pașii rămași."""
+
+    campanie: Campanie
+    tranzitii: list[StareCampanie]
+    pasi: list[Pas]
+
+
+class Tranzitie(BaseModel):
+    stare: StareCampanie
+    #: Confirmarea explicită a unei tranziții cu avertismente (de ex. poziții fără tutor).
+    confirmat: bool = False
+
+
+class Campanii(BaseModel):
+    campanii: list[Campanie]
+
+
+# ---------------------------------------------------------------- pozițiile
+
+
+class Pozitie(BaseModel):
+    id: int
+    id_materie: int
+    materie: str
+    specializare: str
+    an_studiu: int
+    serii: list[str]
+    nr_tutoriate: int
+    #: Pragul care se aplică (al campaniei, după nr_tutoriate, sau cel coborât).
+    prag: int
+    prag_override: int | None
+    motiv_prag: str | None
+    #: Câți aplicanți acceptați sunt alocați pe poziție.
+    nr_tutori: int
+
+
+class PozitieNoua(BaseModel):
+    id_materie: int
+    specializare: str = Field(min_length=1, max_length=16)
+    an_studiu: int = Field(ge=1, le=6)
+    #: Gol = toate seriile care au materia.
+    serii: list[str] = Field(default_factory=list, max_length=20)
+    nr_tutoriate: int = Field(default=1, ge=1, le=10)
+
+
+class PozitieModificare(BaseModel):
+    serii: list[str] | None = Field(default=None, max_length=20)
+    nr_tutoriate: int | None = Field(default=None, ge=1, le=10)
+    #: null = pragul campaniei; altfel, un prag mai mic, cu motiv.
+    prag_override: int | None = Field(default=None, ge=0, le=100)
+    motiv_prag: str | None = Field(default=None, max_length=TEXT_SCURT)
+
+
+class MaterieOrar(BaseModel):
+    """O materie din orarul semestrului campaniei, pentru o specializare și un an."""
+
+    id_materie: int
+    materie: str
+    specializare: str
+    an_studiu: int
+    serii: list[str]
+    #: Poziția deja deschisă pentru materie, dacă există.
+    id_pozitie: int | None
+
+
+class Pozitii(BaseModel):
+    pozitii: list[Pozitie]
+
+
+class MateriiOrar(BaseModel):
+    materii: list[MaterieOrar]
+
+
+# ---------------------------------------------------------------- formularul
+
+
+class Intrebare(BaseModel):
+    id: int
+    ordine: int
+    tip: TipIntrebare
+    text: str
+    obligatorie: bool
+    optiuni: list[str]
+
+
+class IntrebareNoua(BaseModel):
+    tip: TipIntrebare
+    text: str = Field(min_length=1, max_length=TEXT_SCURT)
+    obligatorie: bool = False
+    optiuni: list[str] = Field(default_factory=list, max_length=30)
+
+
+class OrdineIntrebari(BaseModel):
+    ids: list[int]
+
+
+class Intrebari(BaseModel):
+    intrebari: list[Intrebare]
+    #: Formularul se poate edita (campania e în `draft` sau `recrutare_deschisa`).
+    editabil: bool
+    #: Câte aplicații au fost deja trimise (avertisment la editare).
+    nr_aplicatii: int
+
+
+# ---------------------------------------------------------------- înscrierea
+
+
+class PozitiePublica(BaseModel):
+    """O materie din formularul de înscriere, cu eligibilitatea contului curent."""
+
+    id: int
+    materie: str
+    specializare: str
+    an_studiu: int
+    eligibil: bool
+    #: De ce nu e eligibil („Ești în anul 1; materia e în anul 1.”).
+    motiv: str | None
+
+
+class SlotDisponibilitate(BaseModel):
+    zi: Zi
+    #: Ora de început a slotului de 2 ore (8, 10, …, 18).
+    slot: int
+    stare: StareSlot
+
+
+class MaterieAleasa(BaseModel):
+    id_pozitie: int
+    #: Obligatorie pentru o materie neeligibilă: cererea de derogare.
+    justificare_derogare: str | None = Field(default=None, max_length=TEXT_LUNG)
+
+
+class AplicatieTrimisa(BaseModel):
+    #: {id_intrebare: text | [opțiuni]}
+    raspunsuri: dict[str, str | list[str]] = Field(default_factory=dict)
+    materii: list[MaterieAleasa] = Field(min_length=1, max_length=20)
+    disponibilitate: list[SlotDisponibilitate] = Field(default_factory=list, max_length=60)
+
+
+class MaterieAplicatie(BaseModel):
+    id_pozitie: int
+    materie: str
+    eligibil: bool
+    stare_derogare: StareDerogare | None
+    justificare: str | None
+    fortat: bool
+    alocat: bool
+
+
+class AplicatieMea(BaseModel):
+    id: int
+    stare: StareAplicatie
+    raspunsuri: dict[str, str | list[str]]
+    materii: list[MaterieAplicatie]
+    disponibilitate: list[SlotDisponibilitate]
+    modificat_la: datetime
+
+
+class Formular(BaseModel):
+    """Ce vede un student pe `/tutoriate/aplica`."""
+
+    campanie: Campanie | None
+    #: Recrutarea e deschisă și contul are grupă: formularul se poate trimite.
+    deschis: bool
+    #: De ce nu se poate trimite (fără campanie, recrutare închisă, fără grupă).
+    motiv: str | None
+    grupa: str | None
+    intrebari: list[Intrebare]
+    pozitii: list[PozitiePublica]
+    zile: list[Zi]
+    sloturi: list[int]
+    #: Sloturile ocupate de orarul grupei proprii (punct de plecare pentru grilă).
+    ocupate: list[SlotDisponibilitate]
+    aplicatie: AplicatieMea | None
+
+
+# ---------------------------------------------------------------- selecția
+
+
+class AplicatieRezumat(BaseModel):
+    id: int
+    nume: str
+    email: str | None
+    grupa: str | None
+    an_studiu: int | None
+    stare: StareAplicatie
+    eligibil: bool
+    derogare_ceruta: bool
+    materii: list[MaterieAplicatie]
+    nr_nu_pot: int
+    nr_nu_prefer: int
+    modificat_la: datetime
+
+
+class RaspunsAfisat(BaseModel):
+    intrebare: str
+    raspuns: str | list[str]
+
+
+class AplicatieDetaliu(AplicatieRezumat):
+    raspunsuri: list[RaspunsAfisat]
+    disponibilitate: list[SlotDisponibilitate]
+    nota: str | None
+
+
+class PaginaAplicatii(BaseModel):
+    aplicatii: list[AplicatieRezumat]
+    total: int
+    pagina: int
+    pe_pagina: int
+
+
+class Evaluare(BaseModel):
+    stare: StareAplicatie | None = None
+    nota: str | None = Field(default=None, max_length=TEXT_LUNG)
+
+
+class DecizieDerogare(BaseModel):
+    #: `aprobata` / `respinsa`; `fortat` = eligibil forțat de responsabil (cu notă).
+    stare: Literal["aprobata", "respinsa"] | None = None
+    fortat: bool | None = None
+    nota: str | None = Field(default=None, max_length=TEXT_LUNG)
+
+
+class Alocare(BaseModel):
+    id_pozitii: list[int] = Field(max_length=20)
+
+
+# ---------------------------------------------------------------- planificarea
+
+
+class Sedinta(BaseModel):
+    id_pozitie: int
+    materie: str
+    id_tutor: int
+    tutor: str
+    zi: Zi
+    slot: int
+    fixata: bool = False
+    #: Câte grupe țintă au oră în slotul ședinței.
+    conflicte: int = 0
+
+
+class SedintaFixata(BaseModel):
+    id_pozitie: int
+    id_tutor: int
+    zi: Zi
+    slot: int
+
+
+class AcoperireMaterie(BaseModel):
+    id_pozitie: int
+    materie: str
+    nr_tutoriate: int
+    prag: int
+    #: Procentul studenților țintă acoperiți (ponderat cu NR_STUDENTI).
+    procent: float
+    sub_prag: bool
+    grupe_neacoperite: list[str]
+
+
+class RezultatPlanificare(BaseModel):
+    fezabil: bool
+    sedinte: list[Sedinta]
+    penalizare: int
+    acoperire: list[AcoperireMaterie]
+    mesaj: str | None
+
+
+class PornireRulare(BaseModel):
+    id_campanie: int
+    limita_secunde: int = Field(default=60, ge=5, le=600)
+    #: Ședințele fixate de responsabil: rămân la re-rulare.
+    fixate: list[SedintaFixata] = Field(default_factory=list, max_length=200)
+
+
+class Rulare(BaseModel):
+    id: int
+    stare: StareRulare
+    progres: int
+    mesaj: str | None
+    creat_la: datetime
+    terminat_la: datetime | None
+    rezultat: RezultatPlanificare | None
+
+
+class VerificareMutare(BaseModel):
+    sedinte: list[SedintaFixata] = Field(max_length=200)
+
+
+class Conflict(BaseModel):
+    id_pozitie: int
+    id_tutor: int
+    zi: Zi
+    slot: int
+    motiv: str
+
+
+class RezultatVerificare(BaseModel):
+    conflicte: list[Conflict]
+    acoperire: list[AcoperireMaterie]
+
+
+class Publicare(BaseModel):
+    sedinte: list[SedintaFixata] = Field(max_length=200)
+
+
+class RezultatPublicare(BaseModel):
+    publicate: int
+    campanie: Campanie
+
+
+# ---------------------------------------------------------------- tutoriatele publicate
+
+
+class Anunt(BaseModel):
+    id: int
+    text: str
+    autor: str | None
+    creat_la: datetime
+
+
+class AnuntNou(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class Exceptie(BaseModel):
+    id: int
+    data: date
+    fel: FelExceptie
+    data_noua: date | None
+    inceput_nou: str | None
+    sfarsit_nou: str | None
+    sala_noua: str | None
+    motiv: str
+
+
+class ExceptieNoua(BaseModel):
+    data: date
+    fel: FelExceptie
+    data_noua: date | None = None
+    inceput_nou: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
+    sfarsit_nou: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
+    id_sala_noua: int | None = None
+    motiv: str = Field(min_length=1, max_length=TEXT_SCURT)
+
+
+class TutoriatPublic(BaseModel):
+    id: int
+    materie: str
+    specializare: str
+    serii: list[str]
+    an_studiu: int | None
+    tutori: list[str]
+    zi: str
+    inceput: str
+    sfarsit: str
+    sala: str | None
+    sala_slug: str | None
+    link_whatsapp: str | None
+    link_github: str | None
+    descriere: str | None
+    ultimul_anunt: Anunt | None
+    #: Excepțiile din săptămâna curentă (ședință anulată sau mutată).
+    exceptii: list[Exceptie]
+    #: Cheia din „Orarul meu” (USER.TUTORIATE_ALESE).
+    cheie: str
+
+
+class TutoriatePublice(BaseModel):
+    campanie: Campanie | None
+    #: `campanie` = tutoriatele publicate de campanie; `ocr` = cele citite de pe site-ul FMI.
+    sursa: Literal["campanie", "ocr", "nimic"]
+    tutoriate: list[TutoriatPublic]
+
+
+class TutoriatMeu(TutoriatPublic):
+    urmatoarea_sedinta: datetime | None
+    anunturi: list[Anunt]
+    toate_exceptiile: list[Exceptie]
+
+
+class TutoriateleMele(BaseModel):
+    tutoriate: list[TutoriatMeu]
+
+
+class TutoriatModificare(BaseModel):
+    link_whatsapp: str | None = Field(default=None, max_length=255)
+    link_github: str | None = Field(default=None, max_length=255)
+    descriere: str | None = Field(default=None, max_length=TEXT_LUNG)
