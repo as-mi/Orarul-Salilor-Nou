@@ -1,6 +1,7 @@
 import { AccountIcon, CalendarIcon, CapIcon, LockIcon, RoomIcon } from './icons'
 import { Cautare, type Tab } from '../orar/Cautare'
 import { linkRuta } from '../lib/ruta'
+import { SuccesSesiune } from '../tutoriate/SuccesSesiune'
 
 const MODULE = [
   { icon: <CalendarIcon className="h-8 w-8" />, nume: 'calendar', titlu: 'Calendar ASMI', desc: 'Evenimente și termene', href: linkRuta('calendar') },
@@ -16,6 +17,7 @@ export function Landing({ tab }: { tab?: Tab }) {
         Orarul <span className="text-accent">Sălilor</span>
       </h1>
       <div className="pixel-rule mt-6" aria-hidden="true" />
+      <SuccesSesiune />
 
       <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {/* în locul cardului Grupe: căutarea în orar */}

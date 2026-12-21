@@ -57,3 +57,16 @@ def test_seria_mea_pentru_filtrul_doar_ale_mele(client, db, orar, fa_cookie):
     u.id_grupa = orar.grupe["Grupa 132"].id_grupa
     db.commit()
     assert client.get(PUBLIC).json()["serie_mea"] == {"specializare": "INFO", "an_studiu": 1, "serie": "13"}
+
+
+def test_sesiunea_incheiata_se_vede_pana_la_o_campanie_noua(client, db, orar):
+    c = CampanieTutoriate(an_univ=AN, semestru=1, stare="sesiune_incheiata", creat_de="x", creat_la=datetime.now())
+    db.add(c)
+    db.commit()
+    _tut(db, id_campanie=c.id_campanie)
+    _tut(db, id_campanie=c.id_campanie, materie="Analiza", link_github="https://github.com/a/b")
+    r = client.get(PUBLIC).json()
+    assert r["campanie"]["stare"] == "sesiune_incheiata" and len(r["tutoriate"]) == 2
+    db.add(CampanieTutoriate(an_univ=AN, semestru=1, stare="draft", creat_de="x", creat_la=datetime.now()))
+    db.commit()
+    assert client.get(PUBLIC).json()["campanie"] is None

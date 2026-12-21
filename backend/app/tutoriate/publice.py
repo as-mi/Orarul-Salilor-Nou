@@ -32,12 +32,14 @@ def cheie_tutoriat(t: Tutoriat) -> str:
 
 
 def campania_publica(db: Session, p: Perioada | None) -> CampanieTutoriate | None:
+    """Cea mai nouă campanie a semestrului, dacă e activă sau în sesiune încheiată; o campanie
+    nouă (încă nepublicată) ascunde una încheiată."""
     if p is None:
         return None
-    return db.scalar(select(CampanieTutoriate).where(
+    c = db.scalar(select(CampanieTutoriate).where(
         CampanieTutoriate.an_univ == p.an_univ, CampanieTutoriate.semestru == p.semestru,
-        CampanieTutoriate.stare.in_(STARI_PUBLICE),
     ).order_by(CampanieTutoriate.id_campanie.desc()).limit(1))
+    return c if c is not None and c.stare in STARI_PUBLICE else None
 
 
 def descrie_anunt(db: Session, a: TutoriatAnunt) -> s.Anunt:
