@@ -10,7 +10,10 @@ from .nomenclatoare import Grupa, Materie, Perioada, Profesor, Sala
 from .interfata import FisierInterfata, TemaInterfata
 from .orar import Ora, OraGrupa, OraProfesor
 from .sesizari import Sesizare
-from .tutoriate import Tutoriat
+from .tutoriate import (
+    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, FormularIntrebare,
+    PozitieTutoriat, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie,
+)
 from .abonamente import AbonamentCalendar
 from .timp import AncoraSaptamana, Setare, StructuraAn, SursaOrar, VersiuneOrar
 
@@ -43,6 +46,15 @@ __all__ = [
     "OraProfesor",
     "Perioada",
     "Tutoriat",
+    "AplicatieDisponibilitate",
+    "AplicatieMaterie",
+    "AplicatieTutoriat",
+    "CampanieTutoriate",
+    "FormularIntrebare",
+    "PozitieTutoriat",
+    "Tutor",
+    "TutoriatAnunt",
+    "TutoriatExceptie",
     "PermisiuneModel",
     "RezervarePublic",
     "RezervareSala",
