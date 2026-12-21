@@ -19,7 +19,7 @@ from ..db.models import (
     PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import accepta_aplicatii
+from ..domain.tutoriate import accepta_aplicatii, eligibilitate
 from . import schema as s
 from .campanie import descrie_campanie
 from .deps import cont_conectat
@@ -108,8 +108,10 @@ def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[
 
 
 def eligibilitate_pozitie(g: Grupa | None, p: PozitieTutoriat) -> tuple[bool, str | None]:
-    """Deocamdată orice poziție e eligibilă; regula vine cu #26."""
-    return True, None
+    """Regula din `domain/tutoriate.py::eligibilitate`, pentru grupa contului."""
+    if g is None:
+        return False, "Nu ai o grupă salvată în „Orarul meu”."
+    return eligibilitate(g.an_studiu, g.specializare, p.an_studiu, p.specializare)
 
 
 def _motiv_inchis(c: CampanieTutoriate | None, u: User | None, g: Grupa | None) -> str | None:
@@ -207,16 +209,29 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
 def salveaza_materii(
     db: Session, a: AplicatieTutoriat, g: Grupa, pozitii: dict[int, PozitieTutoriat], alese: dict[int, s.MaterieAleasa],
 ) -> None:
-    """Materiile alese, păstrând deciziile responsabililor pe cele care rămân."""
+    """Materiile alese, păstrând deciziile responsabililor pe cele care rămân. O materie
+    neeligibilă (și neforțată de un responsabil) cere o derogare, cu justificare; altfel 422."""
     existente = {m.id_pozitie: m for m in db.scalars(select(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie))}
     for id_p, m in existente.items():
         if id_p not in alese:
             db.delete(m)
-    toate_eligibile = True
-    for id_p in alese:
-        eligibil, _ = eligibilitate_pozitie(g, pozitii[id_p])
+    toate_eligibile, derogari = True, False
+    for id_p, aleasa in alese.items():
+        eligibil, motiv = eligibilitate_pozitie(g, pozitii[id_p])
         m = existente.get(id_p) or AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=id_p)
-        m.eligibil = eligibil
-        toate_eligibile &= eligibil or m.fortat
+        m.eligibil, fortat = eligibil, bool(m.fortat)
+        justificare = (aleasa.justificare_derogare or "").strip()
+        if eligibil or fortat:
+            m.stare_derogare, m.justificare = None, None
+        elif not justificare:
+            materie = db.get(Materie, pozitii[id_p].id_materie)
+            raise HTTPException(422, f"{materie.nume if materie else 'materia'}: {motiv} Cere o derogare, cu justificare.")
+        else:
+            # o derogare deja decisă rămâne decisă, cât timp justificarea nu se schimbă
+            if m.stare_derogare is None or m.justificare != justificare:
+                m.stare_derogare = "ceruta"
+            m.justificare = justificare
+            derogari = True
+        toate_eligibile &= eligibil or fortat
         db.add(m)
-    a.eligibil = toate_eligibile
+    a.eligibil, a.derogare_ceruta = toate_eligibile, derogari

@@ -107,3 +107,18 @@ def serii_text(serii: list[str] | tuple[str, ...]) -> str:
 
 def serii_lista(text: str | None) -> list[str]:
     return [x for x in (text or "").split(",") if x]
+
+
+def eligibilitate(
+    an_user: int | None, specializare_user: str | None, an_pozitie: int, specializare_pozitie: str,
+) -> tuple[bool, str | None]:
+    """Poate un student ține tutoriatul unei poziții? Da, dacă e într-un an mai mare decât al
+    materiei și la aceeași specializare. Altfel, motivul (pentru formular și pentru responsabili);
+    o materie neeligibilă se poate cere doar cu derogare."""
+    if an_user is None or not specializare_user:
+        return False, "Grupa ta nu are anul sau specializarea cunoscute."
+    if specializare_user != specializare_pozitie:
+        return False, f"Ești la {specializare_user}; materia e la {specializare_pozitie}."
+    if an_user <= an_pozitie:
+        return False, f"Ești în anul {an_user}; materia e în anul {an_pozitie}."
+    return True, None
