@@ -82,3 +82,25 @@ def test_pozitiile_fara_tutor_cer_confirmare(client, selectie, orar):
 def test_planificarea_cere_etapa_de_selectie(client, recrutare):  # noqa: F811
     r = client.post(f"{URL}/planificare", json={"id_campanie": recrutare["campanie"]})
     assert r.status_code == 422
+
+
+def test_o_eroare_la_incarcare_lasa_rularea_esuata(client, selectie, monkeypatch):
+    r = client.post(f"{URL}/planificare", json={"id_campanie": selectie["campanie"]}).json()
+    assert worker.ia_rulare() == r["id"]
+
+    def rupt(*_a, **_k):
+        raise RuntimeError("date stricate")
+
+    monkeypatch.setattr(worker, "incarca_instanta", rupt)
+    worker.executa(r["id"])
+    r = client.get(f"{URL}/planificare/{r['id']}").json()
+    assert r["stare"] == "esuata" and "date stricate" in r["mesaj"]
+
+
+def test_anularea_unei_rulari_pornite_doar_semnaleaza(client, selectie):
+    r = client.post(f"{URL}/planificare", json={"id_campanie": selectie["campanie"]}).json()
+    assert worker.ia_rulare() == r["id"]
+    a = client.post(f"{URL}/planificare/{r['id']}/anuleaza").json()
+    assert a["stare"] == "ruleaza"
+    worker.executa(r["id"])
+    assert client.get(f"{URL}/planificare/{r['id']}").json()["stare"] == "anulata"

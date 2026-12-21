@@ -53,15 +53,16 @@ class _Anulare:
 
 
 def executa(id_rulare: int) -> None:
+    """Execută rularea; orice eroare (și la încărcarea datelor) o lasă `esuata`, nu „în desfășurare”."""
     anulat = _Anulare(id_rulare)
-    with sesiune() as db:
-        r = db.get(TutoriatPlanificare, id_rulare)
-        c = db.get(CampanieTutoriate, r.id_campanie)
-        fixate = [Sedinta(**f) for f in json.loads(r.fixate or "[]")]
-        inst = incarca_instanta(db, c, fixate)
-        limita = r.limita_secunde
-    _scrie(id_rulare, progres=20, mesaj="se caută o planificare")
     try:
+        with sesiune() as db:
+            r = db.get(TutoriatPlanificare, id_rulare)
+            c = db.get(CampanieTutoriate, r.id_campanie)
+            fixate = [Sedinta(**f) for f in json.loads(r.fixate or "[]")]
+            inst = incarca_instanta(db, c, fixate)
+            limita = r.limita_secunde
+        _scrie(id_rulare, progres=20, mesaj="se caută o planificare")
         rez = planifica(inst, timp=float(limita), anulat=anulat)
     except Exception as e:  # noqa: BLE001
         _scrie(id_rulare, stare="esuata", progres=100, terminat_la=_acum(), mesaj=f"eroare internă: {e}"[:500])

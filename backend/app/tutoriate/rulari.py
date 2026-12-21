@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..admin.deps import utilizator_conectat
@@ -87,11 +87,13 @@ def ultima(id_campanie: int, db: Session = Depends(get_db)) -> s.Rulare | None:
 @router.post("/planificare/{id_rulare}/anuleaza", response_model=s.Rulare)
 def anuleaza(id_rulare: int, db: Session = Depends(get_db)) -> s.Rulare:
     r = _rularea(db, id_rulare)
-    if r.stare == "in_asteptare":
-        r.stare, r.terminat_la, r.mesaj = "anulata", datetime.now(), "anulată înainte să pornească"
-    elif r.stare == "ruleaza":
-        r.anulare = True
+    # condiționat: dacă worker-ul a luat-o între timp, rămâne doar semnalul de anulare
+    db.execute(update(TutoriatPlanificare).where(TutoriatPlanificare.id == id_rulare, TutoriatPlanificare.stare == "in_asteptare")
+               .values(stare="anulata", terminat_la=datetime.now(), mesaj="anulată înainte să pornească"))
+    db.execute(update(TutoriatPlanificare).where(TutoriatPlanificare.id == id_rulare, TutoriatPlanificare.stare.in_(IN_LUCRU))
+               .values(anulare=True))
     db.commit()
+    db.refresh(r)
     return descrie_rulare(r)
 
 
