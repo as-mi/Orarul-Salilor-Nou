@@ -216,7 +216,14 @@ export type TutoriatPublic = {
   cheie: string
 }
 
-export type TutoriatePublice = { campanie: Campanie | null; sursa: 'campanie' | 'ocr' | 'nimic'; tutoriate: TutoriatPublic[] }
+export type SerieMea = { specializare: string; an_studiu: number; serie: string }
+export type TutoriatePublice = {
+  campanie: Campanie | null
+  sursa: 'campanie' | 'ocr' | 'nimic'
+  tutoriate: TutoriatPublic[]
+  serie_mea: SerieMea | null
+  recrutare_deschisa: boolean
+}
 export type TutoriatMeu = TutoriatPublic & { urmatoarea_sedinta: string | null; anunturi: Anunt[]; toate_exceptiile: Exceptie[] }
 export type TutoriateleMele = { tutoriate: TutoriatMeu[] }
 export type TutoriatModificare = { link_whatsapp?: string | null; link_github?: string | null; descriere?: string | null }

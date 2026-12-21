@@ -1,11 +1,17 @@
 """Rutele publice ale tutoriatelor: `/api/tutoriate/*`."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
+
+from ..auth import utilizator_curent
+from ..conturi import asigura_cont
+from ..db.engine import get_db
 
 from . import aplicare, mock
 from . import schema as s
 from .deps import cere_tutor
+from .publice import tutoriate_publice
 
 router = APIRouter(prefix="/api/tutoriate", tags=["tutoriate"])
 #: Rutele unui tutoriat anume: doar tutorii lui și responsabilii.
@@ -14,8 +20,10 @@ router.include_router(aplicare.router)
 
 
 @router.get("/campanie", response_model=s.TutoriatePublice)
-def tutoriatele_campaniei() -> s.TutoriatePublice:
-    return s.TutoriatePublice(campanie=mock.CAMPANIE, sursa="campanie", tutoriate=[mock.TUTORIAT])
+def tutoriatele_campaniei(request: Request, db: Session = Depends(get_db)) -> s.TutoriatePublice:
+    sesiune = utilizator_curent(request)
+    u = asigura_cont(db, sesiune) if sesiune and sesiune.get("sub") else None
+    return tutoriate_publice(db, u)
 
 
 @router.get("/mele", response_model=s.TutoriateleMele)

@@ -433,11 +433,22 @@ class TutoriatPublic(BaseModel):
     cheie: str
 
 
+class SerieMea(BaseModel):
+    """Seria grupei salvate pe cont, pentru filtrul „doar ale mele”."""
+
+    specializare: str
+    an_studiu: int
+    serie: str
+
+
 class TutoriatePublice(BaseModel):
     campanie: Campanie | None
     #: `campanie` = tutoriatele publicate de campanie; `ocr` = cele citite de pe site-ul FMI.
     sursa: Literal["campanie", "ocr", "nimic"]
     tutoriate: list[TutoriatPublic]
+    serie_mea: SerieMea | None = None
+    #: Recrutarea tutorilor e deschisă (link spre `/tutoriate/aplica`).
+    recrutare_deschisa: bool = False
 
 
 class TutoriatMeu(TutoriatPublic):
