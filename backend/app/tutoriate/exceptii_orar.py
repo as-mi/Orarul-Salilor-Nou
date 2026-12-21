@@ -55,14 +55,23 @@ def anulat_in_saptamana(exceptii: list[dict], luni: date) -> bool:
             if e["fel"] == "anulat":
                 return True
             nou = date.fromisoformat(e["data_noua"]) if e.get("data_noua") else None
-            return nou is None or not luni <= nou <= duminica
+            if nou is None or not luni <= nou <= duminica:
+                # mutată în altă săptămână; dacă alta e mutată în aceasta, totuși se ține
+                return not any(x["fel"] == "mutat" and x.get("data_noua") and luni <= date.fromisoformat(x["data_noua"]) <= duminica
+                               for x in exceptii)
+            return False
     return False
 
 
 def exceptie_in_saptamana(exceptii: list[dict], luni: date) -> str | None:
-    """„anulat” sau „mutat”, dacă ședința din săptămâna care începe lunea `luni` e schimbată."""
+    """„anulat” sau „mutat”, dacă ședința din săptămâna care începe lunea `luni` e schimbată sau
+    dacă o ședință din altă săptămână e mutată în aceasta."""
     duminica = luni + timedelta(days=6)
-    return next((e["fel"] for e in exceptii if luni <= date.fromisoformat(e["data"]) <= duminica), None)
+
+    def in_sapt(d: str | None) -> bool:
+        return d is not None and luni <= date.fromisoformat(d) <= duminica
+
+    return next((e["fel"] for e in exceptii if in_sapt(e["data"]) or (e["fel"] == "mutat" and in_sapt(e.get("data_noua")))), None)
 
 
 def din_activitate(exceptii: list[dict] | None) -> list[ExceptieSedinta]:

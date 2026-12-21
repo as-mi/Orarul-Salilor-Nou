@@ -62,6 +62,8 @@ def adauga_exceptie(
     id_tutoriat: int, body: s.ExceptieNoua, u: User = Depends(cere_tutor), db: Session = Depends(get_db),
 ) -> s.Exceptie:
     t = db.get(Tutoriat, id_tutoriat)
+    if not body.motiv.strip():
+        raise HTTPException(422, "scrie motivul schimbării")
     inceput, sfarsit = valideaza(t, body, datetime.now())
     id_sala = sala_aleasa(db, body)
     exista = db.scalar(select(TutoriatExceptie).where(TutoriatExceptie.id_tutoriat == id_tutoriat, TutoriatExceptie.data == body.data))

@@ -113,3 +113,27 @@ def test_anulat_in_saptamana():
     assert not anulat_in_saptamana([{"data": "2026-10-13", "fel": "mutat", "data_noua": "2026-10-15"}], luni)
     assert anulat_in_saptamana([{"data": "2026-10-13", "fel": "mutat", "data_noua": "2026-10-20"}], luni)
     assert not anulat_in_saptamana([{"data": "2026-10-20", "fel": "anulat"}], luni)
+
+
+def test_mutata_in_saptamana_curenta_din_alta_saptamana():
+    from app.tutoriate.exceptii_orar import exceptie_in_saptamana
+
+    luni = date(2026, 10, 12)
+    ex = [{"data": "2026-10-20", "fel": "mutat", "data_noua": "2026-10-15"}]
+    assert exceptie_in_saptamana(ex, luni) == "mutat"
+    assert exceptie_in_saptamana(ex, date(2026, 10, 5)) is None
+
+
+def test_ics_toata_ziua_arata_ora_si_sala_noi():
+    zile = [(date(2026, 10, 13), None)]
+    ex = [{"data": "2026-10-13", "fel": "mutat", "data_noua": "2026-10-15", "inceput_nou": "16:00", "sfarsit_nou": "18:00",
+           "sala_noua": "S.211", "motiv": "y"}]
+    ev = evenimente([_activitate(ex)], zile, "meu", "https://x", "orar", toata_ziua=True)
+    assert ev[0].titlu.startswith("16:00–18:00") and ev[0].titlu.endswith("· S.211")
+
+
+def test_motivul_din_spatii_e_refuzat(client, db, orar, fa_cookie):
+    zi = _viitoare()
+    t = _pregatit(client, db, fa_cookie, zi)
+    r = client.post(f"/api/tutoriate/{t.id_tutoriat}/exceptii", json={"data": zi.isoformat(), "fel": "anulat", "motiv": "   "})
+    assert r.status_code == 422

@@ -130,13 +130,9 @@ def evenimente(
         except ValueError:
             continue
         inceput, sfarsit = time.fromisoformat(a["inceput"]), time.fromisoformat(a["sfarsit"])
-        titlu = a["materie"] + (f" ({a['tip']})" if a.get("tip") else "")
+        baza = a["materie"] + (f" ({a['tip']})" if a.get("tip") else "")
         if context not in ("grupa", "meu"):
-            titlu += f" · {a['pentru']}"
-        if toata_ziua:
-            # în banda „toată ziua” nu se vede ora: o scriem în titlu (și ordonează orele zilei),
-            # iar sala la final, ca să se vadă fără să deschizi evenimentul
-            titlu = f"{a['inceput']}–{a['sfarsit']} {titlu}" + (f" · {a['sala']}" if a.get("sala") else "")
+            baza += f" · {a['pentru']}"
         mutari = {e.data: e for e in din_activitate(a.get("exceptii"))}
         for zi, sapt in zile:
             if zi.weekday() != zi_saptamana or not se_tine(a.get("frecventa"), a.get("saptamani"), sapt):
@@ -148,6 +144,11 @@ def evenimente(
             ziua, ora_i, ora_s, loc = zi, inceput, sfarsit, a.get("sala") or ""
             if e is not None:
                 ziua, ora_i, ora_s, loc = e.data_noua, e.inceput_nou or inceput, e.sfarsit_nou or sfarsit, e.sala_noua or loc
+            titlu = baza
+            if toata_ziua:
+                # în banda „toată ziua” nu se vede ora: o scriem în titlu (și ordonează orele zilei),
+                # iar sala la final, ca să se vadă fără să deschizi evenimentul (după o eventuală mutare)
+                titlu = f"{ora_i:%H:%M}–{ora_s:%H:%M} {baza}" + (f" · {loc}" if loc else "")
             # UID stabil: același eveniment, aceeași dată → același UID (fără dubluri la reabonare)
             uid = hashlib.sha1(f"{context}|{cheie(a)}|{a['pentru']}|{zi.isoformat()}".encode()).hexdigest()[:24]
             rezultat.append(IntrareCalendar(

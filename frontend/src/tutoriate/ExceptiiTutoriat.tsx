@@ -8,7 +8,11 @@ import { URL_PUBLIC, type Exceptie, type FelExceptie } from './api'
 
 type Sali = { sali: { slug: string; nume: string }[] }
 
-const azi = () => new Date().toISOString().slice(0, 10)
+// data de azi în ora locală (toISOString ar da ziua de ieri după miezul nopții, ora României)
+const azi = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const zi = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' })
 const ORE = Array.from({ length: 13 }, (_, i) => `${String(i + 8).padStart(2, '0')}:00`)
 
