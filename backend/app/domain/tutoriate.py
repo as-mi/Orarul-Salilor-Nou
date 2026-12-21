@@ -88,3 +88,22 @@ def accepta_aplicatii(stare: str) -> bool:
 def formular_editabil(stare: str) -> bool:
     """Întrebările se pot edita doar înainte de selecție."""
     return stare in ("draft", "recrutare_deschisa")
+
+
+def prag_implicit(nr_tutoriate: int, praguri: tuple[int, int, int]) -> int:
+    """Pragul de acoperire după câte tutoriate are o materie: 1 → primul, 2 → al doilea,
+    3 sau mai multe → al treilea (implicit 80 / 90 / 95)."""
+    return praguri[min(max(nr_tutoriate, 1), 3) - 1]
+
+
+def prag_efectiv(nr_tutoriate: int, praguri: tuple[int, int, int], prag_override: int | None) -> int:
+    return prag_override if prag_override is not None else prag_implicit(nr_tutoriate, praguri)
+
+
+def serii_text(serii: list[str] | tuple[str, ...]) -> str:
+    """Seriile ca în coloana SERII: „13,14,15”, sortate numeric, fără duplicate."""
+    return ",".join(sorted({x.strip() for x in serii if x.strip()}, key=lambda x: (len(x), x)))
+
+
+def serii_lista(text: str | None) -> list[str]:
+    return [x for x in (text or "").split(",") if x]

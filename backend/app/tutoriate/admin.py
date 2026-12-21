@@ -3,41 +3,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import campanie, mock
+from . import campanie, mock, pozitii
 from . import schema as s
 
 router = APIRouter(prefix="/tutoriate", tags=["admin tutoriate"])
 router.include_router(campanie.router)
-
-
-# ---------------------------------------------------------------- pozițiile
-
-
-@router.get("/campanie/{id_campanie}/materii", response_model=s.MateriiOrar)
-def materiile_din_orar(id_campanie: int) -> s.MateriiOrar:
-    return s.MateriiOrar(materii=[s.MaterieOrar(
-        id_materie=1, materie="ProgAlgo", specializare="INFO", an_studiu=1, serii=["13", "14"], id_pozitie=1,
-    )])
-
-
-@router.get("/campanie/{id_campanie}/pozitii", response_model=s.Pozitii)
-def pozitiile(id_campanie: int) -> s.Pozitii:
-    return s.Pozitii(pozitii=[mock.POZITIE])
-
-
-@router.post("/campanie/{id_campanie}/pozitii", response_model=s.Pozitie)
-def pozitie_noua(id_campanie: int, _body: s.PozitieNoua) -> s.Pozitie:
-    return mock.POZITIE
-
-
-@router.put("/pozitii/{id_pozitie}", response_model=s.Pozitie)
-def modifica_pozitia(id_pozitie: int, _body: s.PozitieModificare) -> s.Pozitie:
-    return mock.POZITIE
-
-
-@router.delete("/pozitii/{id_pozitie}")
-def sterge_pozitia(id_pozitie: int) -> dict:
-    return {"ok": True}
+router.include_router(pozitii.router)
 
 
 # ---------------------------------------------------------------- formularul
