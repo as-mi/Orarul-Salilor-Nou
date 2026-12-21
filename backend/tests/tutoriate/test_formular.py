@@ -47,3 +47,12 @@ def test_formularul_nu_se_mai_editeaza_dupa_recrutare(client, db, campanie):
     assert r["editabil"] is False
     assert client.post(f"{URL}/campanie/{campanie}/intrebari", json={"tip": "text", "text": "x"}).status_code == 422
     assert client.delete(f"{URL}/intrebari/{q['id']}").status_code == 422
+
+
+def test_campania_noua_porneste_cu_motivatia_si_recomandarea(client, orar):
+    from .conftest import AN
+
+    cid = client.post(f"{URL}/campanii", json={"an_univ": AN, "semestru": 2}).json()["id"]
+    intrebari = client.get(f"{URL}/campanie/{cid}/intrebari").json()["intrebari"]
+    assert [q["text"].split(":")[0] for q in intrebari] == ["Motivație", "Recomandare"]
+    assert all(q["obligatorie"] and q["tip"] == "text" for q in intrebari)

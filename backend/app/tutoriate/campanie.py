@@ -119,6 +119,10 @@ def campanie_noua(body: s.CampanieNoua, sesiune: Sesiune, db: Session = Depends(
         creat_de=(sesiune.get("nume") or sesiune.get("email") or "responsabil")[:120],
     )
     db.add(c)
+    db.flush()
+    from .formular import adauga_intrebari_implicite  # formular importă din acest modul
+
+    adauga_intrebari_implicite(db, c.id_campanie)
     db.commit()
     return descrie_campanie(db, c)
 

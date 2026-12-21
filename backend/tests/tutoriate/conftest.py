@@ -69,9 +69,14 @@ def orar(db) -> Orar:
 
 @pytest.fixture
 def campanie(client, orar) -> int:
+    """Campanie nouă, cu formularul golit (testele își pun propriile întrebări; cele implicite
+    sunt verificate în `test_formular.py`)."""
     r = client.post(f"{URL}/campanii", json={"an_univ": AN, "semestru": 1})
     assert r.status_code == 200, r.text
-    return r.json()["id"]
+    cid = r.json()["id"]
+    for q in client.get(f"{URL}/campanie/{cid}/intrebari").json()["intrebari"]:
+        client.delete(f"{URL}/intrebari/{q['id']}")
+    return cid
 
 
 def pozitie(client, campanie: int, o: Orar, materie: str, specializare="INFO", an_studiu=1, **v) -> dict:

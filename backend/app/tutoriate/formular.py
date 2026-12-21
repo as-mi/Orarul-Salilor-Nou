@@ -18,6 +18,19 @@ from .campanie import campania
 
 router = APIRouter()
 
+#: Întrebările cu care pornește formularul unei campanii noi (se pot edita sau șterge).
+INTREBARI_IMPLICITE = (
+    "Motivație: de ce vrei să fii tutore? Ce te-ar face un tutore bun pentru materiile alese?",
+    "Recomandare: scrie-ne câteva cuvinte despre tine ca tutore (experiență, rezultate, cine te "
+    "poate recomanda).",
+)
+
+
+def adauga_intrebari_implicite(db: Session, id_campanie: int) -> None:
+    """Motivația și recomandarea, obligatorii, la începutul formularului (fără commit)."""
+    for i, text in enumerate(INTREBARI_IMPLICITE, start=1):
+        db.add(FormularIntrebare(id_campanie=id_campanie, ordine=i, tip="text", text=text, obligatorie=True))
+
 
 def optiuni(q: FormularIntrebare) -> list[str]:
     try:
