@@ -16,15 +16,12 @@ from ..db.models import (
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import prag_efectiv, serii_lista
 from . import schema as s
-from .orar import Ierarhie, ore_grupei, perioada_campaniei, sloturi_ocupate
+from .orar import Ierarhie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
 
 
-def _ocupat(db, p, ier, id_grupa, semigrupa=None) -> frozenset:  # noqa: ANN001
-    if p is None or id_grupa is None or id_grupa not in ier.grupe:
-        return frozenset()
-    return frozenset(sloturi_ocupate(ore_grupei(db, p, ier, id_grupa, semigrupa), ZILE_GENERATOR, SLOTURI_TUTORIAT,
-                                     DURATA_SLOT_TUTORIAT))
+def _sloturi(activitati: list[dict]) -> frozenset:
+    return frozenset(sloturi_ocupate(activitati, ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT))
 
 
 def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | None = None) -> Instanta:
@@ -49,8 +46,9 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
         nu_pot, nu_prefer = set(), set()
         for d in db.scalars(select(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == id_ap)):
             (nu_pot if d.stare == "nu_pot" else nu_prefer).add((d.zi, d.slot))
+        # orele obligatorii ale tutorelui: „Orarul meu” al lui, ca în aplicație
         tutori[id_user] = Tutor(id_user, u.nume, frozenset(nu_pot), frozenset(nu_prefer),
-                                _ocupat(db, p, ier, u.id_grupa, u.semigrupa))
+                                _sloturi(orarul_contului(db, p, u)) if p else frozenset())
 
     pozitii = []
     for poz, materie in db.execute(
@@ -64,7 +62,9 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
         ]
         pozitii.append(Pozitie(
             poz.id_pozitie, materie, poz.nr_tutoriate, tuple(sorted(alocari.get(poz.id_pozitie, []))),
-            tuple(GrupaTinta(g.id_grupa, g.nume, g.nr_studenti or 1, _ocupat(db, p, ier, g.id_grupa)) for g in grupe),
+            # orarul grupei, ca pe pagina ei (toate semigrupele: conflictul cu oricare contează)
+            tuple(GrupaTinta(g.id_grupa, g.nume, g.nr_studenti or 1, _sloturi(orarul_grupei(db, p, g)) if p else frozenset())
+                  for g in grupe),
             prag_efectiv(poz.nr_tutoriate, praguri, poz.prag_override),
         ))
     return Instanta(ZILE_GENERATOR, SLOTURI_TUTORIAT, pozitii, tutori, fixate=list(fixate or []))

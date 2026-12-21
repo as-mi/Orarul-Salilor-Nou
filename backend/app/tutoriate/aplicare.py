@@ -24,7 +24,7 @@ from . import schema as s
 from .campanie import descrie_campanie
 from .deps import cont_conectat
 from .formular import descrie_intrebare, intrebari_campaniei
-from .orar import Ierarhie, ore_grupei, perioada_campaniei, sloturi_ocupate
+from .orar import orarul_contului, perioada_campaniei, sloturi_ocupate
 
 router = APIRouter()
 
@@ -82,12 +82,12 @@ def descrie_aplicatia_mea(db: Session, a: AplicatieTutoriat) -> s.AplicatieMea:
     )
 
 
-def ocupate_de_orar(db: Session, c: CampanieTutoriate, g: Grupa, semigrupa: str | None) -> list[s.SlotDisponibilitate]:
+def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDisponibilitate]:
+    """Sloturile ocupate de „Orarul meu” al contului (ce vede pe pagina lui)."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
-    ore = ore_grupei(db, p, Ierarhie(db, c.an_univ), g.id_grupa, semigrupa)
-    ocupate = sloturi_ocupate(ore, ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
+    ocupate = sloturi_ocupate(orarul_contului(db, p, u), ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
     return [s.SlotDisponibilitate(zi=zi, slot=slot, stare="nu_pot")
             for zi, slot in sorted(ocupate, key=lambda x: (ZILE_GENERATOR.index(x[0]), x[1]))]
 
@@ -142,7 +142,7 @@ def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii_publice(db, c, g) if c else [],
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
-        ocupate=ocupate_de_orar(db, c, g, u.semigrupa) if c and g and u else [],
+        ocupate=ocupate_de_orar(db, c, u) if c and g and u else [],
         aplicatie=descrie_aplicatia_mea(db, a) if a else None,
     )
 

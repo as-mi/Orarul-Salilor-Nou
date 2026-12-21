@@ -242,7 +242,11 @@ def optiuni(db: Session = Depends(get_db)) -> dict:
 def orar_grupa(slug: str, semigrupa: str | None = None, db: Session = Depends(get_db)) -> dict:
     """Ce vede o grupă: activitățile ei, ale strămoșilor (serie, specializare), ale semigrupelor
     ei, plus cele legate explicit (pachete) de oricare dintre aceste noduri. Nu și ale fraților."""
-    p = _perioada(db)
+    return orar_grupa_in(db, _perioada(db), slug, semigrupa)
+
+
+def orar_grupa_in(db: Session, p: Perioada, slug: str, semigrupa: str | None = None) -> dict:
+    """`orar_grupa` pentru o perioadă dată (tutoriatele citesc orarul semestrului campaniei)."""
     noduri = {g.id_grupa: g for g in db.scalars(select(Grupa).where(Grupa.an_universitar == p.an_univ))}
     g = next((x for x in noduri.values() if x.slug == slug), None)
     if g is None:

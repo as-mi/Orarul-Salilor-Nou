@@ -1,14 +1,19 @@
 """Ce știe campania despre orarul semestrului ei: materiile, seriile și grupele țintă, orele
-fiecărei grupe. Doar citiri; folosit de poziții, de eligibilitate și de planificare."""
+fiecărei grupe. Doar citiri; folosit de poziții, de eligibilitate și de planificare.
+
+Orarul unei grupe și al unui cont vin din aceleași funcții ca în restul aplicației
+(`public/orar.py`, `public/orar_meu.py`), deci tutoriatele văd exact orarul afișat."""
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db.models import CampanieTutoriate, Grupa, Materie, Ora, OraGrupa, Perioada
+from ..db.interogari import perioada_efectiva
+from ..db.models import CampanieTutoriate, Grupa, Materie, Ora, OraGrupa, Perioada, User
 
 
 @dataclass(frozen=True)
@@ -101,35 +106,51 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
     return sorted(gasite.values(), key=lambda m: (m.specializare, m.an_studiu, m.materie.lower()))
 
 
-def stramosi(ier: Ierarhie, id_grupa: int) -> list[int]:
-    """Grupa și toți părinții ei (semigrupă → grupă → serie → specializare)."""
-    lant, curent = [], ier.grupe.get(id_grupa)
-    while curent is not None and curent.id_grupa not in lant:
-        lant.append(curent.id_grupa)
-        curent = ier.grupe.get(curent.parinte) if curent.parinte is not None else None
-    return lant
+def _fara_tutoriate(activitati: list[dict]) -> list[dict]:
+    """Orele care ocupă timpul: fără tutoriate (nu sunt obligatorii și se planifică aici)."""
+    return [a for a in activitati if a.get("pentru_tip") != "tutoriat"]
 
 
-def ore_grupei(db: Session, p: Perioada, ier: Ierarhie, id_grupa: int, semigrupa: str | None = None) -> list[Ora]:
-    """Orele pe care le are o grupă: ale ei și ale părinților (cursul seriei), plus legăturile
-    explicite. Orele altei semigrupe nu intră."""
-    grupe = stramosi(ier, id_grupa)
-    legate = select(OraGrupa.id_ora).where(OraGrupa.id_grupa.in_(grupe))
-    ore = db.scalars(select(Ora).where(
-        Ora.id_perioada == p.id_perioada, (Ora.id_grupa.in_(grupe)) | (Ora.id_ora.in_(legate)),
-    ))
-    return [o for o in ore if not (o.semigrupa and semigrupa and o.semigrupa != semigrupa)]
+def orarul_grupei(db: Session, p: Perioada, g: Grupa, semigrupa: str | None = None) -> list[dict]:
+    """Orarul unei grupe exact ca în aplicație (`/api/orar/grupa/{slug}`): orele ei, ale
+    strămoșilor, ale semigrupelor (doar a ei, dacă e dată) și pachetele legate."""
+    from ..public.orar import orar_grupa_in  # public/orar importă din pachetul tutoriatelor
+
+    try:
+        return _fara_tutoriate(orar_grupa_in(db, p, g.slug, semigrupa)["activitati"])
+    except HTTPException:
+        return []  # grupa nu e în anul perioadei
 
 
-def sloturi_ocupate(ore: list[Ora], zile: tuple[str, ...], sloturi: tuple[int, ...], durata: int) -> set[tuple[str, int]]:
-    """Sloturile (zi, oră de început) în care se suprapune măcar o oră."""
+def orarul_contului(db: Session, p: Perioada, u: User) -> list[dict]:
+    """Orarul unui cont exact ca în „Orarul meu” (`/api/eu/orar`): fără orele scoase, cu cele
+    adăugate din alte grupe. Dacă semestrul campaniei nu e cel afișat în aplicație, „Orarul
+    meu” nu-l acoperă: atunci orarul grupei contului din semestrul campaniei."""
+    from ..public.orar_meu import activitati_vizibile, orarul_meu
+
+    g = db.get(Grupa, u.id_grupa) if u.id_grupa else None
+    if g is None:
+        return []
+    efectiva = perioada_efectiva(db)
+    if efectiva is not None and efectiva.id_perioada == p.id_perioada:
+        try:
+            orar = orarul_meu(db, u)
+        except HTTPException:
+            return []
+        return _fara_tutoriate(activitati_vizibile(orar)) if orar.get("grupa") else []
+    return orarul_grupei(db, p, g, u.semigrupa)
+
+
+def sloturi_ocupate(activitati: list[dict], zile: tuple[str, ...], sloturi: tuple[int, ...], durata: int) -> set[tuple[str, int]]:
+    """Sloturile (zi, oră de început) în care se suprapune măcar o activitate."""
     ocupate = set()
-    for o in ore:
-        if o.zi_saptamana not in zile:
+    for a in activitati:
+        if a["zi"] not in zile:
             continue
-        inceput = o.ora_inceput.hour + o.ora_inceput.minute / 60
-        sfarsit = o.ora_sfarsit.hour + o.ora_sfarsit.minute / 60
+        hi, mi = (int(x) for x in a["inceput"].split(":"))
+        hs, ms = (int(x) for x in a["sfarsit"].split(":"))
+        inceput, sfarsit = hi + mi / 60, hs + ms / 60
         for s in sloturi:
             if inceput < s + durata and s < sfarsit:
-                ocupate.add((o.zi_saptamana, s))
+                ocupate.add((a["zi"], s))
     return ocupate
