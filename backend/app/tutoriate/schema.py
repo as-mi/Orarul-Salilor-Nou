@@ -408,6 +408,8 @@ class ExceptieNoua(BaseModel):
     inceput_nou: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
     sfarsit_nou: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
     id_sala_noua: int | None = None
+    #: alternativ, slug-ul sălii (din lista publică `/api/orar/sali`)
+    sala_slug: str | None = Field(default=None, max_length=120)
     motiv: str = Field(min_length=1, max_length=TEXT_SCURT)
 
 

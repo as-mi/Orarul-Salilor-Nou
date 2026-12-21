@@ -8,7 +8,7 @@ from ..auth import utilizator_curent
 from ..conturi import asigura_cont
 from ..db.engine import get_db
 
-from . import aplicare, mele, mock
+from . import aplicare, exceptii, mele, mock
 from . import schema as s
 from .deps import cere_tutor
 from .publice import tutoriate_publice
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/tutoriate", tags=["tutoriate"])
 TUTOR = [Depends(cere_tutor)]
 router.include_router(aplicare.router)
 router.include_router(mele.router)
+router.include_router(exceptii.router)
 
 
 @router.get("/campanie", response_model=s.TutoriatePublice)
@@ -25,16 +26,6 @@ def tutoriatele_campaniei(request: Request, db: Session = Depends(get_db)) -> s.
     sesiune = utilizator_curent(request)
     u = asigura_cont(db, sesiune) if sesiune and sesiune.get("sub") else None
     return tutoriate_publice(db, u)
-
-
-@router.post("/{id_tutoriat}/exceptii", response_model=s.Exceptie, dependencies=TUTOR)
-def adauga_exceptie(id_tutoriat: int, _body: s.ExceptieNoua) -> s.Exceptie:
-    return mock.EXCEPTIE
-
-
-@router.delete("/{id_tutoriat}/exceptii/{id_exceptie}", dependencies=TUTOR)
-def sterge_exceptie(id_tutoriat: int, id_exceptie: int) -> dict:
-    return {"ok": True}
 
 
 @router.post("/{id_tutoriat}/anunturi", response_model=s.Anunt, dependencies=TUTOR)

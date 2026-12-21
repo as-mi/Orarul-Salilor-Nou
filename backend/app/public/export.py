@@ -37,6 +37,7 @@ from ..domain.an_universitar import an_universitar_al
 from ..domain.ics import IntrareCalendar, scrie_calendar
 from ..domain.personalizare import cheie, vizibile
 from ..domain.saptamani import CalendarAcademic, Saptamana, se_tine
+from ..tutoriate.exceptii_orar import din_activitate
 from .eu import cont_curent
 from .orar import orar_grupa, orar_profesor, orar_sala
 from .orar_meu import activitati_vizibile, orarul_meu
@@ -136,17 +137,25 @@ def evenimente(
             # în banda „toată ziua” nu se vede ora: o scriem în titlu (și ordonează orele zilei),
             # iar sala la final, ca să se vadă fără să deschizi evenimentul
             titlu = f"{a['inceput']}–{a['sfarsit']} {titlu}" + (f" · {a['sala']}" if a.get("sala") else "")
+        mutari = {e.data: e for e in din_activitate(a.get("exceptii"))}
         for zi, sapt in zile:
             if zi.weekday() != zi_saptamana or not se_tine(a.get("frecventa"), a.get("saptamani"), sapt):
                 continue
+            # tutoriatele (#36): ședința anulată lipsește, cea mutată apare la noua dată și oră
+            e = mutari.get(zi)
+            if e is not None and (e.fel != "mutat" or e.data_noua is None):
+                continue
+            ziua, ora_i, ora_s, loc = zi, inceput, sfarsit, a.get("sala") or ""
+            if e is not None:
+                ziua, ora_i, ora_s, loc = e.data_noua, e.inceput_nou or inceput, e.sfarsit_nou or sfarsit, e.sala_noua or loc
             # UID stabil: același eveniment, aceeași dată → același UID (fără dubluri la reabonare)
             uid = hashlib.sha1(f"{context}|{cheie(a)}|{a['pentru']}|{zi.isoformat()}".encode()).hexdigest()[:24]
             rezultat.append(IntrareCalendar(
                 uid=f"{uid}@{domeniu}",
-                inceput=zi if toata_ziua else datetime.combine(zi, inceput),
-                sfarsit=zi if toata_ziua else datetime.combine(zi, sfarsit),
+                inceput=ziua if toata_ziua else datetime.combine(ziua, ora_i),
+                sfarsit=ziua if toata_ziua else datetime.combine(ziua, ora_s),
                 titlu=titlu,
-                loc=a.get("sala") or "",
+                loc=loc,
                 descriere=_descriere(a, context, link),
                 toata_ziua=toata_ziua,
             ))

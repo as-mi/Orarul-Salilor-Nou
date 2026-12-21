@@ -3,7 +3,7 @@
 fără una, cea mai recentă cu ore)."""
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, or_, select, union
@@ -17,6 +17,7 @@ from ..db.models import (
 from ..db.vocabular import ZILE
 from ..domain.calendar import Public, rezervare_acopera, vede
 from ..domain.saptamani import CalendarAcademic, Saptamana, se_tine
+from ..tutoriate.exceptii_orar import anulat_in_saptamana, exceptii_tutoriate
 
 router = APIRouter(prefix="/api/orar", tags=["orar public"])
 
@@ -126,6 +127,8 @@ def _tutoriate(db: Session, p: Perioada, conditie, curenta: Saptamana | None) ->
         .where(Tutoriat.an_univ == p.an_univ, Tutoriat.semestru == p.semestru, conditie)
         .order_by(Tutoriat.ora_inceput)
     ).all()
+    exceptii = exceptii_tutoriate(db, [t.id_tutoriat for t, _ in rows])
+    luni = date.today() - timedelta(days=date.today().weekday())
     return [
         {
             "id": -t.id_tutoriat,
@@ -146,8 +149,9 @@ def _tutoriate(db: Session, p: Perioada, conditie, curenta: Saptamana | None) ->
             "sectiune": None,
             "pentru": _eticheta_tutoriat(t),
             "pentru_tip": "tutoriat",
-            # se țin în fiecare săptămână didactică
-            "se_tine": None if curenta is None else True,
+            # se țin în fiecare săptămână didactică, afară de cele anulate (#36)
+            "se_tine": None if curenta is None else not anulat_in_saptamana(exceptii.get(t.id_tutoriat, []), luni),
+            "exceptii": exceptii.get(t.id_tutoriat, []),
         }
         for t, s in rows
     ]

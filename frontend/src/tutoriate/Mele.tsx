@@ -4,6 +4,7 @@ import { linkRuta } from '../lib/ruta'
 import type { UserInfo } from '../lib/api'
 import { Buton, Camp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
 import { ZILE_AFISARE } from '../orar/api'
+import { ExceptiiTutoriat } from './ExceptiiTutoriat'
 import { URL_PUBLIC, type TutoriatMeu, type TutoriateleMele } from './api'
 
 /* /tutoriate/mele: pentru tutori. Programul fiecărui tutoriat, următoarea ședință și editarea
@@ -55,7 +56,7 @@ function Editare({ t, onSalvat }: { t: TutoriatMeu; onSalvat: (t: TutoriatMeu) =
   )
 }
 
-function Tutoriat({ t, onSchimbat }: { t: TutoriatMeu; onSchimbat: (t: TutoriatMeu) => void }) {
+function Tutoriat({ t, onSchimbat, reincarca }: { t: TutoriatMeu; onSchimbat: (t: TutoriatMeu) => void; reincarca: () => void }) {
   return (
     <Sectiune titlu={`${t.materie} · ${t.specializare} ${t.serii.join(', ')}`}>
       <div className="space-y-4">
@@ -75,6 +76,7 @@ function Tutoriat({ t, onSchimbat }: { t: TutoriatMeu; onSchimbat: (t: TutoriatM
           )}
         </dl>
         <Editare t={t} onSalvat={onSchimbat} />
+        <ExceptiiTutoriat id={t.id} exceptii={t.toate_exceptiile} onSchimbat={reincarca} />
       </div>
     </Sectiune>
   )
@@ -82,7 +84,7 @@ function Tutoriat({ t, onSchimbat }: { t: TutoriatMeu; onSchimbat: (t: TutoriatM
 
 export function Mele({ user, loading }: { user: UserInfo | null; loading: boolean }) {
   const eTutor = !!user && user.tutoriate_tinute.length > 0
-  const { data, setData, eroare } = useApi<TutoriateleMele>(eTutor ? `${URL_PUBLIC}/mele` : null)
+  const { data, setData, eroare, reincarca } = useApi<TutoriateleMele>(eTutor ? `${URL_PUBLIC}/mele` : null)
 
   const inapoi = <a href={linkRuta('tutoriate')} className="hover:text-ink">← Tutoriate</a>
   if (loading) return <Pagina eticheta={inapoi} titlu={TITLU}><SeIncarca /></Pagina>
@@ -97,7 +99,7 @@ export function Mele({ user, loading }: { user: UserInfo | null; loading: boolea
   return (
     <Pagina eticheta={inapoi} titlu={TITLU} descriere="Programul tutoriatelor tale și linkurile pe care le văd studenții.">
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
-      {!data ? <SeIncarca /> : data.tutoriate.map((t) => <Tutoriat key={t.id} t={t} onSchimbat={inlocuieste} />)}
+      {!data ? <SeIncarca /> : data.tutoriate.map((t) => <Tutoriat key={t.id} t={t} onSchimbat={inlocuieste} reincarca={reincarca} />)}
     </Pagina>
   )
 }

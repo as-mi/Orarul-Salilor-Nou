@@ -193,6 +193,7 @@ export type ExceptieNoua = {
   inceput_nou?: string | null
   sfarsit_nou?: string | null
   id_sala_noua?: number | null
+  sala_slug?: string | null
   motiv: string
 }
 
