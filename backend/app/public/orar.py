@@ -17,7 +17,7 @@ from ..db.models import (
 from ..db.vocabular import ZILE
 from ..domain.calendar import Public, rezervare_acopera, vede
 from ..domain.saptamani import CalendarAcademic, Saptamana, se_tine
-from ..tutoriate.exceptii_orar import anulat_in_saptamana, anunturi_noi, exceptii_tutoriate
+from ..tutoriate.exceptii_orar import anulat_in_saptamana, anunturi_noi, exceptie_in_saptamana, exceptii_tutoriate
 
 router = APIRouter(prefix="/api/orar", tags=["orar public"])
 
@@ -154,6 +154,7 @@ def _tutoriate(db: Session, p: Perioada, conditie, curenta: Saptamana | None) ->
             "se_tine": None if curenta is None else not anulat_in_saptamana(exceptii.get(t.id_tutoriat, []), luni),
             "exceptii": exceptii.get(t.id_tutoriat, []),
             "anunt_nou": t.id_tutoriat in cu_anunt,
+            "exceptie_saptamana": exceptie_in_saptamana(exceptii.get(t.id_tutoriat, []), luni),
         }
         for t, s in rows
     ]

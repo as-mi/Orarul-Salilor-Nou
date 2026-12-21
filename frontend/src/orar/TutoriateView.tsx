@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useApi } from '../lib/http'
+import { api, useApi } from '../lib/http'
 import { linkRuta } from '../lib/ruta'
 import { INPUT, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CardTutoriat } from '../tutoriate/CardTutoriat'
@@ -13,7 +13,8 @@ const fara = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 const unice = <T,>(xs: T[]) => [...new Set(xs)].sort()
 
 export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
-  const { data, eroare } = useApi<TutoriatePublice>(`${URL_PUBLIC}/campanie`)
+  const { data, setData, eroare } = useApi<TutoriatePublice>(`${URL_PUBLIC}/campanie`)
+  const [eroareAlegere, setEroareAlegere] = useState<string | null>(null)
   const [filtru, setFiltru] = useState('')
   const [spec, setSpec] = useState('')
   const [an, setAn] = useState('')
@@ -22,6 +23,18 @@ export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
   const mea = data?.serie_mea ?? null
 
   const alMeu = (t: TutoriatPublic) => !!mea && t.specializare === mea.specializare && t.serii.includes(mea.serie)
+  // se poate bifa în „Orarul meu” doar ce apare pe orarul grupei: aceeași specializare și an
+  const deAles = (t: TutoriatPublic) => !!mea && t.specializare === mea.specializare && t.an_studiu === mea.an_studiu
+
+  const alege = async (t: TutoriatPublic, ales: boolean) => {
+    try {
+      const r = await api.put<{ tutoriate_alese: string[] }>('/api/eu/orar/tutoriate', { cheie: t.cheie, ales })
+      if (data) setData({ ...data, alese: r.tutoriate_alese })
+      setEroareAlegere(null)
+    } catch (e) {
+      setEroareAlegere((e as Error).message)
+    }
+  }
 
   const grupe = useMemo(() => {
     const q = fara(filtru.trim())
@@ -89,6 +102,7 @@ export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
               </label>
             )}
           </div>
+          {eroareAlegere && <Mesaj ton="eroare">{eroareAlegere}</Mesaj>}
           {grupe.length === 0 ? (
             <p className="text-sm text-ink-muted">Nimic nu se potrivește filtrelor.</p>
           ) : (
@@ -98,7 +112,13 @@ export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
                   <h2 className="hud mb-3 text-gold">{titlu}</h2>
                   <ul className="space-y-2">
                     {lista.map((t) => (
-                      <CardTutoriat key={t.id} t={t} alAmeu={alMeu(t)} />
+                      <CardTutoriat
+                        key={t.id}
+                        t={t}
+                        alAmeu={alMeu(t)}
+                        ales={data.alese.includes(t.cheie)}
+                        onAlege={deAles(t) ? (ales) => void alege(t, ales) : undefined}
+                      />
                     ))}
                   </ul>
                 </section>

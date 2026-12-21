@@ -2,6 +2,7 @@
 campanie, cele citite de pe site-ul FMI (OCR), ca până acum."""
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -112,6 +113,15 @@ def tutoriate_publice(db: Session, u: User | None, azi: date | None = None) -> s
         campanie=descrie_campanie(db, c) if c else None,
         sursa=sursa if tutoriate or sursa == "campanie" else "nimic",
         tutoriate=tutoriate, serie_mea=serie_mea(db, u), recrutare_deschisa=recrutare is not None,
+        alese=alese(u),
     )
+
+
+def alese(u: User | None) -> list[str]:
+    try:
+        v = json.loads(u.tutoriate_alese) if u and u.tutoriate_alese else []
+    except ValueError:
+        return []
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
 

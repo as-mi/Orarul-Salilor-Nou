@@ -17,7 +17,7 @@ function textExceptie(e: Exceptie): string {
   return `Mutat de ${zi(e.data)} pe ${e.data_noua ? zi(e.data_noua) : '?'}, ${e.inceput_nou ?? ''}–${e.sfarsit_nou ?? ''}${unde}`
 }
 
-export function CardTutoriat({ t, alAmeu }: { t: TutoriatPublic; alAmeu: boolean }) {
+export function CardTutoriat({ t, alAmeu, ales, onAlege }: { t: TutoriatPublic; alAmeu: boolean; ales?: boolean; onAlege?: (ales: boolean) => void }) {
   const anuntNou = t.ultimul_anunt && Date.now() - new Date(t.ultimul_anunt.creat_la).getTime() < ZI_ANUNT_NOU
   return (
     <li className="space-y-1.5 bg-canvas p-3 text-sm">
@@ -53,6 +53,12 @@ export function CardTutoriat({ t, alAmeu }: { t: TutoriatPublic; alAmeu: boolean
           )}
           {t.ultimul_anunt.text}
         </p>
+      )}
+      {onAlege && (
+        <label className="flex min-h-11 items-center gap-2 text-ink">
+          <input type="checkbox" className="h-4 w-4 accent-[var(--color-accent)]" checked={!!ales} onChange={(e) => onAlege(e.target.checked)} />
+          În „Orarul meu” (și în calendarul exportat)
+        </label>
       )}
       {(t.link_whatsapp || t.link_github) && (
         <p className="flex flex-wrap gap-x-4">

@@ -58,6 +58,10 @@ export type Activitate = {
   adaugata?: { id: number; sursa: string; slug: string }
   /* doar la tutoriate: un anunț al tutorelui din ultimele 7 zile */
   anunt_nou?: boolean
+  /* doar la tutoriate: ședința din săptămâna curentă e anulată sau mutată */
+  exceptie_saptamana?: 'anulat' | 'mutat' | null
+  /* doar în „Orarul meu”: tutoriat ținut de cont (apare mereu) */
+  tinut?: boolean
 }
 
 /* „Orarul meu” personalizat (`/api/eu/orar`): orarul grupei contului, cu orele scoase marcate,

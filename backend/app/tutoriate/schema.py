@@ -451,6 +451,8 @@ class TutoriatePublice(BaseModel):
     serie_mea: SerieMea | None = None
     #: Recrutarea tutorilor e deschisă (link spre `/tutoriate/aplica`).
     recrutare_deschisa: bool = False
+    #: Cheile tutoriatelor bifate în „Orarul meu” (abonarea din pagina publică).
+    alese: list[str] = Field(default_factory=list)
 
 
 class TutoriatMeu(TutoriatPublic):

@@ -59,6 +59,12 @@ def anulat_in_saptamana(exceptii: list[dict], luni: date) -> bool:
     return False
 
 
+def exceptie_in_saptamana(exceptii: list[dict], luni: date) -> str | None:
+    """„anulat” sau „mutat”, dacă ședința din săptămâna care începe lunea `luni` e schimbată."""
+    duminica = luni + timedelta(days=6)
+    return next((e["fel"] for e in exceptii if luni <= date.fromisoformat(e["data"]) <= duminica), None)
+
+
 def din_activitate(exceptii: list[dict] | None) -> list[ExceptieSedinta]:
     return [
         ExceptieSedinta(

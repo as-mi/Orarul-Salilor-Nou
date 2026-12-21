@@ -224,6 +224,7 @@ export type TutoriatePublice = {
   tutoriate: TutoriatPublic[]
   serie_mea: SerieMea | null
   recrutare_deschisa: boolean
+  alese: string[]
 }
 export type TutoriatMeu = TutoriatPublic & { urmatoarea_sedinta: string | null; anunturi: Anunt[]; toate_exceptiile: Exceptie[] }
 export type TutoriateleMele = { tutoriate: TutoriatMeu[] }

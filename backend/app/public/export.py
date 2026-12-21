@@ -168,7 +168,7 @@ def _orar(db: Session, request: Request, c: CerereExport, cont: User | None) -> 
         if cont is None:
             raise HTTPException(401, "trebuie să fii conectat")
         orar = orarul_meu(db, cont)
-        if orar.get("grupa") is None:
+        if orar.get("grupa") is None and not orar.get("activitati"):
             raise HTTPException(404, "nu ți-ai ales încă grupa")
         return orar, activitati_vizibile(orar)
     if not c.slug:
