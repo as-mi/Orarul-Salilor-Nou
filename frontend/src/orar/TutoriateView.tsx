@@ -12,7 +12,7 @@ import { URL_PUBLIC, type TutoriatPublic, type TutoriatePublice } from '../tutor
 const fara = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const unice = <T,>(xs: T[]) => [...new Set(xs)].sort()
 
-export function TutoriateView() {
+export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
   const { data, eroare } = useApi<TutoriatePublice>(`${URL_PUBLIC}/campanie`)
   const [filtru, setFiltru] = useState('')
   const [spec, setSpec] = useState('')
@@ -55,6 +55,11 @@ export function TutoriateView() {
       }
     >
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {tutor && (
+        <a href={linkRuta('tutoriate', 'mele')} className="hud inline-block text-accent hover:text-gold">
+          Tutoriatele mele →
+        </a>
+      )}
       {data?.recrutare_deschisa && (
         <Mesaj ton="info">
           ASMI caută tutori.{' '}

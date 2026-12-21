@@ -15,6 +15,7 @@ import { SaliAdminView } from '../admin/sali/SaliAdminView'
 import { LibereView } from '../orar/LibereView'
 import { TutoriateView } from '../orar/TutoriateView'
 import { Aplica } from '../tutoriate/Aplica'
+import { Mele } from '../tutoriate/Mele'
 import { PoliticiView } from './PoliticiView'
 import type { Tab } from '../orar/Cautare'
 import { Footer } from './Footer'
@@ -118,7 +119,9 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
       case 'libere':
         return <LibereView params={ruta.params} />
       case 'tutoriate':
-        return s === 'aplica' ? <Aplica key={user ? 'conectat' : 'anonim'} /> : <TutoriateView />
+        if (s === 'aplica') return <Aplica key={user ? 'conectat' : 'anonim'} />
+        if (s === 'mele') return <Mele user={user} loading={loading} />
+        return <TutoriateView tutor={!!user && user.tutoriate_tinute.length > 0} />
       case 'confidentialitate':
       case 'cookies':
       case 'date-personale':
