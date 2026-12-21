@@ -13,6 +13,11 @@ Constrângeri hard:
 
 Penalizări (minimizate): „Nu prefer”, orele târzii, mai multe ședințe în aceeași zi pentru
 același tutor și suprapunerea cu orele grupelor țintă, ponderată după numărul de studenți.
+
+Acoperirea (#30): o grupă țintă e acoperită pentru o poziție dacă măcar o ședință a poziției nu
+se suprapune cu orele ei; suma ponderată (NR_STUDENTI) a grupelor acoperite trebuie să atingă
+pragul poziției (hard). Fără soluție, o a doua rulare maximizează acoperirea și raportează, pe
+fiecare materie, procentul maxim posibil și grupele care nu încap.
 """
 from __future__ import annotations
 
@@ -154,9 +159,10 @@ class _Model:
     nr_plasate: dict[int, cp_model.LinearExpr] = field(default_factory=dict)
 
 
-def _construieste(inst: Instanta, *, elastic: bool = False) -> _Model:
+def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool = True) -> _Model:
     """Modelul CP-SAT. `elastic` = numărul de ședințe pe poziție devine „cel mult” (pentru
-    raportul unei instanțe fără soluție)."""
+    raportul unei instanțe fără soluție); `acoperire_hard` = pragurile de acoperire sunt
+    constrângeri (altfel doar variabilele `acoperit`, pentru maximizare)."""
     m = cp_model.CpModel()
     x: dict[tuple[int, int, str, int], cp_model.IntVar] = {}
     fixate = {(f.id_pozitie, f.id_tutor, f.zi, f.slot) for f in inst.fixate}
@@ -205,7 +211,28 @@ def _construieste(inst: Instanta, *, elastic: bool = False) -> _Model:
             surplus = m.NewIntVar(0, len(vs), f"zi_{tid}_{z}")
             m.Add(surplus >= sum(vs) - 1)
             termeni.append(inst.ponderi.zi_aglomerata * surplus)
-    return _Model(m, x, sum(termeni), nr_plasate=nr_plasate)
+    acoperit = _acoperire(m, inst, x, hard=acoperire_hard and not elastic)
+    return _Model(m, x, sum(termeni), acoperit=acoperit, nr_plasate=nr_plasate)
+
+
+def _acoperire(
+    m: cp_model.CpModel, inst: Instanta, x: dict[tuple[int, int, str, int], cp_model.IntVar], *, hard: bool,
+) -> dict[tuple[int, int], cp_model.IntVar]:
+    """acoperit[grupă, poziție] ≤ suma ședințelor poziției fără conflict cu grupa; cu `hard`,
+    suma ponderată a grupelor acoperite ≥ pragul × totalul."""
+    acoperit: dict[tuple[int, int], cp_model.IntVar] = {}
+    for p in inst.pozitii:
+        if not p.grupe:
+            continue
+        total = sum(g.studenti for g in p.grupe)
+        for g in p.grupe:
+            libere = [v for (pid, _, z, s), v in x.items() if pid == p.id and (z, s) not in g.ocupat]
+            a = m.NewBoolVar(f"acoperit_{g.id}_{p.id}")
+            m.Add(a <= sum(libere)) if libere else m.Add(a == 0)
+            acoperit[(g.id, p.id)] = a
+        if hard and p.prag is not None:
+            m.Add(100 * sum(g.studenti * acoperit[(g.id, p.id)] for g in p.grupe) >= p.prag * total)
+    return acoperit
 
 
 def _sedinte(solver: cp_model.CpSolver, mm: _Model) -> list[Sedinta]:
@@ -257,7 +284,33 @@ def planifica(inst: Instanta, *, timp: float = 60.0, anulat: Callable[[], bool] 
     if stare in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         sedinte = _sedinte(solver, mm)
         return Rezultat(True, sedinte, evalueaza(inst, sedinte), [acoperire_pozitie(p, sedinte) for p in inst.pozitii])
+    if stare == cp_model.INFEASIBLE and any(p.prag is not None and p.grupe for p in inst.pozitii):
+        rez = _acoperire_maxima(inst, timp, anulat)
+        if rez is not None:
+            return rez
     return _raport_fara_solutie(inst, timp, anulat, stare)
+
+
+def _acoperire_maxima(inst: Instanta, timp: float, anulat: Callable[[], bool] | None) -> Rezultat | None:
+    """A doua rulare: aceleași constrângeri, fără praguri; maximizează acoperirea (fiecare
+    poziție cântărește la fel) și raportează procentul maxim posibil. None = nici fără praguri
+    nu există soluție."""
+    mm = _construieste(inst, acoperire_hard=False)
+    totaluri = {p.id: sum(g.studenti for g in p.grupe) or 1 for p in inst.pozitii}
+    pondere = {(g.id, p.id): round(10000 * g.studenti / totaluri[p.id]) for p in inst.pozitii for g in p.grupe}
+    mm.model.Maximize(sum(pondere[k] * v for k, v in mm.acoperit.items()) - mm.cost)
+    solver, st = _rezolva(mm, timp, anulat)
+    if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return None
+    sedinte = _sedinte(solver, mm)
+    acoperire = [acoperire_pozitie(p, sedinte) for p in inst.pozitii]
+    sub = [a for a in acoperire if a.sub_prag]
+    mesaj = "pragurile de acoperire nu se pot atinge: " + "; ".join(
+        f"{a.materie}: cel mult {a.procent:g}% din {a.prag}%"
+        + (f" (nu încap: {', '.join(a.grupe_neacoperite)})" if a.grupe_neacoperite else "")
+        for a in sub
+    )
+    return Rezultat(False, sedinte, evalueaza(inst, sedinte), acoperire, mesaj)
 
 
 def _raport_fara_solutie(inst: Instanta, timp: float, anulat: Callable[[], bool] | None, stare: int) -> Rezultat:
