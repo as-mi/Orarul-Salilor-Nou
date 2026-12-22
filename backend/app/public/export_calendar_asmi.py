@@ -32,7 +32,7 @@ from ..db.models import AbonamentCalendar, User
 from ..sso import ROLURI_ADMIN_EXTRA
 from ..domain.calendar import Profil, Public, vede
 from ..domain.ics import IntrareCalendar, scrie_calendar
-from .calendar import evenimente_in, rezervari_ca_evenimente, roluri_cont
+from .calendar import evenimente_in, rezervari_ca_evenimente, roluri_cont, structura_ca_evenimente
 from ..voluntari import chei_departamente
 from .eu import cont_curent
 
@@ -105,7 +105,7 @@ def intrari(db: Session, v: Varianta, azi: date | None = None, departamente: fro
     azi = azi or date.today()
     de, pana = azi - INAPOI, azi + INAINTE
     toate = evenimente_in(db, datetime.combine(de, time.min), datetime.combine(pana, time.max))
-    toate += rezervari_ca_evenimente(db, de, pana)
+    toate += rezervari_ca_evenimente(db, de, pana) + structura_ca_evenimente(db, de, pana)
     profil = _profil(v, departamente)
     frontend = load_config().frontend_url
     domeniu = urlsplit(frontend).hostname or "orar"

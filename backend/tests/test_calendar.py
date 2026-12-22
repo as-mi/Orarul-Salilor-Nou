@@ -433,3 +433,24 @@ def test_banner_eveniment(client, date_baza):
     assert sterge_bannere_nefolosite(date_baza, acum=datetime.now() + timedelta(days=2)) == 1
     date_baza.commit()
     assert client.get(b["url"]).status_code == 404
+
+
+def test_structura_anului_apare_in_calendar(client, db):
+    from app.db.models import StructuraAn
+
+    db.add_all([
+        StructuraAn(an_univ="2026-2027", fel="vacanta", semestru=1, nume="Vacanța de iarnă", data_inceput=date(2026, 12, 24), data_sfarsit=date(2027, 1, 10)),
+        StructuraAn(an_univ="2026-2027", fel="liber", semestru=1, nume="Ziua Națională a României", data_inceput=date(2026, 12, 1), data_sfarsit=date(2026, 12, 1)),
+        StructuraAn(an_univ="2026-2027", fel="didactica", semestru=1, nume="Activitate didactică", data_inceput=date(2026, 10, 1), data_sfarsit=date(2026, 12, 23)),
+        StructuraAn(an_univ="2026-2027", fel="sesiune", semestru=2, nume="Sesiune de examene, sem. II", data_inceput=date(2027, 5, 24), data_sfarsit=date(2027, 6, 13), pentru="terminali"),
+    ])
+    db.commit()
+    client.cookies.clear()  # publice: le vede și un vizitator
+    dec = {e["titlu"]: e for e in client.get("/api/calendar?luna=2026-12").json()["evenimente"] if e.get("structura")}
+    assert set(dec) == {"Vacanța de iarnă", "Ziua Națională a României"}  # fără activitatea didactică
+    v = dec["Vacanța de iarnă"]
+    assert v["toata_ziua"] and v["categorie"] == "academic" and v["public"] and v["sfarsit"] == "2027-01-10T23:59"
+    iun = [e["titlu"] for e in client.get("/api/calendar?luna=2027-06").json()["evenimente"] if e.get("structura")]
+    assert iun == ["Sesiune de examene, sem. II (anii terminali)"]
+    ics = client.post("/api/export/calendar-asmi/fisier", json={}).text
+    assert "Vacanța de iarnă" in ics or "Vacan" in ics

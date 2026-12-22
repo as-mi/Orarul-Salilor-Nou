@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from ..auth import utilizator_curent
 from ..db.engine import get_db
 from ..db.interogari import calendar_academic
-from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervarePublic, RezervareSala, Sala, User
-from ..db.vocabular import ROLURI_CALENDAR
+from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervarePublic, RezervareSala, Sala, StructuraAn, User
+from ..db.vocabular import FELURI_PERIOADA, ROLURI_CALENDAR
 from ..domain.calendar import Profil, Public, rezervare_in_ziua, vede
 from ..voluntari import chei_departamente
 
@@ -201,6 +201,36 @@ def rezervari_ca_evenimente(db: Session, start: date, sfarsit: date) -> list[dic
     return rez
 
 
+#: Ce intră din „Structura anului universitar” în Calendarul ASMI (activitatea didactică și
+#: licența nu: prima ar acoperi tot anul, a doua are termenele ei în calendar).
+FELURI_DIN_STRUCTURA = ("vacanta", "sesiune", "restante", "liber")
+PENTRU_TITLU = {"terminali": "anii terminali", "neterminali": "anii neterminali"}
+
+
+def structura_ca_evenimente(db: Session, start: date, sfarsit: date) -> list[dict[str, Any]]:
+    """Vacanțele, sesiunile (și restanțele) și zilele libere din structura anului, ca evenimente
+    publice pe toată ziua. Nu se copiază: se citesc de fiecare dată, deci rămân la zi."""
+    rez = []
+    for p in db.scalars(
+        select(StructuraAn)
+        .where(StructuraAn.fel.in_(FELURI_DIN_STRUCTURA), StructuraAn.data_inceput <= sfarsit, StructuraAn.data_sfarsit >= start)
+        .order_by(StructuraAn.data_inceput)
+    ):
+        titlu = p.nume or FELURI_PERIOADA[p.fel]
+        if p.pentru in PENTRU_TITLU:
+            titlu += f" ({PENTRU_TITLU[p.pentru]})"
+        rez.append({
+            "id": f"s{p.id}", "rezervare": None, "structura": p.id,
+            "titlu": titlu, "descriere": f"{FELURI_PERIOADA[p.fel]}, din structura anului universitar {p.an_univ}.",
+            "inceput": datetime.combine(p.data_inceput, time.min).isoformat(timespec="minutes"),
+            "sfarsit": datetime.combine(p.data_sfarsit, time(23, 59)).isoformat(timespec="minutes"),
+            "toata_ziua": True, "loc": None, "categorie": "academic", "public": True,
+            "tip_loc": None, "link_loc": None, "link": None, "banner": None, "fara_sfarsit": False,
+            "sala": None, "publicuri": [],
+        })
+    return rez
+
+
 def grila_luna(luna: str) -> tuple[date, date, date]:
     """(prima zi a lunii, lunea de început a grilei, duminica de sfârșit)."""
     if not re.fullmatch(r"\d{4}-\d{2}", luna):
@@ -235,7 +265,8 @@ def calendar_luna(request: Request, luna: str = Query(..., max_length=7), db: Se
     prima, start, sfarsit = grila_luna(luna)
     profil = profil_curent(request, db)
     toate = evenimente_in(db, datetime.combine(start, time.min), datetime.combine(sfarsit, time.max))
-    toate = sorted(toate + rezervari_ca_evenimente(db, start, sfarsit), key=lambda e: e["inceput"])
+    toate += rezervari_ca_evenimente(db, start, sfarsit) + structura_ca_evenimente(db, start, sfarsit)
+    toate = sorted(toate, key=lambda e: e["inceput"])
     vizibile = [
         e for e in toate
         if vede(e["public"], [Public(p["tip"], p["valoare"]) for p in e["publicuri"]], profil)

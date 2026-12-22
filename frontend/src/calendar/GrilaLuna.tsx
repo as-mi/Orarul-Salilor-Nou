@@ -401,7 +401,7 @@ export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; act
   const harta = linkHarta(e)
   const [copiat, setCopiat] = useState(false)
   const departamente = useDepartamente()
-  const real = e.rezervare === null
+  const real = e.rezervare === null && !e.structura
   const copiaza = async () => {
     try {
       await navigator.clipboard.writeText(linkEveniment(e))

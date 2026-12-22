@@ -284,7 +284,7 @@ export function CalendarAdminView() {
         }
       />
       {(eroare || optiuni.eroare) && <Mesaj ton="eroare">{eroare ?? optiuni.eroare}</Mesaj>}
-      {!data ? <SeIncarca /> : <GrilaLuna luna={data} onZi={(zi) => setForma(goala(zi))} onEveniment={(e) => (e.rezervare ? setRezervare(e) : setForma(dinEveniment(e)))} />}
+      {!data ? <SeIncarca /> : <GrilaLuna luna={data} onZi={(zi) => setForma(goala(zi))} onEveniment={(e) => (e.rezervare || e.structura ? setRezervare(e) : setForma(dinEveniment(e)))} />}
 
       <Fereastra lata titlu={forma?.id ? 'Modifică evenimentul' : 'Eveniment nou'} deschisa={forma !== null} onInchide={() => setForma(null)}>
         {forma && !optiuni.data && <SeIncarca />}
@@ -304,7 +304,13 @@ export function CalendarAdminView() {
         {rezervare && (
           <DetaliiEveniment
             e={rezervare}
-            actiuni={<p className="text-xs text-ink-muted">E o rezervare de sală: o modifici din panoul „Săli și rezervări”.</p>}
+            actiuni={
+              <p className="text-xs text-ink-muted">
+                {rezervare.structura
+                  ? 'Vine din structura anului universitar: o modifici din panoul „Structura anului”.'
+                  : 'E o rezervare de sală: o modifici din panoul „Săli și rezervări”.'}
+              </p>
+            }
           />
         )}
       </Fereastra>
@@ -427,7 +433,7 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
       <div className={grilaDoua}>
         <Camp eticheta="Categorie">
           <select className={INPUT} value={f.categorie} onChange={(e) => set('categorie', e.target.value as Categorie)}>
-            {Object.entries(CATEGORII).filter(([k]) => k !== 'rezervare').map(([k, c]) => (
+            {Object.entries(CATEGORII).filter(([k]) => k !== 'rezervare' && k !== 'academic').map(([k, c]) => (
               <option key={k} value={k}>
                 {c.titlu}
               </option>

@@ -1,7 +1,7 @@
 /* Calendarul ASMI: tipurile răspunsurilor și utilitarele de dată (totul în ora locală,
    datele vin ca „2026-11-26T18:00”, fără fus orar). */
 
-export type Categorie = 'activitate' | 'termen' | 'inscriere' | 'sedinta' | 'iesire' | 'bootcamp' | 'altul' | 'rezervare'
+export type Categorie = 'activitate' | 'termen' | 'inscriere' | 'sedinta' | 'iesire' | 'bootcamp' | 'altul' | 'rezervare' | 'academic'
 /* `dep`: voluntarii unui departament (valoare = cheia lui) și cei cu trainingul lui */
 export type TipPublic = 'conectati' | 'studenti' | 'an' | 'terminal' | 'spec' | 'rol' | 'dep'
 export type TipLoc = 'sala' | 'online' | 'extern'
@@ -12,6 +12,8 @@ export type Eveniment = {
   /* rezervările de săli arătate în calendar au id-uri ca „r12-2026-11-24” (una pe apariție) */
   id: number | string
   rezervare: number | null
+  /* vacanță / sesiune / zi liberă din structura anului universitar (nu se modifică din calendar) */
+  structura?: number
   titlu: string
   descriere: string | null
   inceput: string
@@ -57,6 +59,7 @@ export const CATEGORII: Record<Categorie, { titlu: string; culoare: string }> = 
   bootcamp: { titlu: 'Bootcamp', culoare: '#a78bfa' },
   altul: { titlu: 'Altul', culoare: 'var(--color-ink-muted)' },
   rezervare: { titlu: 'Sală rezervată', culoare: 'var(--color-gold)' },
+  academic: { titlu: 'Anul universitar', culoare: '#2dd4bf' },
 }
 
 export const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie']
