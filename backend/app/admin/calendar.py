@@ -330,6 +330,7 @@ def model_import() -> Response:
 PUBLICURI_IMPORT: dict[str, tuple[str, str]] = {
     "conectati": ("conectati", ""), "toti cei conectati": ("conectati", ""),
     "studenti": ("studenti", ""),
+    "terminal": ("terminal", ""), "an terminal": ("terminal", ""), "ani terminali": ("terminal", ""),
     "voluntari": ("rol", "voluntar"), "voluntar": ("rol", "voluntar"), "toti voluntarii": ("rol", "voluntar"),
     "cddd": ("rol", "cddd"),
 }
@@ -338,7 +339,7 @@ TOTI = {"", "public", "toti", "toata lumea", "oricine"}
 
 def public_din(text: str, deps: list[Departament]) -> tuple[bool, list[PublicIn]]:
     """Coloana „public” a importului: gol (sau „public”) = toată lumea; altfel grupuri despărțite
-    prin „|”: `conectati`, `studenti`, `voluntari` (toți), `cddd`, `rol:<rol>` și
+    prin „|”: `conectati`, `studenti`, `terminal` (studenții din anii terminali), `voluntari` (toți), `cddd`, `rol:<rol>` și
     `voluntari:<departamente>` (despărțite prin „;” sau „,”, după nume, cheie sau inițiale)."""
     if _simplu(text) in TOTI:
         return True, []

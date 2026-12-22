@@ -163,6 +163,7 @@ def test_coloana_public(client, db):
         "D,2027-03-10,rol:membri",
         "E,2027-03-10,Marketing",                  # necunoscut
         "F,2027-03-10,Toată lumea",
+        "G,2027-03-10,cddd|ani terminali",
         cap=cap,
     )).json()
     pub = {e["titlu"]: (e["public"], [(p["tip"], p["valoare"]) for p in e["publicuri"]]) for e in r["evenimente"]}
@@ -172,6 +173,7 @@ def test_coloana_public(client, db):
         "C": (False, [("rol", "cddd"), ("studenti", "")]),
         "D": (False, [("rol", "membri")]),
         "F": (True, []),
+        "G": (False, [("rol", "cddd"), ("terminal", "")]),
     }
     assert [e["rand"] for e in r["erori"]] == [6] and "Marketing" in r["erori"][0]["mesaj"]
 
