@@ -2,23 +2,20 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { interval } from '../../tutoriate/GrilaDisponibilitate'
-import { LockIcon } from '../../components/icons'
 import {
-  URL_ADMIN, type AcoperireMaterie, type Conflict, type RezultatPublicare, type RezultatVerificare, type Rulare, type Sedinta,
+  URL_ADMIN, type AcoperireMaterie, type RezultatPublicare, type RezultatVerificare, type Rulare, type Sedinta,
   type SedintaFixata, type StareCampanieDetaliu, type Zi,
 } from '../../tutoriate/api'
+import { GrilaPlanificare, NUME_ZI, SLOTURI, ZILE, cheieTutoriat, grupeaza } from './GrilaPlanificare'
 
-/* Planificarea: pornește o rulare (asincronă, cu progres), arată ședințele propuse pe grila
-   săptămânii, cu conflictele și acoperirea pe materie; o ședință se poate muta sau fixa (verificare
-   instantă), „Re-rulează” păstrează ce e fixat, iar „Publică” scrie tutoriatele campaniei. */
+/* Planificarea: pornește o rulare (asincronă, cu progres), arată tutoriatele propuse pe grila
+   săptămânii (1–3 tutori fiecare, cu sala necesară), cu conflictele și acoperirea pe materie; un
+   tutoriat se poate muta (și pe una dintre variantele lui de rezervă) sau fixa, cu verificare
+   instantă; „Re-rulează” păstrează ce e fixat, iar „Publică” scrie tutoriatele campaniei. */
 
-const ZILE: Zi[] = ['Luni', 'Marti', 'Miercuri', 'Joi', 'Vineri']
-const NUME_ZI: Record<Zi, string> = { Luni: 'Luni', Marti: 'Marți', Miercuri: 'Miercuri', Joi: 'Joi', Vineri: 'Vineri' }
-const SLOTURI = [8, 10, 12, 14, 16, 18]
 const IN_LUCRU = ['in_asteptare', 'ruleaza']
 const bifa = 'h-4 w-4 accent-[var(--color-accent)]'
 
-const cheie = (s: SedintaFixata) => `${s.id_pozitie}-${s.id_tutor}-${s.zi}-${s.slot}`
 const simpla = (s: Sedinta): SedintaFixata => ({ id_pozitie: s.id_pozitie, id_tutor: s.id_tutor, zi: s.zi, slot: s.slot })
 
 function Acoperire({ lista }: { lista: AcoperireMaterie[] }) {
@@ -36,68 +33,6 @@ function Acoperire({ lista }: { lista: AcoperireMaterie[] }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-function Grila({ sedinte, conflicte, aleasa, onAlege }: { sedinte: Sedinta[]; conflicte: Conflict[]; aleasa: string | null; onAlege: (k: string) => void }) {
-  const cuConflict = new Set(conflicte.map((c) => cheie(c)))
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-separate border-spacing-1 text-sm">
-        <thead>
-          <tr>
-            <th scope="col" className="w-16 text-left text-xs font-normal text-ink-muted">
-              <span className="sr-only">Ora</span>
-            </th>
-            {ZILE.map((z) => (
-              <th key={z} scope="col" className="text-center text-xs font-semibold text-ink">
-                {NUME_ZI[z]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {SLOTURI.map((slot) => (
-            <tr key={slot}>
-              <th scope="row" className="pr-2 text-left align-top font-mono text-sm font-normal text-ink-muted">
-                {interval(slot)}
-              </th>
-              {ZILE.map((zi) => (
-                <td key={zi} className="h-14 bg-canvas p-1 align-top">
-                  <div className="space-y-1">
-                    {sedinte
-                      .filter((s) => s.zi === zi && s.slot === slot)
-                      .map((s) => {
-                        const k = cheie(s)
-                        const rau = cuConflict.has(k)
-                        return (
-                          <button
-                            key={k}
-                            type="button"
-                            aria-pressed={aleasa === k}
-                            onClick={() => onAlege(k)}
-                            className={`block w-full px-1.5 py-1 text-left text-xs leading-tight ${
-                              aleasa === k ? 'pixel-frame-flat bg-accent text-void' : rau ? 'bg-coral text-void' : 'bg-surface-2 text-ink hover:text-gold'
-                            }`}
-                          >
-                            <span className="flex items-center gap-1 font-semibold">
-                              {s.fixata && <LockIcon className="h-3 w-3 shrink-0" aria-label="fixată" />}
-                              {s.materie}
-                            </span>
-                            <span className="block">{s.tutor}</span>
-                            {s.conflicte > 0 && <span className="block opacity-80">{s.conflicte} grupe cu oră</span>}
-                            {rau && <span className="sr-only">, are conflict</span>}
-                          </button>
-                        )
-                      })}
-                  </div>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   )
 }
 
@@ -129,7 +64,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   useEffect(() => {
     if (rulare?.rezultat) {
       setSedinte(rulare.rezultat.sedinte)
-      setVerificare({ conflicte: [], acoperire: rulare.rezultat.acoperire })
+      setVerificare({ conflicte: [], acoperire: rulare.rezultat.acoperire, tutoriate: rulare.rezultat.tutoriate ?? [] })
       setAleasa(null)
     }
   }, [rulare?.id, rulare?.rezultat])
@@ -184,10 +119,14 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   // rularea doar în selecție; publicarea (și re-publicarea) și cât campania e activă
   const poatePlanifica = stare === 'selectie_si_planificare'
   const poatePublica = poatePlanifica || stare === 'activ'
-  const s = sedinte.find((x) => cheie(x) === aleasa) ?? null
+  const tutoriate = grupeaza(sedinte, verificare?.tutoriate ?? [])
+  const t = tutoriate.find((x) => x.cheie === aleasa) ?? null
   const conflicte = verificare?.conflicte ?? []
   const subPrag = (verificare?.acoperire ?? []).filter((a) => a.sub_prag).length
-  const muta = (zi: Zi, slot: number) => s && void verifica(sedinte.map((x) => (x === s ? { ...x, zi, slot } : x))).then(() => setAleasa(cheie({ ...s, zi, slot })))
+  // tot tutoriatul se mută: toate ședințele lui (toți tutorii)
+  const muta = (zi: Zi, slot: number) =>
+    t && void verifica(sedinte.map((x) => (cheieTutoriat(x) === t.cheie ? { ...x, zi, slot } : x))).then(() => setAleasa(cheieTutoriat({ ...t, zi, slot })))
+  const fixeaza = () => t && setSedinte(sedinte.map((x) => (cheieTutoriat(x) === t.cheie ? { ...x, fixata: !t.fixat } : x)))
 
   return (
     <>
@@ -235,18 +174,21 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
 
       {sedinte.length > 0 && (
         <>
-          <Sectiune titlu={`Ședințele propuse · ${sedinte.length}`}>
+          <Sectiune titlu={`Tutoriatele propuse · ${tutoriate.length}`}>
             <div className="space-y-4">
-              <p className="text-sm text-ink-muted">Apasă pe o ședință ca s-o muți sau s-o fixezi. Roșu = conflict.</p>
-              <Grila sedinte={sedinte} conflicte={conflicte} aleasa={aleasa} onAlege={(k) => setAleasa(aleasa === k ? null : k)} />
-              {s && (
+              <p className="text-sm text-ink-muted">
+                Apasă pe un tutoriat ca să-l muți, să-l fixezi sau să-i vezi variantele de rezervă. Roșu = conflict. Sălile nu se alocă: le stabilește comisia de orare.
+              </p>
+              <GrilaPlanificare tutoriate={tutoriate} conflicte={conflicte} ales={aleasa} onAlege={(k) => setAleasa(aleasa === k ? null : k)} />
+              {t && (
                 <div className="flex flex-wrap items-end gap-3 bg-canvas p-3">
-                  <div className="min-w-0 basis-full text-sm font-semibold text-ink">
-                    {s.materie} · {s.tutor}
+                  <div className="min-w-0 basis-full text-sm text-ink">
+                    <span className="font-semibold">{t.materie}</span> · {t.sedinte.map((x) => x.tutor).join(', ')} ·{' '}
+                    {t.tip_sala === 'laborator' ? 'laborator' : 'sală de seminar'}
                   </div>
                   <div className="w-36">
                     <Camp eticheta="Ziua">
-                      <select className={INPUT} value={s.zi} onChange={(e) => muta(e.target.value as Zi, s.slot)}>
+                      <select className={INPUT} value={t.zi} onChange={(e) => muta(e.target.value as Zi, t.slot)}>
                         {ZILE.map((z) => (
                           <option key={z} value={z}>
                             {NUME_ZI[z]}
@@ -257,7 +199,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
                   </div>
                   <div className="w-36">
                     <Camp eticheta="Ora">
-                      <select className={INPUT} value={s.slot} onChange={(e) => muta(s.zi, Number(e.target.value))}>
+                      <select className={INPUT} value={t.slot} onChange={(e) => muta(t.zi, Number(e.target.value))}>
                         {SLOTURI.map((x) => (
                           <option key={x} value={x}>
                             {interval(x)}
@@ -267,9 +209,23 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
                     </Camp>
                   </div>
                   <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
-                    <input type="checkbox" className={bifa} checked={s.fixata} onChange={() => setSedinte(sedinte.map((x) => (x === s ? { ...x, fixata: !x.fixata } : x)))} />
-                    Fixată (rămâne la re-rulare)
+                    <input type="checkbox" className={bifa} checked={t.fixat} onChange={fixeaza} />
+                    Fixat (rămâne la re-rulare)
                   </label>
+                  <div className="basis-full space-y-1.5">
+                    <div className="text-xs font-semibold text-ink">Variante de rezervă</div>
+                    {t.rezerve.length === 0 ? (
+                      <p className="text-xs text-ink-muted">Niciun alt slot nu păstrează toți tutorii, grupele acoperite și o sală liberă.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {t.rezerve.map((v) => (
+                          <Buton key={`${v.zi}-${v.slot}`} onClick={() => muta(v.zi, v.slot)}>
+                            Mută aici: {NUME_ZI[v.zi]} {interval(v.slot)}
+                          </Buton>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
               {conflicte.length > 0 && (

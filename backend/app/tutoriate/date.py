@@ -15,11 +15,14 @@ from sqlalchemy.orm import Session
 from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, PozitieTutoriat, User,
 )
-from ..db.vocabular import DURATA_SLOT_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, serii_lista
 from . import schema as s
+from .aplicare import prieteni as prieteni_aplicatiei
 from .orar import Ierarhie, Serie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
+from .rezerve import propune
+from .sali import sali_libere
 
 
 def _sloturi(activitati: list[dict]) -> frozenset:
@@ -31,11 +34,15 @@ def cheie_serie(s: Serie | None) -> str | None:
     return f"{s.specializare}|{s.numar[-1]}" if s else None
 
 
-def candidati(db: Session, id_campanie: int) -> tuple[dict[int, list[int]], dict[int, list[int]], dict[int, int]]:
-    """Pe fiecare poziție: candidații și cei alocați de mână; plus aplicația fiecărui tutor."""
+def candidati(
+    db: Session, id_campanie: int,
+) -> tuple[dict[int, list[int]], dict[int, list[int]], dict[int, int], dict[int, set[int]]]:
+    """Pe fiecare poziție: candidații și cei alocați de mână; aplicația fiecărui tutor; pe poziție,
+    tutorii care au nevoie de laborator pentru materie."""
     cand: dict[int, list[int]] = defaultdict(list)
     obligatorii: dict[int, list[int]] = defaultdict(list)
     aplicatii: dict[int, int] = {}
+    laborator: dict[int, set[int]] = defaultdict(set)
     for am, id_user, id_ap in db.execute(
         select(AplicatieMaterie, AplicatieTutoriat.id_user, AplicatieTutoriat.id_aplicatie)
         .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
@@ -46,19 +53,37 @@ def candidati(db: Session, id_campanie: int) -> tuple[dict[int, list[int]], dict
         cand[am.id_pozitie].append(id_user)
         if am.alocat:
             obligatorii[am.id_pozitie].append(id_user)
+        if am.tip_sala == "laborator":
+            laborator[am.id_pozitie].add(id_user)
         aplicatii[id_user] = id_ap
-    return cand, obligatorii, aplicatii
+    return cand, obligatorii, aplicatii, laborator
+
+
+def _prieteni(db: Session, aplicatii: dict[int, int]) -> dict[int, frozenset[int]]:
+    """Prietenii ceruți de fiecare tutor, găsiți după emailul de contact sau al contului
+    printre ceilalți candidați (cei care n-au aplicat sau n-au fost acceptați nu contează)."""
+    dupa_email: dict[str, int] = {}
+    cereri: dict[int, list[str]] = {}
+    for id_user, id_ap in aplicatii.items():
+        a, u = db.get(AplicatieTutoriat, id_ap), db.get(User, id_user)
+        for e in (a.email_contact, u.email if u else None):
+            if e:
+                dupa_email[e.strip().lower()] = id_user
+        cereri[id_user] = prieteni_aplicatiei(a)
+    return {uid: frozenset(dupa_email[e] for e in emailuri if dupa_email.get(e, uid) != uid)
+            for uid, emailuri in cereri.items()}
 
 
 def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | None = None) -> Instanta:
     p = perioada_campaniei(db, c)
     ier = Ierarhie(db, c.an_univ)
     praguri = (c.prag_1, c.prag_2, c.prag_3)
-    cand, obligatorii, aplicatii = candidati(db, c.id_campanie)
+    cand, obligatorii, aplicatii, laborator = candidati(db, c.id_campanie)
+    prieteni = _prieteni(db, aplicatii)
 
     tutori: dict[int, Tutor] = {}
     for id_user, id_ap in aplicatii.items():
-        u = db.get(User, id_user)
+        u, a = db.get(User, id_user), db.get(AplicatieTutoriat, id_ap)
         nu_pot, nu_prefer = set(), set()
         for d in db.scalars(select(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == id_ap)):
             (nu_pot if d.stare == "nu_pot" else nu_prefer).add((d.zi, d.slot))
@@ -66,7 +91,8 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
         # orele obligatorii ale tutorelui: „Orarul meu” al lui, ca în aplicație
         tutori[id_user] = Tutor(id_user, f"{u.nume} ({serie.numar})" if serie else u.nume, frozenset(nu_pot),
                                 frozenset(nu_prefer), _sloturi(orarul_contului(db, p, u)) if p else frozenset(),
-                                serie=cheie_serie(serie))
+                                serie=cheie_serie(serie), ore_practica=a.ore_practica or 0,
+                                prieteni=prieteni.get(id_user, frozenset()))
 
     pozitii = []
     for poz, materie in db.execute(
@@ -86,8 +112,10 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
                   for g, serie in grupe),
             prag_efectiv(poz.nr_tutoriate, praguri, poz.prag_override),
             obligatorii=tuple(sorted(set(obligatorii.get(poz.id_pozitie, [])))),
+            laborator=frozenset(laborator.get(poz.id_pozitie, set())),
         ))
-    return Instanta(ZILE_GENERATOR, SLOTURI_TUTORIAT, pozitii, tutori, fixate=list(fixate or []))
+    return Instanta(ZILE_GENERATOR, SLOTURI_TUTORIAT, pozitii, tutori, fixate=list(fixate or []),
+                    sali=sali_libere(db, p, c), max_tutori=MAX_TUTORI_PE_TUTORIAT)
 
 
 def ca_acoperire(a: Acoperire) -> s.AcoperireMaterie:
@@ -108,11 +136,25 @@ def ca_sedinte(inst: Instanta, sedinte: list[Sedinta], fixate: set[tuple[int, in
     return rez
 
 
+def ca_tutoriate(inst: Instanta, sedinte: list[Sedinta]) -> list[s.TutoriatPropus]:
+    """Tutoriatele propunerii, cu tutorii, tipul sălii și variantele de rezervă."""
+    pozitii = {p.id: p for p in inst.pozitii}
+    return [
+        s.TutoriatPropus(
+            id_pozitie=t.id_pozitie, materie=pozitii[t.id_pozitie].materie if t.id_pozitie in pozitii else "?",
+            zi=t.zi, slot=t.slot, id_tutori=list(t.tutori),
+            tutori=[inst.tutori[x].nume if x in inst.tutori else "?" for x in t.tutori], tip_sala=t.tip_sala,
+            rezerve=[s.Varianta(zi=z, slot=sl) for z, sl in t.rezerve],
+        )
+        for t in propune(inst, sedinte)
+    ]
+
+
 def ca_rezultat(inst: Instanta, r: Rezultat) -> s.RezultatPlanificare:
     fixate = {(f.id_pozitie, f.id_tutor, f.zi, f.slot) for f in inst.fixate}
     return s.RezultatPlanificare(
         fezabil=r.fezabil, sedinte=ca_sedinte(inst, r.sedinte, fixate), penalizare=r.penalizare,
-        acoperire=[ca_acoperire(a) for a in r.acoperire], mesaj=r.mesaj,
+        acoperire=[ca_acoperire(a) for a in r.acoperire], mesaj=r.mesaj, tutoriate=ca_tutoriate(inst, r.sedinte),
     )
 
 

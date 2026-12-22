@@ -353,12 +353,33 @@ class AcoperireMaterie(BaseModel):
     grupe_neacoperite: list[str]
 
 
+class Varianta(BaseModel):
+    zi: Zi
+    slot: int
+
+
+class TutoriatPropus(BaseModel):
+    """Un tutoriat al propunerii: ședințele aceleiași poziții din același slot (1–3 tutori)."""
+
+    id_pozitie: int
+    materie: str
+    zi: Zi
+    slot: int
+    id_tutori: list[int]
+    tutori: list[str]
+    #: Sala de care are nevoie (laborator dacă măcar un tutor cere laborator).
+    tip_sala: TipSala
+    #: 1–2 sloturi în care se poate muta fără să strice nimic (gol = niciunul).
+    rezerve: list[Varianta] = Field(default_factory=list)
+
+
 class RezultatPlanificare(BaseModel):
     fezabil: bool
     sedinte: list[Sedinta]
     penalizare: int
     acoperire: list[AcoperireMaterie]
     mesaj: str | None
+    tutoriate: list[TutoriatPropus] = Field(default_factory=list)
 
 
 class PornireRulare(BaseModel):
@@ -395,6 +416,7 @@ class Conflict(BaseModel):
 class RezultatVerificare(BaseModel):
     conflicte: list[Conflict]
     acoperire: list[AcoperireMaterie]
+    tutoriate: list[TutoriatPropus] = Field(default_factory=list)
 
 
 class Publicare(BaseModel):

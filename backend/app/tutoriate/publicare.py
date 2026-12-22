@@ -1,16 +1,17 @@
 """Previzualizarea unei planificări ajustate de mână și publicarea ei (#32).
 
-`verifica` spune instant conflictele și acoperirea unui set de ședințe; `publica` scrie
-rânduri TUTORIAT (cu ID_CAMPANIE și ID_POZITIE) și TUTOR și trece campania în `activ`. O
-re-publicare atinge doar tutoriatele campaniei (cele din OCR ale semestrului rămân) și le
-actualizează pe loc pe aceeași poziție și același tutor (linkuri, anunțuri, excepții rămân)."""
+`verifica` spune instant conflictele, acoperirea și variantele de rezervă ale unui set de
+ședințe; `publica` scrie un rând TUTORIAT (cu ID_CAMPANIE, ID_POZITIE și tipul sălii) pe tutoriat,
+cu rândurile TUTOR ale tutorilor lui, și trece campania în `activ`. O re-publicare atinge doar
+tutoriatele campaniei (cele din OCR ale semestrului rămân) și le actualizează pe loc pe aceeași
+poziție și un tutor comun (linkuri, anunțuri, excepții rămân)."""
 from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
@@ -18,8 +19,9 @@ from ..db.models import CampanieTutoriate, PozitieTutoriat, Tutor, Tutoriat, Tut
 from ..db.vocabular import DURATA_SLOT_TUTORIAT
 from . import schema as s
 from .campanie import campania, descrie_campanie, schimba_starea_campaniei
-from .date import ca_acoperire, incarca_instanta
-from .planificare import Instanta, Sedinta, acoperire_pozitie
+from .date import ca_acoperire, ca_tutoriate, incarca_instanta
+from .planificare import Instanta, Sedinta, acoperire_pozitie, tip_sala, tutoriate
+from .rezerve import sloturi_fara_sala
 
 router = APIRouter()
 
@@ -35,14 +37,14 @@ def conflicte(inst: Instanta, sedinte: list[Sedinta]) -> list[s.Conflict]:
         rez.append(s.Conflict(id_pozitie=x.id_pozitie, id_tutor=x.id_tutor, zi=x.zi, slot=x.slot, motiv=motiv))
 
     tutor_slot = Counter((x.id_tutor, x.zi, x.slot) for x in sedinte)
-    poz_slot = Counter((x.id_pozitie, x.zi, x.slot) for x in sedinte)
+    grupuri = tutoriate(sedinte)
     for x in sedinte:
         p, t = pozitii.get(x.id_pozitie), inst.tutori.get(x.id_tutor)
         if p is None:
             adauga(x, "poziția nu mai există")
             continue
         if t is None or x.id_tutor not in p.tutori:
-            adauga(x, "tutorul nu e alocat pe această poziție")
+            adauga(x, "tutorul nu e candidat pe această poziție")
             continue
         if x.zi not in inst.zile or x.slot not in inst.sloturi:
             adauga(x, "slot în afara grilei")
@@ -52,13 +54,15 @@ def conflicte(inst: Instanta, sedinte: list[Sedinta]) -> list[s.Conflict]:
             adauga(x, f"{t.nume} are oră în orarul grupei")
         if tutor_slot[(x.id_tutor, x.zi, x.slot)] > 1:
             adauga(x, f"{t.nume} are două ședințe în același timp")
-        if poz_slot[(x.id_pozitie, x.zi, x.slot)] > 1:
-            adauga(x, f"{p.materie} are două ședințe în același timp")
-    numar = Counter(x.id_pozitie for x in sedinte)
+        if len(grupuri.get((x.id_pozitie, x.zi, x.slot), [])) > inst.max_tutori:
+            adauga(x, f"{p.materie}: mai mult de {inst.max_tutori} tutori la același tutoriat")
+    for (zi, slot), motiv in sloturi_fara_sala(inst, sedinte):
+        rez.append(s.Conflict(id_pozitie=0, id_tutor=0, zi=zi, slot=slot, motiv=f"{zi} {slot}:00: {motiv}"))
+    numar = Counter(pid for (pid, _, _) in grupuri)
     for p in inst.pozitii:
         if numar[p.id] != p.nr_tutoriate and p.tutori:
             rez.append(s.Conflict(id_pozitie=p.id, id_tutor=0, zi="Luni", slot=0,
-                                  motiv=f"{p.materie}: {numar[p.id]} ședințe din {p.nr_tutoriate}"))
+                                  motiv=f"{p.materie}: {numar[p.id]} tutoriate din {p.nr_tutoriate}"))
     return rez
 
 
@@ -72,6 +76,7 @@ def verifica(id_campanie: int, body: s.VerificareMutare, db: Session = Depends(g
     sedinte = _sedinte(body.sedinte)
     return s.RezultatVerificare(
         conflicte=conflicte(inst, sedinte), acoperire=[ca_acoperire(acoperire_pozitie(p, sedinte)) for p in inst.pozitii],
+        tutoriate=ca_tutoriate(inst, sedinte),
     )
 
 
@@ -90,48 +95,55 @@ def publica(id_campanie: int, body: s.Publicare, db: Session = Depends(get_db)) 
     if sub:
         raise HTTPException(422, "materii sub pragul de acoperire, fără excepție aprobată: " + ", ".join(
             f"{a.materie} ({a.procent:g}% din {a.prag}%)" for a in sub))
-    n = _scrie_tutoriate(db, c, sedinte)
+    n = _scrie_tutoriate(db, c, inst, sedinte)
     if c.stare != "activ":
         schimba_starea_campaniei(db, c, "activ")
     db.commit()
     return s.RezultatPublicare(publicate=n, campanie=descrie_campanie(db, c))
 
 
-def _scrie_tutoriate(db: Session, c: CampanieTutoriate, sedinte: list[Sedinta]) -> int:
-    """Aduce tutoriatele campaniei la ședințele date (fără commit). Un tutoriat cu aceeași poziție
-    și același tutor se actualizează pe loc: păstrează linkurile, descrierea, anunțurile și (dacă
-    ziua rămâne) anulările și mutările. Cele care nu mai sunt în planificare se șterg."""
-    vechi: dict[tuple[int | None, int], list[Tutoriat]] = {}
-    for t in db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie).order_by(Tutoriat.id_tutoriat)):
-        for id_user in db.scalars(select(Tutor.id_user).where(Tutor.id_tutoriat == t.id_tutoriat)):
-            vechi.setdefault((t.id_pozitie, id_user), []).append(t)
+def _scrie_tutoriate(db: Session, c: CampanieTutoriate, inst: Instanta, sedinte: list[Sedinta]) -> int:
+    """Aduce tutoriatele campaniei la ședințele date (fără commit): un rând TUTORIAT pe tutoriat,
+    cu câte un rând TUTOR pentru fiecare tutor. Un tutoriat vechi al aceleiași poziții, cu măcar un
+    tutor comun, se actualizează pe loc: păstrează linkurile, descrierea, anunțurile și (dacă ziua
+    rămâne) anulările și mutările. Cele care nu mai sunt în planificare se șterg."""
+    vechi: list[tuple[Tutoriat, set[int]]] = [
+        (t, set(db.scalars(select(Tutor.id_user).where(Tutor.id_tutoriat == t.id_tutoriat))))
+        for t in db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie).order_by(Tutoriat.id_tutoriat))
+    ]
     pozitii = {p.id_pozitie: p for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie))}
-    inst_nume = {p.id: p.materie for p in incarca_instanta(db, c).pozitii}
+    din_inst = {p.id: p for p in inst.pozitii}
     pastrate: set[int] = set()
     acum = datetime.now()
-    for x in sorted(sedinte, key=lambda x: (x.id_pozitie, x.zi, x.slot)):
-        p = pozitii[x.id_pozitie]
-        libere = [t for t in vechi.get((x.id_pozitie, x.id_tutor), []) if t.id_tutoriat not in pastrate]
+    grupuri = tutoriate(sedinte)
+    for (pid, zi, slot), ids in sorted(grupuri.items()):
+        p = pozitii[pid]
+        libere = [(t, us) for t, us in vechi if t.id_pozitie == pid and t.id_tutoriat not in pastrate and us & set(ids)]
         # întâi cel din aceeași zi (excepțiile lui rămân valabile)
-        t = next((t for t in libere if t.zi_saptamana == x.zi), libere[0] if libere else None)
-        if t is None:
+        gasit = next((tu for tu in libere if tu[0].zi_saptamana == zi), libere[0] if libere else None)
+        if gasit is None:
             t = Tutoriat(an_univ=c.an_univ, semestru=c.semestru, creat_la=acum, id_campanie=c.id_campanie,
-                         id_pozitie=p.id_pozitie, zi_saptamana=x.zi, ora_inceput=time(x.slot), ora_sfarsit=time(x.slot),
+                         id_pozitie=pid, zi_saptamana=zi, ora_inceput=time(slot), ora_sfarsit=time(slot),
                          materie="", specializare=p.specializare, serii=p.serii)
             db.add(t)
             db.flush()
-            db.add(Tutor(id_user=x.id_tutor, id_tutoriat=t.id_tutoriat))
-        elif t.zi_saptamana != x.zi:
-            # altă zi: anulările și mutările vechi nu mai corespund ședințelor
-            for e in db.scalars(select(TutoriatExceptie).where(TutoriatExceptie.id_tutoriat == t.id_tutoriat)):
-                db.delete(e)
-        t.zi_saptamana, t.ora_inceput, t.ora_sfarsit = x.zi, time(x.slot), time(x.slot + DURATA_SLOT_TUTORIAT)
-        t.materie, t.specializare, t.serii = inst_nume.get(x.id_pozitie, "?"), p.specializare, p.serii
+            existenti: set[int] = set()
+        else:
+            t, existenti = gasit
+            if t.zi_saptamana != zi:
+                # altă zi: anulările și mutările vechi nu mai corespund ședințelor
+                for e in db.scalars(select(TutoriatExceptie).where(TutoriatExceptie.id_tutoriat == t.id_tutoriat)):
+                    db.delete(e)
+        for id_user in existenti - set(ids):
+            db.execute(delete(Tutor).where(Tutor.id_tutoriat == t.id_tutoriat, Tutor.id_user == id_user))
+        db.add_all(Tutor(id_user=u, id_tutoriat=t.id_tutoriat) for u in ids if u not in existenti)
+        t.zi_saptamana, t.ora_inceput, t.ora_sfarsit = zi, time(slot), time(slot + DURATA_SLOT_TUTORIAT)
+        poz = din_inst.get(pid)
+        t.materie, t.specializare, t.serii = poz.materie if poz else "?", p.specializare, p.serii
+        t.tip_sala = tip_sala(poz, ids)
         pastrate.add(t.id_tutoriat)
-    for lista in vechi.values():
-        for t in lista:
-            if t.id_tutoriat not in pastrate:
-                db.delete(t)
-                pastrate.add(t.id_tutoriat)
+    for t, _ in vechi:
+        if t.id_tutoriat not in pastrate:
+            db.delete(t)
     db.flush()
-    return len(sedinte)
+    return len(grupuri)

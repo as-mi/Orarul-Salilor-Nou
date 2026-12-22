@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.db.models import AplicatieTutoriat, PozitieTutoriat
 from app.tutoriate import demo
 from app.tutoriate.date import incarca_instanta
-from app.tutoriate.planificare import planifica
+from app.tutoriate.planificare import planifica, tutoriate
 
 
 def test_demo_creeaza_o_campanie_care_se_poate_planifica(db):
@@ -28,7 +28,7 @@ def test_demo_creeaza_o_campanie_care_se_poate_planifica(db):
     assert all(p.tutori for p in inst.pozitii) and all(p.grupe for p in inst.pozitii)
     assert all(t.serie for t in inst.tutori.values())
     rez = planifica(inst, timp=30)
-    assert len(rez.sedinte) == sum(p.nr_tutoriate for p in inst.pozitii), rez.mesaj
+    assert len(tutoriate(rez.sedinte)) == sum(p.nr_tutoriate for p in inst.pozitii), rez.mesaj
     assert rez.fezabil, rez.mesaj
 
 

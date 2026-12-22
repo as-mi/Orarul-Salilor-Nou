@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from app.tutoriate.planificare import GrupaTinta, Instanta, Pozitie, Sedinta, Tutor, evalueaza, planifica
+from app.tutoriate.planificare import GrupaTinta, Instanta, Pozitie, Sedinta, Tutor, evalueaza, planifica, tutoriate
 
 ZILE = ("Luni", "Marti", "Miercuri", "Joi", "Vineri")
 SLOTURI = (8, 10, 12, 14, 16, 18)
@@ -23,8 +23,7 @@ def test_un_singur_slot_posibil_e_ales():
 
 def test_fiecare_pozitie_primeste_exact_nr_tutoriate():
     r = planifica(_inst([Pozitie(10, "ProgAlgo", 3, (1, 2))], [Tutor(1, "Ana"), Tutor(2, "Bogdan")]), timp=10)
-    assert r.fezabil and len(r.sedinte) == 3
-    assert len({(s.zi, s.slot) for s in r.sedinte}) == 3
+    assert r.fezabil and len(tutoriate(r.sedinte)) == 3
 
 
 def test_tutorul_nu_e_in_doua_locuri_si_evita_nu_prefer_si_orele_lui():
@@ -86,4 +85,4 @@ def test_rulare_tipica_sub_60_de_secunde():
     start = time.monotonic()
     r = planifica(_inst(pozitii, tutori), timp=55)
     assert time.monotonic() - start < 60
-    assert r.fezabil and len(r.sedinte) == sum(p.nr_tutoriate for p in pozitii)
+    assert r.fezabil and len(tutoriate(r.sedinte)) == sum(p.nr_tutoriate for p in pozitii)

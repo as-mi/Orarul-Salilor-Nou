@@ -1,29 +1,33 @@
 """Planificarea tutoriatelor cu OR-Tools CP-SAT (pe tiparul `app/generator/model.py`).
 
 Date pure (fără bază de date): `Instanta` → `planifica()` → `Rezultat`. Încărcarea din bază e în
-`date.py`, rularea asincronă în `worker.py`.
+`date.py`, rularea asincronă în `worker.py`, variantele de rezervă în `rezerve.py`.
 
-Variabile: x[poziție, tutor, zi, slot] (slot = ora de început a unui interval de 2 ore). Tutorii
-unei poziții sunt candidații (aplicanții acceptați pe materie): repartiția o face solverul.
+O `Sedinta` e un tutor într-un slot (zi, ora de început a unui interval de 2 ore); ședințele
+aceleiași poziții din același slot formează un tutoriat, ținut de 1–3 tutori. Variabile:
+y[poziție, slot] (poziția are un tutoriat acolo) și x[poziție, tutor, slot] (tutorul îl ține).
+Tutorii unei poziții sunt candidații (aplicanții acceptați pe materie): repartiția o face solverul.
 
 Constrângeri hard:
-- fiecare poziție primește exact `nr_tutoriate` ședințe, cel mult una pe slot;
+- fiecare poziție are exact `nr_tutoriate` tutoriate, fiecare cu 1–3 tutori;
+- fiecare grupă țintă poate ajunge la cel puțin un tutoriat al fiecărei materii (la o materie
+  cu un singur tutoriat, el e convenabil pentru toate seriile);
+- în fiecare slot rămâne câte o sală liberă pentru fiecare tutoriat: laboratoarele pentru cele
+  care cer laborator, iar sălile de seminar și laboratoarele pentru toate (sălile nu se alocă:
+  de asta se ocupă comisia de orare);
 - tutorii alocați de mână (`obligatorii`) țin măcar o ședință a poziției;
-- fiecare grupă țintă poate ajunge la cel puțin un tutoriat al fiecărei materii;
-- un tutor nu e în două locuri deodată;
-- nimic pe „Nu pot” și nimic peste orele obligatorii ale tutorului (orarul grupei lui);
+- un tutor nu e în două locuri deodată; nimic pe „Nu pot” și peste orele obligatorii ale lui;
 - ședințele fixate de responsabil rămân unde sunt.
 
-Penalizări (minimizate): „Nu prefer”, orele târzii, mai multe ședințe în aceeași zi pentru
-același tutor, ședințele în plus ale aceluiași tutor (munca se împarte), suprapunerea cu orele
-grupelor țintă (ponderată după numărul de studenți) și grupele care n-au un tutoriat ținut de un
-tutore din seria lor (Seria 23 → Seria 13). Preferința de serie e cea mai ușoară: se renunță la
-ea înainte să rămână studenți fără tutoriat.
+Penalizări (minimizate), de la cea mai grea: tutorii nefolosiți (cât mai mulți tutori repartizați,
+întâi cei care mai au nevoie de ore de practică), „Nu prefer”, ședințele în plus ale aceluiași
+tutor (nu un tutore la șapte materii), prietenii care au cerut să țină împreună și nu țin,
+suprapunerea cu orele grupelor țintă (ponderată după studenți), mai multe ședințe în aceeași zi,
+orele târzii și grupele fără un tutore din seria lor (Seria 23 → Seria 13). Prieteniile și seria
+cedează mereu în fața acoperirii, care e hard.
 
-Acoperirea (#30): o grupă țintă e acoperită pentru o poziție dacă măcar o ședință a poziției nu
-se suprapune cu orele ei; suma ponderată (NR_STUDENTI) a grupelor acoperite trebuie să atingă
-pragul poziției și fiecare grupă e acoperită (hard). Fără soluție, o a doua rulare maximizează
-acoperirea și raportează, pe fiecare materie, procentul maxim posibil și grupele care nu încap.
+Fără soluție, o a doua rulare maximizează acoperirea și raportează, pe fiecare materie, procentul
+maxim posibil și grupele care nu încap; a treia (elastică) spune câte tutoriate încap.
 """
 from __future__ import annotations
 
@@ -41,14 +45,27 @@ class Ponderi:
     nu_prefer: int = 20
     ora_tarzie: int = 5
     zi_aglomerata: int = 8
-    #: Pe student al unei grupe țintă care are oră în slotul ședinței.
+    #: Pe student al unei grupe țintă care are oră în slotul tutoriatului.
     conflict_student: int = 1
-    #: Orele de la care o ședință e „târzie”.
+    #: Orele de la care un tutoriat e „târziu”.
     de_la_ora_tarzie: int = 18
     #: Pe grupă țintă fără un tutoriat ținut de un tutore din seria ei.
     serie_diferita: int = 6
     #: Pe fiecare ședință a unui tutor peste prima (în toată campania).
-    sedinta_in_plus: int = 4
+    sedinta_in_plus: int = 15
+    #: Pe tutor candidat care nu ține niciun tutoriat…
+    tutor_nefolosit: int = 40
+    #: … plus 1 la fiecare `ore_pe_punct` ore de practică de care mai are nevoie (cel mult 10).
+    ore_pe_punct: int = 10
+    #: Pe pereche de prieteni (cerută în formular) care nu țin niciun tutoriat împreună.
+    prieteni_separati: int = 12
+
+
+@dataclass(frozen=True)
+class Sali:
+    """Sălile libere toată săptămâna într-un slot: de seminar (fără laboratoare) și laboratoare."""
+    seminar: int
+    laborator: int
 
 
 @dataclass(frozen=True)
@@ -73,6 +90,8 @@ class Pozitie:
     prag: int | None = None
     #: Tutorii alocați de mână: țin măcar o ședință.
     obligatorii: tuple[int, ...] = ()
+    #: Tutorii care au nevoie de laborator pentru această materie (restul: sală de seminar).
+    laborator: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -85,6 +104,10 @@ class Tutor:
     ocupat: frozenset[Slot] = frozenset()
     #: Cheia seriei tutorului („INFO|3” pentru Seria 23).
     serie: str | None = None
+    #: De câte ore de practică mai are nevoie.
+    ore_practica: int = 0
+    #: Tutorii cu care a cerut să țină tutoriatul.
+    prieteni: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -103,6 +126,9 @@ class Instanta:
     tutori: dict[int, Tutor]
     fixate: list[Sedinta] = field(default_factory=list)
     ponderi: Ponderi = field(default_factory=Ponderi)
+    #: Sălile libere pe slot; None = necunoscute (fără constrângerea de săli).
+    sali: dict[Slot, Sali] | None = None
+    max_tutori: int = 3
 
 
 @dataclass
@@ -128,18 +154,44 @@ class Rezultat:
     mesaj: str | None = None
 
 
-def cost_sedinta(inst: Instanta, p: Pozitie, t: Tutor, zi: str, slot: int) -> int:
-    """Penalizarea unei ședințe, fără termenul de zi aglomerată."""
+def tutoriate(sedinte: list[Sedinta]) -> dict[tuple[int, str, int], list[int]]:
+    """Tutoriatele unui set de ședințe: (poziție, zi, slot) → tutorii lui."""
+    rez: dict[tuple[int, str, int], list[int]] = defaultdict(list)
+    for s in sedinte:
+        if s.id_tutor not in rez[(s.id_pozitie, s.zi, s.slot)]:
+            rez[(s.id_pozitie, s.zi, s.slot)].append(s.id_tutor)
+    return dict(rez)
+
+
+def tip_sala(p: Pozitie | None, tutori: list[int]) -> str:
+    """Laborator dacă măcar un tutor are nevoie de el pentru materie; altfel sală de seminar."""
+    return "laborator" if p is not None and any(t in p.laborator for t in tutori) else "seminar"
+
+
+def cost_tutoriat(inst: Instanta, p: Pozitie, zi: str, slot: int) -> int:
+    """Penalizarea locului unui tutoriat: ora târzie și studenții țintă care au oră atunci."""
     w = inst.ponderi
-    cost = w.nu_prefer if (zi, slot) in t.nu_prefer else 0
-    if slot >= w.de_la_ora_tarzie:
-        cost += w.ora_tarzie
-    cost += w.conflict_student * sum(g.studenti for g in p.grupe if (zi, slot) in g.ocupat)
-    return cost
+    cost = w.ora_tarzie if slot >= w.de_la_ora_tarzie else 0
+    return cost + w.conflict_student * sum(g.studenti for g in p.grupe if (zi, slot) in g.ocupat)
+
+
+def pondere_nefolosit(inst: Instanta, t: Tutor) -> int:
+    w = inst.ponderi
+    return w.tutor_nefolosit + min(10, max(0, t.ore_practica) // max(1, w.ore_pe_punct))
+
+
+def perechi_prieteni(inst: Instanta) -> list[tuple[int, int]]:
+    """Perechile (cerute de măcar unul dintre ei) de tutori din instanță, fiecare o dată."""
+    rez = set()
+    for t in inst.tutori.values():
+        for f in t.prieteni:
+            if f in inst.tutori and f != t.id:
+                rez.add((min(t.id, f), max(t.id, f)))
+    return sorted(rez)
 
 
 def acoperire_pozitie(p: Pozitie, sedinte: list[Sedinta]) -> Acoperire:
-    """Ce parte din studenții grupelor țintă pot ajunge la măcar o ședință (una care nu se
+    """Ce parte din studenții grupelor țintă pot ajunge la măcar un tutoriat (unul care nu se
     suprapune cu orele grupei lor), ponderat cu numărul de studenți."""
     sloturi = {(s.zi, s.slot) for s in sedinte if s.id_pozitie == p.id}
     total = sum(g.studenti for g in p.grupe)
@@ -147,24 +199,6 @@ def acoperire_pozitie(p: Pozitie, sedinte: list[Sedinta]) -> Acoperire:
     acoperiti = total - sum(g.studenti for g in neacoperite)
     procent = 100.0 * acoperiti / total if total else 100.0
     return Acoperire(p.id, p.materie, p.nr_tutoriate, p.prag, round(procent, 1), [g.nume for g in neacoperite])
-
-
-def evalueaza(inst: Instanta, sedinte: list[Sedinta]) -> int:
-    """Penalizarea totală a unui set de ședințe (și pentru ajustările manuale)."""
-    pozitii = {p.id: p for p in inst.pozitii}
-    total = sum(
-        cost_sedinta(inst, pozitii[s.id_pozitie], inst.tutori[s.id_tutor], s.zi, s.slot)
-        for s in sedinte if s.id_pozitie in pozitii and s.id_tutor in inst.tutori
-    )
-    pe_zi: dict[tuple[int, str], int] = defaultdict(int)
-    pe_tutor: dict[int, int] = defaultdict(int)
-    for s in sedinte:
-        pe_zi[(s.id_tutor, s.zi)] += 1
-        pe_tutor[s.id_tutor] += 1
-    w = inst.ponderi
-    total += w.zi_aglomerata * sum(max(0, n - 1) for n in pe_zi.values())
-    total += w.sedinta_in_plus * sum(max(0, n - 1) for n in pe_tutor.values())
-    return total + w.serie_diferita * sum(len(potriviri_serie(inst, p, sedinte)[1]) for p in inst.pozitii)
 
 
 def potriviri_serie(inst: Instanta, p: Pozitie, sedinte: list[Sedinta]) -> tuple[list[str], list[str]]:
@@ -180,6 +214,29 @@ def potriviri_serie(inst: Instanta, p: Pozitie, sedinte: list[Sedinta]) -> tuple
     return cu, fara
 
 
+def evalueaza(inst: Instanta, sedinte: list[Sedinta]) -> int:
+    """Penalizarea totală a unui set de ședințe (aceeași funcție obiectiv ca a solverului)."""
+    pozitii, w = {p.id: p for p in inst.pozitii}, inst.ponderi
+    total = sum(cost_tutoriat(inst, pozitii[pid], z, s) for (pid, z, s) in tutoriate(sedinte) if pid in pozitii)
+    total += sum(w.nu_prefer for x in sedinte if (t := inst.tutori.get(x.id_tutor)) and (x.zi, x.slot) in t.nu_prefer)
+    pe_zi: dict[tuple[int, str], int] = defaultdict(int)
+    pe_tutor: dict[int, int] = defaultdict(int)
+    for x in sedinte:
+        pe_zi[(x.id_tutor, x.zi)] += 1
+        pe_tutor[x.id_tutor] += 1
+    total += w.zi_aglomerata * sum(max(0, n - 1) for n in pe_zi.values())
+    total += w.sedinta_in_plus * sum(max(0, n - 1) for n in pe_tutor.values())
+    total += sum(pondere_nefolosit(inst, t) for t in inst.tutori.values() if t.id not in pe_tutor and _candidat(inst, t.id))
+    impreuna = {frozenset(ts) for ts in tutoriate(sedinte).values()}
+    total += w.prieteni_separati * sum(
+        1 for a, b in perechi_prieteni(inst) if not any(a in g and b in g for g in impreuna))
+    return total + w.serie_diferita * sum(len(potriviri_serie(inst, p, sedinte)[1]) for p in inst.pozitii)
+
+
+def _candidat(inst: Instanta, tid: int) -> bool:
+    return any(tid in p.tutori for p in inst.pozitii)
+
+
 def sloturi_posibile(inst: Instanta, t: Tutor) -> list[Slot]:
     return [(z, s) for z in inst.zile for s in inst.sloturi if (z, s) not in t.nu_pot and (z, s) not in t.ocupat]
 
@@ -188,16 +245,13 @@ def sloturi_posibile(inst: Instanta, t: Tutor) -> list[Slot]:
 class _Model:
     model: cp_model.CpModel
     x: dict[tuple[int, int, str, int], cp_model.IntVar]
+    y: dict[tuple[int, str, int], cp_model.IntVar]
     cost: cp_model.LinearExpr
     acoperit: dict[tuple[int, int], cp_model.IntVar] = field(default_factory=dict)
     nr_plasate: dict[int, cp_model.LinearExpr] = field(default_factory=dict)
 
 
-def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool = True) -> _Model:
-    """Modelul CP-SAT. `elastic` = numărul de ședințe pe poziție devine „cel mult” (pentru
-    raportul unei instanțe fără soluție); `acoperire_hard` = pragurile de acoperire sunt
-    constrângeri (altfel doar variabilele `acoperit`, pentru maximizare)."""
-    m = cp_model.CpModel()
+def _variabile(m: cp_model.CpModel, inst: Instanta) -> tuple[dict, dict]:
     x: dict[tuple[int, int, str, int], cp_model.IntVar] = {}
     fixate = {(f.id_pozitie, f.id_tutor, f.zi, f.slot) for f in inst.fixate}
     for p in inst.pozitii:
@@ -208,63 +262,123 @@ def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool
             posibile = set(sloturi_posibile(inst, t)) | {(z, s) for (pp, tt, z, s) in fixate if (pp, tt) == (p.id, tid)}
             for z, s in sorted(posibile):
                 x[(p.id, tid, z, s)] = m.NewBoolVar(f"x_{p.id}_{tid}_{z}_{s}")
-
-    nr_plasate = {}
-    for p in inst.pozitii:
-        ale_ei = [v for (pid, _, _, _), v in x.items() if pid == p.id]
-        nr_plasate[p.id] = sum(ale_ei)
-        if elastic:
-            m.Add(sum(ale_ei) <= p.nr_tutoriate)
-        else:
-            m.Add(sum(ale_ei) == p.nr_tutoriate)
-        pe_slot: dict[Slot, list] = defaultdict(list)
-        for (pid, _, z, s), v in x.items():
-            if pid == p.id:
-                pe_slot[(z, s)].append(v)
-        for vs in pe_slot.values():
-            if len(vs) > 1:
-                m.Add(sum(vs) <= 1)
-
-    pe_tutor_slot: dict[tuple[int, str, int], list] = defaultdict(list)
-    pe_tutor_zi: dict[tuple[int, str], list] = defaultdict(list)
-    pe_tutor: dict[int, list] = defaultdict(list)
-    for (_, tid, z, s), v in x.items():
-        pe_tutor_slot[(tid, z, s)].append(v)
-        pe_tutor_zi[(tid, z)].append(v)
-        pe_tutor[tid].append(v)
-    for vs in pe_tutor_slot.values():
-        if len(vs) > 1:
-            m.Add(sum(vs) <= 1)
-
+    y = {(pid, z, s): m.NewBoolVar(f"y_{pid}_{z}_{s}") for (pid, _, z, s) in x}
     for cheie in fixate:
         if cheie in x:
             m.Add(x[cheie] == 1)
+    return x, y
 
-    if not elastic:
-        for p in inst.pozitii:
+
+def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool = True) -> _Model:
+    """Modelul CP-SAT. `elastic` = numărul de tutoriate pe poziție devine „cel mult” (pentru
+    raportul unei instanțe fără soluție); `acoperire_hard` = fiecare grupă acoperită și pragurile
+    sunt constrângeri (altfel doar variabilele `acoperit`, pentru maximizare)."""
+    m = cp_model.CpModel()
+    x, y = _variabile(m, inst)
+    pe_tutoriat: dict[tuple[int, str, int], list[tuple[int, cp_model.IntVar]]] = defaultdict(list)
+    for (pid, tid, z, s), v in x.items():
+        pe_tutoriat[(pid, z, s)].append((tid, v))
+        m.Add(v <= y[(pid, z, s)])
+    for k, tvs in pe_tutoriat.items():
+        m.Add(sum(v for _, v in tvs) >= y[k])
+        m.Add(sum(v for _, v in tvs) <= inst.max_tutori * y[k])
+
+    nr_plasate = {}
+    for p in inst.pozitii:
+        ale_ei = [v for (pid, _, _), v in y.items() if pid == p.id]
+        nr_plasate[p.id] = sum(ale_ei)
+        m.Add(sum(ale_ei) <= p.nr_tutoriate) if elastic else m.Add(sum(ale_ei) == p.nr_tutoriate)
+        if not elastic:
             for tid in p.obligatorii:
                 ale_lui = [v for (pid, t, _, _), v in x.items() if pid == p.id and t == tid]
                 if ale_lui:
                     m.Add(sum(ale_lui) >= 1)
 
+    termeni = _termeni_tutori(m, inst, x)
     pozitii = {p.id: p for p in inst.pozitii}
-    termeni = [cost_sedinta(inst, pozitii[pid], inst.tutori[tid], z, s) * v for (pid, tid, z, s), v in x.items()]
+    termeni += [cost_tutoriat(inst, pozitii[pid], z, s) * v for (pid, z, s), v in y.items()]
+    _sali(m, inst, pe_tutoriat, y)
+    termeni += _prieteni(m, inst, x)
+    termeni += _serie(m, inst, x)
+    acoperit = _acoperire(m, inst, y, hard=acoperire_hard and not elastic)
+    return _Model(m, x, y, sum(termeni), acoperit=acoperit, nr_plasate=nr_plasate)
+
+
+def _termeni_tutori(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
+    """Un tutor într-un singur loc; „Nu prefer”, ziua aglomerată, ședințele în plus și tutorii
+    nefolosiți."""
+    w = inst.ponderi
+    pe_tutor_slot: dict[tuple[int, str, int], list] = defaultdict(list)
+    pe_tutor_zi: dict[tuple[int, str], list] = defaultdict(list)
+    pe_tutor: dict[int, list] = defaultdict(list)
+    termeni = []
+    for (_, tid, z, s), v in x.items():
+        pe_tutor_slot[(tid, z, s)].append(v)
+        pe_tutor_zi[(tid, z)].append(v)
+        pe_tutor[tid].append(v)
+        if (z, s) in inst.tutori[tid].nu_prefer:
+            termeni.append(w.nu_prefer * v)
+    for vs in pe_tutor_slot.values():
+        if len(vs) > 1:
+            m.Add(sum(vs) <= 1)
     for (tid, z), vs in pe_tutor_zi.items():
         if len(vs) > 1:
             surplus = m.NewIntVar(0, len(vs), f"zi_{tid}_{z}")
             m.Add(surplus >= sum(vs) - 1)
-            termeni.append(inst.ponderi.zi_aglomerata * surplus)
+            termeni.append(w.zi_aglomerata * surplus)
     for tid, vs in pe_tutor.items():
+        folosit = m.NewBoolVar(f"folosit_{tid}")
+        m.Add(folosit <= sum(vs))
+        termeni.append(pondere_nefolosit(inst, inst.tutori[tid]) * (1 - folosit))
         if len(vs) > 1:
             in_plus = m.NewIntVar(0, len(vs), f"plus_{tid}")
             m.Add(in_plus >= sum(vs) - 1)
-            termeni.append(inst.ponderi.sedinta_in_plus * in_plus)
-    termeni += _serie(m, inst, x)
-    acoperit = _acoperire(m, inst, x, hard=acoperire_hard and not elastic)
-    return _Model(m, x, sum(termeni), acoperit=acoperit, nr_plasate=nr_plasate)
+            termeni.append(w.sedinta_in_plus * in_plus)
+    # candidații fără niciun slot posibil rămân nefolosiți: penalizare constantă, ca în `evalueaza`
+    termeni += [pondere_nefolosit(inst, t) for t in inst.tutori.values() if t.id not in pe_tutor and _candidat(inst, t.id)]
+    return termeni
 
 
-def _serie(m: cp_model.CpModel, inst: Instanta, x: dict[tuple[int, int, str, int], cp_model.IntVar]) -> list:
+def _sali(m: cp_model.CpModel, inst: Instanta, pe_tutoriat: dict, y: dict) -> None:
+    """În fiecare slot: tutoriatele cu laborator ≤ laboratoarele libere, toate ≤ sălile libere."""
+    if inst.sali is None:
+        return
+    pozitii = {p.id: p for p in inst.pozitii}
+    pe_slot: dict[Slot, list] = defaultdict(list)
+    lab_pe_slot: dict[Slot, list] = defaultdict(list)
+    for (pid, z, s), v in y.items():
+        pe_slot[(z, s)].append(v)
+        cer_lab = [xv for tid, xv in pe_tutoriat[(pid, z, s)] if tid in pozitii[pid].laborator]
+        if cer_lab:
+            lab = m.NewBoolVar(f"lab_{pid}_{z}_{s}")
+            for xv in cer_lab:
+                m.Add(lab >= xv)
+            lab_pe_slot[(z, s)].append(lab)
+    for slot, vs in pe_slot.items():
+        libere = inst.sali.get(slot, Sali(0, 0))
+        m.Add(sum(vs) <= libere.seminar + libere.laborator)
+        if lab_pe_slot.get(slot):
+            m.Add(sum(lab_pe_slot[slot]) <= libere.laborator)
+
+
+def _prieteni(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
+    """Penalizarea perechilor de prieteni care nu țin niciun tutoriat împreună."""
+    termeni = []
+    for a, b in perechi_prieteni(inst):
+        comune = []
+        for (pid, tid, z, s), va in x.items():
+            if tid == a and (vb := x.get((pid, b, z, s))) is not None:
+                ambii = m.NewBoolVar(f"ambii_{a}_{b}_{pid}_{z}_{s}")
+                m.Add(ambii <= va)
+                m.Add(ambii <= vb)
+                comune.append(ambii)
+        impreuna = m.NewBoolVar(f"prieteni_{a}_{b}")
+        m.Add(impreuna <= sum(comune)) if comune else m.Add(impreuna == 0)
+        termeni.append(inst.ponderi.prieteni_separati * (1 - impreuna))
+    return termeni
+
+
+def _serie(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
     """Penalizarea grupelor fără un tutoriat ținut de un tutore din seria lor: potrivit[g, p] ≤
     ședințele poziției, fără conflict cu grupa, ale tutorilor din aceeași serie."""
     termeni = []
@@ -280,23 +394,20 @@ def _serie(m: cp_model.CpModel, inst: Instanta, x: dict[tuple[int, int, str, int
     return termeni
 
 
-def _acoperire(
-    m: cp_model.CpModel, inst: Instanta, x: dict[tuple[int, int, str, int], cp_model.IntVar], *, hard: bool,
-) -> dict[tuple[int, int], cp_model.IntVar]:
-    """acoperit[grupă, poziție] ≤ suma ședințelor poziției fără conflict cu grupa; cu `hard`,
-    fiecare grupă e acoperită și suma ponderată a grupelor acoperite ≥ pragul × totalul."""
+def _acoperire(m: cp_model.CpModel, inst: Instanta, y: dict, *, hard: bool) -> dict[tuple[int, int], cp_model.IntVar]:
+    """acoperit[grupă, poziție] ≤ tutoriatele poziției fără conflict cu grupa; cu `hard`, fiecare
+    grupă e acoperită și suma ponderată a grupelor acoperite ≥ pragul × totalul."""
     acoperit: dict[tuple[int, int], cp_model.IntVar] = {}
     for p in inst.pozitii:
         if not p.grupe:
             continue
         total = sum(g.studenti for g in p.grupe)
         for g in p.grupe:
-            libere = [v for (pid, _, z, s), v in x.items() if pid == p.id and (z, s) not in g.ocupat]
+            libere = [v for (pid, z, s), v in y.items() if pid == p.id and (z, s) not in g.ocupat]
             a = m.NewBoolVar(f"acoperit_{g.id}_{p.id}")
             m.Add(a <= sum(libere)) if libere else m.Add(a == 0)
             acoperit[(g.id, p.id)] = a
         if hard:
-            # fiecare grupă poate ajunge la cel puțin un tutoriat al materiei
             for g in p.grupe:
                 m.Add(acoperit[(g.id, p.id)] == 1)
             if p.prag is not None:
@@ -307,7 +418,7 @@ def _acoperire(
 def _sedinte(solver: cp_model.CpSolver, mm: _Model) -> list[Sedinta]:
     return sorted(
         (Sedinta(pid, tid, z, s) for (pid, tid, z, s), v in mm.x.items() if solver.Value(v)),
-        key=lambda s: (s.id_pozitie, s.zi, s.slot),
+        key=lambda s: (s.id_pozitie, s.zi, s.slot, s.id_tutor),
     )
 
 
@@ -361,12 +472,12 @@ def planifica(inst: Instanta, *, timp: float = 60.0, anulat: Callable[[], bool] 
 
 
 def _acoperire_maxima(inst: Instanta, timp: float, anulat: Callable[[], bool] | None) -> Rezultat | None:
-    """A doua rulare: aceleași constrângeri, fără praguri; maximizează acoperirea (fiecare
-    poziție cântărește la fel) și raportează procentul maxim posibil. None = nici fără praguri
-    nu există soluție."""
+    """A doua rulare: aceleași constrângeri, fără acoperirea obligatorie; maximizează acoperirea
+    (fiecare poziție cântărește la fel, peste orice altă preferință) și raportează procentul maxim
+    posibil. None = nici așa nu există soluție."""
     mm = _construieste(inst, acoperire_hard=False)
     totaluri = {p.id: sum(g.studenti for g in p.grupe) or 1 for p in inst.pozitii}
-    pondere = {(g.id, p.id): round(10000 * g.studenti / totaluri[p.id]) for p in inst.pozitii for g in p.grupe}
+    pondere = {(g.id, p.id): round(100000 * g.studenti / totaluri[p.id]) for p in inst.pozitii for g in p.grupe}
     mm.model.Maximize(sum(pondere[k] * v for k, v in mm.acoperit.items()) - mm.cost)
     solver, st = _rezolva(mm, timp, anulat)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -383,16 +494,16 @@ def _acoperire_maxima(inst: Instanta, timp: float, anulat: Callable[[], bool] | 
 
 
 def _raport_fara_solutie(inst: Instanta, timp: float, anulat: Callable[[], bool] | None, stare: int) -> Rezultat:
-    """Modul elastic: câte ședințe încap pe fiecare poziție și unde rămân lipsuri."""
+    """Modul elastic: câte tutoriate încap pe fiecare poziție și unde rămân lipsuri."""
     mm = _construieste(inst, elastic=True)
-    mm.model.Maximize(1000 * sum(mm.nr_plasate.values()) - mm.cost)
+    mm.model.Maximize(100000 * sum(mm.nr_plasate.values()) - mm.cost)
     solver, st = _rezolva(mm, timp, anulat)
     sedinte = _sedinte(solver, mm) if st in (cp_model.OPTIMAL, cp_model.FEASIBLE) else []
     lipsuri = []
     for p in inst.pozitii:
-        n = sum(1 for s in sedinte if s.id_pozitie == p.id)
+        n = len({(s.zi, s.slot) for s in sedinte if s.id_pozitie == p.id})
         if n < p.nr_tutoriate:
-            lipsuri.append(f"{p.materie}: {n} din {p.nr_tutoriate} ședințe (tutori sau ore libere insuficiente)")
+            lipsuri.append(f"{p.materie}: {n} din {p.nr_tutoriate} tutoriate (tutori, ore sau săli libere insuficiente)")
     motiv = "timpul s-a terminat fără o soluție" if stare == cp_model.UNKNOWN else "nu există o planificare care să respecte toate constrângerile"
     mesaj = motiv + (": " + "; ".join(lipsuri) if lipsuri else "")
     return Rezultat(False, sedinte, evalueaza(inst, sedinte), [acoperire_pozitie(p, sedinte) for p in inst.pozitii], mesaj)

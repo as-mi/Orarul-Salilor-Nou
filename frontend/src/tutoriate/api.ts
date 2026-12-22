@@ -167,7 +167,26 @@ export type AcoperireMaterie = {
   grupe_neacoperite: string[]
 }
 
-export type RezultatPlanificare = { fezabil: boolean; sedinte: Sedinta[]; penalizare: number; acoperire: AcoperireMaterie[]; mesaj: string | null }
+export type Varianta = { zi: Zi; slot: number }
+/* Un tutoriat al propunerii: ședințele aceleiași poziții din același slot (1–3 tutori). */
+export type TutoriatPropus = {
+  id_pozitie: number
+  materie: string
+  zi: Zi
+  slot: number
+  id_tutori: number[]
+  tutori: string[]
+  tip_sala: TipSala
+  rezerve: Varianta[]
+}
+export type RezultatPlanificare = {
+  fezabil: boolean
+  sedinte: Sedinta[]
+  penalizare: number
+  acoperire: AcoperireMaterie[]
+  mesaj: string | null
+  tutoriate: TutoriatPropus[]
+}
 export type PornireRulare = { id_campanie: number; confirmat?: boolean; limita_secunde?: number; fixate?: SedintaFixata[] }
 
 export type Rulare = {
@@ -182,7 +201,7 @@ export type Rulare = {
 
 export type VerificareMutare = { sedinte: SedintaFixata[] }
 export type Conflict = { id_pozitie: number; id_tutor: number; zi: Zi; slot: number; motiv: string }
-export type RezultatVerificare = { conflicte: Conflict[]; acoperire: AcoperireMaterie[] }
+export type RezultatVerificare = { conflicte: Conflict[]; acoperire: AcoperireMaterie[]; tutoriate: TutoriatPropus[] }
 export type Publicare = { sedinte: SedintaFixata[] }
 export type RezultatPublicare = { publicate: number; campanie: Campanie }
 

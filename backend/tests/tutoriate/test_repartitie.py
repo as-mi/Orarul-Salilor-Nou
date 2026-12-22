@@ -2,7 +2,7 @@
 acoperirea), alocările manuale și împărțirea muncii."""
 from __future__ import annotations
 
-from app.tutoriate.planificare import GrupaTinta, Pozitie, Tutor, planifica, potriviri_serie
+from app.tutoriate.planificare import GrupaTinta, Pozitie, Tutor, planifica, potriviri_serie, tutoriate
 
 from .test_planificare import TOATE, _inst
 
@@ -21,7 +21,8 @@ def test_prefera_tutorii_din_seria_grupei():
     p = Pozitie(1, "ProgAlgo", 2, (23, 24, 99), grupe=grupe)
     inst = _inst([p], tutori)
     r = planifica(inst, timp=10)
-    assert r.fezabil and {s.id_tutor for s in r.sedinte} == {23, 24}
+    # toți trei țin (cât mai mulți tutori), dar fiecare tutoriat are tutorele seriei
+    assert r.fezabil and {s.id_tutor for s in r.sedinte} == {23, 24, 99} and len(tutoriate(r.sedinte)) == 2
     assert potriviri_serie(inst, p, r.sedinte) == (["Seria 13", "Seria 14"], [])
 
 
@@ -41,13 +42,13 @@ def test_doua_tutoriate_trei_serii_se_acopera_toate_grupele():
     tutori = [Tutor(20 + n % 10, f"T{20 + n % 10}", serie=f"INFO|{n % 10}") for n in (13, 14, 15)]
     p = Pozitie(1, "ProgAlgo", 2, tuple(t.id for t in tutori), grupe=grupe)
     r = planifica(_inst([p], tutori), timp=10)
-    assert r.fezabil and len(r.sedinte) == 2 and r.acoperire[0].procent == 100.0
+    assert r.fezabil and len(tutoriate(r.sedinte)) == 2 and r.acoperire[0].procent == 100.0
 
 
 def test_tutorul_alocat_de_mana_tine_macar_o_sedinta():
     p = Pozitie(1, "ProgAlgo", 1, (0, 1), obligatorii=(1,))
     r = planifica(_inst([p], [Tutor(0, "A"), Tutor(1, "B")]), timp=10)
-    assert r.fezabil and [s.id_tutor for s in r.sedinte] == [1]
+    assert r.fezabil and 1 in {s.id_tutor for s in r.sedinte}
 
 
 def test_munca_se_imparte_intre_tutori():
