@@ -8,9 +8,19 @@ re-planificare (re-publicarea înlocuiește doar tutoriatele ei). Sesiunea înch
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 from ..db.vocabular import ANI_CU_TUTORIATE, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE
+
+
+def prieteni_din_json(text: str | None) -> list[str]:
+    """Emailurile prietenilor salvați pe aplicație (JSON); orice altceva → listă goală."""
+    try:
+        r = json.loads(text or "[]")
+    except ValueError:
+        return []
+    return [str(x) for x in r] if isinstance(r, list) else []
 
 
 def max_tutoriate(specializare: str) -> int:

@@ -20,7 +20,7 @@ from ..db.models import (
     PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import accepta_aplicatii, eligibilitate
+from ..domain.tutoriate import accepta_aplicatii, eligibilitate, prieteni_din_json
 from . import schema as s
 from .campanie import descrie_campanie
 from .deps import cont_conectat
@@ -78,11 +78,7 @@ def raspunsuri(a: AplicatieTutoriat) -> dict[str, str | list[str]]:
 
 
 def prieteni(a: AplicatieTutoriat) -> list[str]:
-    try:
-        r = json.loads(a.prieteni or "[]")
-    except ValueError:
-        return []
-    return [str(x) for x in r] if isinstance(r, list) else []
+    return prieteni_din_json(a.prieteni)
 
 
 def contact(a: AplicatieTutoriat) -> dict:

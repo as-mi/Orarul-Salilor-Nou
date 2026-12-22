@@ -16,9 +16,8 @@ from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, serii_lista
+from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, prieteni_din_json, serii_lista
 from . import schema as s
-from .aplicare import prieteni as prieteni_aplicatiei
 from .orar import Ierarhie, Serie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
 from .rezerve import propune
@@ -69,7 +68,7 @@ def _prieteni(db: Session, aplicatii: dict[int, int]) -> dict[int, frozenset[int
         for e in (a.email_contact, u.email if u else None):
             if e:
                 dupa_email[e.strip().lower()] = id_user
-        cereri[id_user] = prieteni_aplicatiei(a)
+        cereri[id_user] = prieteni_din_json(a.prieteni)
     return {uid: frozenset(dupa_email[e] for e in emailuri if dupa_email.get(e, uid) != uid)
             for uid, emailuri in cereri.items()}
 
