@@ -18,6 +18,7 @@ from ..db.interogari import calendar_academic
 from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervarePublic, RezervareSala, Sala, User
 from ..db.vocabular import ROLURI_CALENDAR
 from ..domain.calendar import Profil, Public, rezervare_in_ziua, vede
+from ..voluntari import chei_departamente
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar ASMI"])
 
@@ -56,6 +57,7 @@ def profil_cont(
     profesor = u is not None and u.rol == "profesor"
     baza: dict[str, Any] = {
         "logat": True, "admin": admin, "roluri": roluri,
+        "departamente": chei_departamente(grupe.db, u) if u is not None else frozenset(),
         "student": not profesor and (g is not None or "student" in roluri),
     }
     if g is None or g.an_studiu is None:
@@ -100,6 +102,8 @@ def eticheta_public(tip: str, valoare: str) -> str:
     if tip == "an":
         nivel, _, an = valoare.partition(":")
         return f"{NIVELURI_AN.get(nivel, nivel)} anul {an}"
+    if tip == "dep":
+        return f"Departamentul {valoare}"  # frontendul arată numele și culoarea din lista departamentelor
     return ROLURI_CALENDAR.get(valoare, valoare)
 
 

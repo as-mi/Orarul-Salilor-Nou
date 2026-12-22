@@ -16,6 +16,7 @@ from ..db.models import Eveniment, Ora, RezervarePublic, RezervareSala, Sala
 from ..db.vocabular import ZILE
 from ..domain.calendar import se_suprapun
 from ..public.calendar import publicuri_vizibile
+from ..voluntari import verifica_departamente
 from .deps import cere_admin, utilizator_conectat
 
 router = APIRouter(prefix="/sali-admin", tags=["admin: săli și rezervări"])
@@ -24,7 +25,7 @@ Admin = Annotated[dict[str, Any], Depends(utilizator_conectat)]
 
 
 class PublicIn(BaseModel):
-    tip: Literal["conectati", "studenti", "an", "terminal", "spec", "rol"]
+    tip: Literal["conectati", "studenti", "an", "terminal", "spec", "rol", "dep"]
     valoare: str = Field(default="", max_length=60)
 
 
@@ -34,10 +35,10 @@ def publicuri_valide(public: bool, publicuri: list[PublicIn], ce: str) -> list[t
         return []
     rez: list[tuple[str, str]] = []
     for x in publicuri:
-        cu_valoare = x.tip in ("an", "spec", "rol")
+        cu_valoare = x.tip in ("an", "spec", "rol", "dep")
         v = x.valoare.strip() if cu_valoare else ""
         if cu_valoare and not v:
-            raise HTTPException(422, "alege anul, specializarea sau rolul")
+            raise HTTPException(422, "alege anul, specializarea, rolul sau departamentul")
         if (x.tip, v) not in rez:
             rez.append((x.tip, v))
     if not rez:
@@ -193,6 +194,7 @@ def creeaza_rezervare(body: RezervareIn, admin: Admin, db: Session = Depends(get
     s = valideaza(db, body)
     r = RezervareSala(creata_de=admin.get("nume") or "admin", creata_la=datetime.now())
     publicuri = publicuri_valide(body.public, body.publicuri, "o rezervare privată")
+    verifica_departamente(db, publicuri)
     aplica(db, r, body)
     db.add(r)
     db.flush()
@@ -215,6 +217,7 @@ def modifica_rezervare(rid: int, body: RezervareIn, db: Session = Depends(get_db
         raise HTTPException(409, "rezervarea e a unui eveniment din calendar: modific-o din calendar")
     s = valideaza(db, body)
     publicuri = publicuri_valide(body.public, body.publicuri, "o rezervare privată")
+    verifica_departamente(db, publicuri)
     with db.no_autoflush:
         aplica(db, r, body, exclus=rid)
     return _cu_publicuri(db, r, s, publicuri)

@@ -33,6 +33,7 @@ from ..sso import ROLURI_ADMIN_EXTRA
 from ..domain.calendar import Profil, Public, vede
 from ..domain.ics import IntrareCalendar, scrie_calendar
 from .calendar import evenimente_in, rezervari_ca_evenimente, roluri_cont
+from ..voluntari import chei_departamente
 from .eu import cont_curent
 
 router = APIRouter(prefix="/api/export/calendar-asmi", tags=["export calendar ASMI"])
@@ -68,9 +69,12 @@ def _poate(sesiune: dict[str, Any] | None, v: Varianta) -> bool:
     return bool(sesiune.get("e_admin")) or v.rol in (sesiune.get("roluri_realm") or ())
 
 
-def _profil(v: Varianta) -> Profil:
-    """Cine „se uită” la calendar: un vizitator, sau un cont care are doar rolul variantei."""
-    return Profil() if v.rol is None else Profil(logat=True, roluri=frozenset({v.rol}))
+def _profil(v: Varianta, departamente: frozenset[str] = frozenset()) -> Profil:
+    """Cine „se uită” la calendar: un vizitator, sau un cont care are doar rolul variantei (la
+    voluntari, și departamentele lui: al lui și cele cu training făcut)."""
+    if v.rol is None:
+        return Profil()
+    return Profil(logat=True, roluri=frozenset({v.rol}), departamente=departamente if v.rol == "voluntar" else frozenset())
 
 
 def _loc(e: dict) -> str:
@@ -96,13 +100,13 @@ def _descriere(e: dict, link_app: str) -> str:
     return "\n\n".join(linii)
 
 
-def intrari(db: Session, v: Varianta, azi: date | None = None) -> list[IntrareCalendar]:
+def intrari(db: Session, v: Varianta, azi: date | None = None, departamente: frozenset[str] = frozenset()) -> list[IntrareCalendar]:
     """Evenimentele (și rezervările arătate în calendar) pe care le vede profilul variantei."""
     azi = azi or date.today()
     de, pana = azi - INAPOI, azi + INAINTE
     toate = evenimente_in(db, datetime.combine(de, time.min), datetime.combine(pana, time.max))
     toate += rezervari_ca_evenimente(db, de, pana)
-    profil = _profil(v)
+    profil = _profil(v, departamente)
     frontend = load_config().frontend_url
     domeniu = urlsplit(frontend).hostname or "orar"
     rezultat = []
@@ -123,10 +127,12 @@ def intrari(db: Session, v: Varianta, azi: date | None = None) -> list[IntrareCa
     return rezultat
 
 
-def calendar_ics(db: Session, v: Varianta, continut: Varianta | None = None) -> bytes:
+def calendar_ics(
+    db: Session, v: Varianta, continut: Varianta | None = None, departamente: frozenset[str] = frozenset()
+) -> bytes:
     """Calendarul cu numele variantei `v` și evenimentele variantei `continut` (implicit `v`)."""
     descriere = f"Calendarul Asociației Studenților la Matematică și Informatică: {v.descriere}."
-    return scrie_calendar(v.nume, descriere, intrari(db, continut or v))
+    return scrie_calendar(v.nume, descriere, intrari(db, continut or v, departamente=departamente))
 
 
 def _varianta(c: CerereCalendar, request: Request) -> Varianta:
@@ -151,7 +157,8 @@ def fisier(c: CerereCalendar, request: Request, db: Session = Depends(get_db)) -
     from .export import _raspuns_ics
 
     v = _varianta(c, request)
-    return _raspuns_ics(calendar_ics(db, v), v.nume, atasament=True)
+    departamente = chei_departamente(db, cont_curent(request, db)) if v.rol == "voluntar" else frozenset()
+    return _raspuns_ics(calendar_ics(db, v, departamente=departamente), v.nume, atasament=True)
 
 
 @router.post("/abonament")
@@ -178,6 +185,7 @@ def feed(db: Session, ab: AbonamentCalendar) -> tuple[bytes, str]:
     evenimentele pentru toată lumea (numele rămâne, ca să nu apară un calendar nou)."""
     v = VARIANTE.get(ab.slug, VARIANTE["public"])
     continut = v
+    departamente: frozenset[str] = frozenset()
     if v.rol is not None:
         cont = db.get(User, ab.id_user) if ab.id_user else None
         roluri = roluri_cont(cont) if cont else frozenset()
@@ -185,4 +193,7 @@ def feed(db: Session, ab: AbonamentCalendar) -> tuple[bytes, str]:
         admin = load_config().rol_admin in roluri or any(r in roluri for r in ROLURI_ADMIN_EXTRA)
         if cont is None or (v.rol not in roluri and not admin):
             continut = VARIANTE["public"]
-    return calendar_ics(db, v, continut), v.nume
+        elif v.rol == "voluntar":
+            # departamentul și trainingurile de acum, nu de la abonare
+            departamente = chei_departamente(db, cont)
+    return calendar_ics(db, v, continut, departamente), v.nume

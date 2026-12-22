@@ -32,6 +32,7 @@ from ..public.calendar import (
     roluri_cont,
 )
 from .deps import utilizator_conectat
+from ..voluntari import verifica_departamente
 from .interfata import _citeste_imaginea
 from .sali import PublicIn, conflicte, publicuri_valide
 
@@ -192,6 +193,7 @@ def _normalizeaza(body: EvenimentIn) -> tuple[datetime, datetime, list[tuple[str
 
 def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any]) -> dict:
     a, b, publicuri = _normalizeaza(body)
+    verifica_departamente(db, publicuri)
     tip_loc = body.tip_loc or ("sala" if body.id_sala is not None else "extern" if (body.loc or "").strip() else None)
     if tip_loc is not None and tip_loc not in TIPURI_LOC:
         raise HTTPException(422, "fel de loc necunoscut")

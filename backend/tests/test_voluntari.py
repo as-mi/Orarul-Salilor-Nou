@@ -135,3 +135,66 @@ def test_doar_voluntarii_fara_cddd_isi_aleg_departamentul(client, fa_cookie, db)
     client.cookies.set(COOKIE_NAME, fa_cookie(True, sub="cddd", email="c@asmi.ro", realm=["student", "voluntar", "cddd"]))
     assert client.get("/api/me").json()["alege_departament"] is False
     assert client.put("/api/eu/departament", json={"id_departament": deps["educational"].id}).status_code == 403
+
+
+# ---------------------------------------------------------------- evenimentele pe departamente
+
+
+def _eveniment_dep(client, titlu: str, *chei: str) -> None:
+    from .test_export_calendar_asmi import ZI
+
+    publicuri = [{"tip": "dep", "valoare": c} for c in chei]
+    r = client.post("/api/admin/calendar", json={"titlu": titlu, "inceput": f"{ZI}T18:00", "sfarsit": f"{ZI}T20:00", "public": False, "publicuri": publicuri})
+    assert r.status_code == 200, r.text
+
+
+def _titluri_luna(client) -> set[str]:
+    from .test_export_calendar_asmi import ZI
+
+    return {e["titlu"] for e in client.get(f"/api/calendar?luna={ZI[:7]}").json()["evenimente"]}
+
+
+def test_evenimentul_unui_departament_il_vad_membrii_si_cei_cu_training(client, fa_cookie, db):
+    from app.db.models import VoluntarTraining
+
+    deps = _departamente(db)
+    _eveniment_dep(client, "Ședință Design", "design-pr")
+    _eveniment_dep(client, "Bootcamp Edu și HR", "educational", "human-resources")
+
+    membru = _intra(client, fa_cookie, db, "ana", "ana@asmi.ro")
+    membru.id_departament = deps["design-pr"].id
+    db.commit()
+    instruit = _intra(client, fa_cookie, db, "ion", "ion@asmi.ro")
+    db.add(VoluntarTraining(id_user=instruit.id, id_departament=deps["design-pr"].id))
+    db.commit()
+    _intra(client, fa_cookie, db, "dan", "dan@asmi.ro")  # voluntar fără departament
+
+    _intra(client, fa_cookie, db, "ana", "ana@asmi.ro")
+    assert _titluri_luna(client) >= {"Ședință Design"} and "Bootcamp Edu și HR" not in _titluri_luna(client)
+    _intra(client, fa_cookie, db, "ion", "ion@asmi.ro")
+    assert "Ședință Design" in _titluri_luna(client)
+    _intra(client, fa_cookie, db, "dan", "dan@asmi.ro")
+    assert not _titluri_luna(client) & {"Ședință Design", "Bootcamp Edu și HR"}
+
+    # exportul „Calendar voluntari ASMI” (fișier și abonament) ține cont de departament
+    from .test_export_calendar_asmi import _titluri
+
+    _intra(client, fa_cookie, db, "ion", "ion@asmi.ro")
+    ics = client.post("/api/export/calendar-asmi/fisier", json={"varianta": "voluntari"}).text
+    assert "Ședință Design" in _titluri(ics) and "Bootcamp Edu și HR" not in _titluri(ics)
+    url = client.post("/api/export/calendar-asmi/abonament", json={"varianta": "voluntari"}).json()["url"]
+    client.cookies.clear()
+    cale = url.split("/api/", 1)[1]
+    assert "Ședință Design" in _titluri(client.get(f"/api/{cale}").text)
+    # trainingul retras: la următoarea reîncărcare a feed-ului evenimentul dispare
+    db.query(VoluntarTraining).delete()
+    db.commit()
+    assert "Ședință Design" not in _titluri(client.get(f"/api/{cale}").text)
+
+
+def test_departament_necunoscut_in_public(client, db):
+    _departamente(db)
+    from .test_export_calendar_asmi import ZI
+
+    r = client.post("/api/admin/calendar", json={"titlu": "X", "inceput": f"{ZI}T18:00", "sfarsit": f"{ZI}T20:00", "public": False, "publicuri": [{"tip": "dep", "valoare": "inexistent"}]})
+    assert r.status_code == 422 and "inexistent" in r.text
