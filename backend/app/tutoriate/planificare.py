@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ortools.sat.python import cp_model
 
@@ -454,7 +454,18 @@ def _fixate_imposibile(inst: Instanta) -> list[str]:
 
 
 def planifica(inst: Instanta, *, timp: float = 60.0, anulat: Callable[[], bool] | None = None) -> Rezultat:
-    """Planificarea completă. O instanță fără soluție întoarce un raport, nu o excepție."""
+    """Planificarea completă. O instanță fără soluție întoarce un raport, nu o excepție. Pozițiile
+    fără niciun candidat rămân neplanificate (responsabilul a confirmat) și sunt numite în mesaj."""
+    fara = [p for p in inst.pozitii if not p.tutori]
+    if not fara:
+        return _planifica(inst, timp, anulat)
+    rez = _planifica(replace(inst, pozitii=[p for p in inst.pozitii if p.tutori]), timp, anulat)
+    nota = "fără candidați, neplanificate: " + ", ".join(p.materie for p in fara)
+    return Rezultat(rez.fezabil, rez.sedinte, rez.penalizare, [*rez.acoperire, *(acoperire_pozitie(p, []) for p in fara)],
+                    f"{rez.mesaj}; {nota}" if rez.mesaj else nota)
+
+
+def _planifica(inst: Instanta, timp: float, anulat: Callable[[], bool] | None) -> Rezultat:
     probleme = _fixate_imposibile(inst)
     if probleme:
         return Rezultat(False, [], 0, [acoperire_pozitie(p, []) for p in inst.pozitii], "; ".join(probleme))

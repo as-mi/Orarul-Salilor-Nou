@@ -99,3 +99,12 @@ def test_rezerva_respecta_tutorii_si_salile():
     inst = _inst([Pozitie(1, "ProgAlgo", 1, (1, 2))], [t1, t2], sali=_sali(Joi_14=Sali(0, 0)))
     [prop] = propune(inst, [Sedinta(1, 1, *A), Sedinta(1, 2, *A)])
     assert prop.tutori == (1, 2) and prop.rezerve == ()  # B: Bogdan nu poate; C: nicio sală
+
+
+def test_pozitiile_fara_candidati_raman_neplanificate_fara_sa_blocheze_restul():
+    grupa = GrupaTinta(1, "Grupa 131", 25)
+    pozitii = [Pozitie(1, "ProgAlgo", 1, (1,), grupe=(grupa,)), Pozitie(2, "AlgorithmProgr", 2, (), grupe=(grupa,))]
+    r = planifica(_inst(pozitii, [Tutor(1, "Ana")]), timp=10)
+    assert r.fezabil and len(tutoriate(r.sedinte)) == 1
+    assert "fără candidați, neplanificate: AlgorithmProgr" in r.mesaj
+    assert {a.id_pozitie for a in r.acoperire} == {1, 2}

@@ -70,7 +70,8 @@ def executa(id_rulare: int) -> None:
     stare = "anulata" if anulat() else "terminata"
     _scrie(
         id_rulare, stare=stare, progres=100, terminat_la=_acum(),
-        mesaj=("anulată; " if stare == "anulata" else "") + (rez.mesaj or ("gata" if rez.fezabil else "fără soluție")),
+        # mesajul complet rămâne în rezultat; coloana MESAJ are 500 de caractere
+        mesaj=(("anulată; " if stare == "anulata" else "") + (rez.mesaj or ("gata" if rez.fezabil else "fără soluție")))[:500],
         rezultat=ca_rezultat(inst, rez).model_dump_json(),
     )
 
