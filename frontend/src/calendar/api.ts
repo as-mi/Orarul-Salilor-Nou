@@ -1,8 +1,9 @@
 /* Calendarul ASMI: tipurile răspunsurilor și utilitarele de dată (totul în ora locală,
    datele vin ca „2026-11-26T18:00”, fără fus orar). */
 
-export type Categorie = 'activitate' | 'termen' | 'inscriere' | 'altul' | 'rezervare'
-export type TipPublic = 'conectati' | 'studenti' | 'an' | 'terminal' | 'spec' | 'rol'
+export type Categorie = 'activitate' | 'termen' | 'inscriere' | 'sedinta' | 'iesire' | 'bootcamp' | 'altul' | 'rezervare'
+/* `dep`: voluntarii unui departament (valoare = cheia lui) și cei cu trainingul lui */
+export type TipPublic = 'conectati' | 'studenti' | 'an' | 'terminal' | 'spec' | 'rol' | 'dep'
 export type TipLoc = 'sala' | 'online' | 'extern'
 
 export type PublicEv = { tip: TipPublic; valoare: string; eticheta: string }
@@ -51,6 +52,9 @@ export const CATEGORII: Record<Categorie, { titlu: string; culoare: string }> = 
   activitate: { titlu: 'Activitate', culoare: 'var(--color-accent)' },
   termen: { titlu: 'Termen', culoare: 'var(--color-coral)' },
   inscriere: { titlu: 'Înscriere', culoare: 'var(--color-grass)' },
+  sedinta: { titlu: 'Ședință', culoare: 'var(--color-accent-strong)' },
+  iesire: { titlu: 'Ieșire', culoare: '#fb923c' },
+  bootcamp: { titlu: 'Bootcamp', culoare: '#a78bfa' },
   altul: { titlu: 'Altul', culoare: 'var(--color-ink-muted)' },
   rezervare: { titlu: 'Sală rezervată', culoare: 'var(--color-gold)' },
 }
@@ -150,8 +154,9 @@ export function linkGoogleCalendar(e: Eveniment): string {
 const TIPURI_STUDENTI: TipPublic[] = ['studenti', 'an', 'terminal', 'spec']
 const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} sau ${xs[xs.length - 1]}`)
 
-/* „studenții de la CTI sau INFO, din licență anul 1; Voluntari ASMI” */
-export function rezumatPublicuri(publicuri: PublicEv[]): string {
+/* „studenții de la CTI sau INFO, din licență anul 1; Voluntari ASMI; voluntarii de la Design & PR”
+   (numele departamentelor din lista lor, dacă e dată; altfel cheia) */
+export function rezumatPublicuri(publicuri: PublicEv[], departamente?: { cheie: string; nume: string }[] | null): string {
   const parti: string[] = []
   if (publicuri.some((p) => TIPURI_STUDENTI.includes(p.tip))) {
     const spec = publicuri.filter((p) => p.tip === 'spec').map((p) => p.eticheta)
@@ -159,6 +164,8 @@ export function rezumatPublicuri(publicuri: PublicEv[]): string {
     parti.push(`studenții${spec.length ? ` de la ${lista(spec)}` : ''}${ani.length ? `${spec.length ? ',' : ''} din ${lista(ani)}` : ''}`)
   }
   for (const p of publicuri.filter((x) => x.tip === 'rol')) parti.push(p.eticheta)
+  const dep = publicuri.filter((p) => p.tip === 'dep').map((p) => departamente?.find((d) => d.cheie === p.valoare)?.nume ?? p.valoare)
+  if (dep.length) parti.push(`voluntarii de la ${lista(dep)}`)
   if (publicuri.some((p) => p.tip === 'conectati')) parti.push('toți cei conectați')
   return parti.join('; ')
 }

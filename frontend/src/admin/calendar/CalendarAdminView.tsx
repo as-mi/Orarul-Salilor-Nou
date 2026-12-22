@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ApiError, api, useApi } from '../../lib/http'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
+import { useDepartamente } from '../../lib/departamente'
 import { CATEGORII, azi, lunaCurenta, rezumatPublicuri, type Categorie, type Banner, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
 import { NavLuna } from '../../calendar/CalendarView'
 import { UploadIcon } from '../../components/icons'
@@ -86,6 +87,7 @@ function TitluCuSugestii({ valoare, onScrie, onAlege, cuSugestii }: {
   cuSugestii: boolean
 }) {
   const id = useId()
+  const departamente = useDepartamente()
   const [sugestii, setSugestii] = useState<Eveniment[]>([])
   const [deschis, setDeschis] = useState(false)
   const [activ, setActiv] = useState(-1)
@@ -181,7 +183,7 @@ function TitluCuSugestii({ valoare, onScrie, onAlege, cuSugestii }: {
                   {(e.sala?.nume ?? e.loc) && ` · ${e.sala?.nume ?? e.loc}`}
                 </span>
                 <span className="block truncate text-xs text-ink-muted">
-                  {e.public ? 'toată lumea' : rezumatPublicuri(e.publicuri) || 'doar anumite grupuri'}
+                  {e.public ? 'toată lumea' : rezumatPublicuri(e.publicuri, departamente) || 'doar anumite grupuri'}
                 </span>
               </span>
             </li>

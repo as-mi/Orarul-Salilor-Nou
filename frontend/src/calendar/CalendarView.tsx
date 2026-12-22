@@ -8,6 +8,7 @@ import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
 import { ExportaCalendar } from './ExportaCalendar'
 import { ImportaCalendar } from './ImportaCalendar'
+import { DepartamenteEveniment } from '../components/Departament'
 import { Fereastra } from './Fereastra'
 import { DetaliiEveniment } from './GrilaLuna'
 import { GrilaLuna } from './GrilaLuna'
@@ -186,6 +187,7 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
                 {interval(e)}
                 {locScurt(e) && ` · ${locScurt(e)}`}
               </span>
+              {!e.public && <DepartamenteEveniment publicuri={e.publicuri} />}
             </button>
           </li>
         ))}

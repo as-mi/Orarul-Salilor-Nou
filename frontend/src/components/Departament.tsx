@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Departament } from '../lib/departamente'
+import { useDepartamente, type Departament } from '../lib/departamente'
 import { ChevronIcon } from './icons'
 
 /* Departamentul unui voluntar: o insignă cu pătratul culorii lui (fără benzi colorate pe margini)
@@ -100,5 +100,32 @@ export function AlegeDepartament({ departamente, ales, onAlege, lucreaza = false
         </ul>
       )}
     </div>
+  )
+}
+
+/* Departamentele unui eveniment (publicurile `dep`), ca insigne; `puncte`: doar pătratele culorilor
+   (în grila lunii, unde nu e loc de nume). */
+export function DepartamenteEveniment({ publicuri, puncte = false }: { publicuri: { tip: string; valoare: string }[]; puncte?: boolean }) {
+  const toate = useDepartamente()
+  const ale = publicuri
+    .filter((p) => p.tip === 'dep')
+    .map((p) => toate?.find((d) => d.cheie === p.valoare))
+    .filter((d): d is Departament => !!d)
+  if (ale.length === 0) return null
+  if (puncte)
+    return (
+      <span className="flex shrink-0 gap-0.5" title={ale.map((d) => d.nume).join(', ')}>
+        {ale.map((d) => (
+          <span key={d.id} aria-hidden="true" className="h-2 w-2" style={{ background: d.culoare }} />
+        ))}
+        <span className="sr-only">{ale.map((d) => d.nume).join(', ')}</span>
+      </span>
+    )
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {ale.map((d) => (
+        <InsignaDepartament key={d.id} d={d} mic />
+      ))}
+    </span>
   )
 }

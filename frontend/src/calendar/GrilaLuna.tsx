@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LegendaExtensibila } from '../components/ui'
+import { DepartamenteEveniment } from '../components/Departament'
+import { useDepartamente } from '../lib/departamente'
 import { CalendarIcon, LinkIcon } from '../components/icons'
 import { linkRuta } from '../lib/ruta'
 import {
@@ -275,10 +277,16 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
         <span className="min-w-0 flex-1">
           <span className="block break-words">{e.titlu}</span>
           {locScurt(e) && <span className="block truncate text-sm text-ink-muted">{locScurt(e)}</span>}
+          {!e.public && (
+            <span className="mt-1 block">
+              <DepartamenteEveniment publicuri={e.publicuri} />
+            </span>
+          )}
         </span>
       ) : (
         <span className="min-w-0 flex-1 truncate">{e.titlu}</span>
       )}
+      {!e.public && !mare && <DepartamenteEveniment publicuri={e.publicuri} puncte />}
       {!e.public && (
         <span className="shrink-0 font-mono text-[0.65rem] text-ink-muted" title="Privat">
           ◆
@@ -296,6 +304,7 @@ const BUTON_PRIMAR = `${BUTON_BAZA} bg-accent font-semibold text-void [--px-c:va
 export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; actiuni?: ReactNode; onModifica?: () => void }) {
   const harta = linkHarta(e)
   const [copiat, setCopiat] = useState(false)
+  const departamente = useDepartamente()
   const real = e.rezervare === null
   const copiaza = async () => {
     try {
@@ -311,9 +320,10 @@ export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; act
       {/* doar ce spune ceva: cine îl vede, dacă nu e pentru toată lumea */}
       {!e.public && (
         <p className="text-ink-muted">
-          ◆ Doar pentru: <span className="text-ink">{rezumatPublicuri(e.publicuri) || 'anumite grupuri'}</span>
+          ◆ Doar pentru: <span className="text-ink">{rezumatPublicuri(e.publicuri, departamente) || 'anumite grupuri'}</span>
         </p>
       )}
+      {!e.public && <DepartamenteEveniment publicuri={e.publicuri} />}
       <p className="text-ink">{interval(e)}</p>
       {(e.sala || e.loc || e.tip_loc === 'online') && (
         <p className="text-ink-muted">
