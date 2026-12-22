@@ -66,3 +66,40 @@ def test_stergerea_departamentului_lasa_voluntarul_fara(client, fa_cookie, db):
     db.commit()
     db.expire_all()
     assert db.get(User, u.id).id_departament is None
+
+
+# ---------------------------------------------------------------- departamentele în „Customizează interfața”
+
+DEP = "/api/admin/interfata/departamente"
+
+
+def test_departamente_create_modificate_si_ordonate(client, db):
+    _departamente(db)
+    r = client.post(DEP, json={"nume": "  Relații   externe ", "culoare": "#AABBCC"})
+    assert r.status_code == 201, r.text
+    nou = r.json()
+    assert (nou["cheie"], nou["nume"], nou["culoare"]) == ("relatii-externe", "Relații externe", "#aabbcc")
+
+    # cheia nu se schimbă la redenumire; numele trebuie să rămână unic
+    r = client.put(f"{DEP}/{nou['id']}", json={"nume": "Externe", "culoare": "#112233", "activ": False}).json()
+    assert (r["cheie"], r["nume"], r["activ"]) == ("relatii-externe", "Externe", False)
+    assert client.put(f"{DEP}/{nou['id']}", json={"nume": "design & pr", "culoare": "#112233"}).status_code == 409
+
+    ids = [d["id"] for d in client.get(DEP).json()]
+    ordonate = client.put(f"{DEP}/ordine", json={"ids": ids[::-1]}).json()
+    assert [d["id"] for d in ordonate] == ids[::-1]
+    assert client.put(f"{DEP}/ordine", json={"ids": ids[:2]}).status_code == 422
+
+    publice = client.get("/api/interfata/departamente").json()
+    assert [d["cheie"] for d in publice][0] == "relatii-externe"
+
+
+def test_departament_invalid(client):
+    assert client.post(DEP, json={"nume": "x", "culoare": "red"}).status_code == 422
+    assert client.post(DEP, json={"nume": "   ", "culoare": "#112233"}).status_code == 422
+
+
+def test_departamentele_cer_permisiunea_interfata(client, cookie_student):
+    client.cookies.set(COOKIE_NAME, cookie_student)
+    assert client.get(DEP).status_code == 403
+    assert client.get("/api/interfata/departamente").status_code == 200

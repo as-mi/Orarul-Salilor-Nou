@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db.engine import get_db
 from ..db.models import FisierInterfata
 from ..interfata import teme_pe_zi
+from ..voluntari import departamente, descrie_departament
 
 router = APIRouter(prefix="/api/interfata", tags=["interfață"])
 
@@ -19,6 +20,13 @@ def tema_de_azi(response: Response, db: Session = Depends(get_db)) -> dict:
     # se schimbă rar, dar trebuie să se schimbe la miezul nopții: un cache scurt
     response.headers["Cache-Control"] = "public, max-age=300"
     return teme_pe_zi(db, date.today())
+
+
+@router.get("/departamente")
+def lista_departamente(response: Response, db: Session = Depends(get_db)) -> list[dict]:
+    """Departamentele voluntarilor, cu numele și culoarea lor (și cele dezactivate)."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return [descrie_departament(d) for d in departamente(db)]
 
 
 @router.get("/fisier/{fid}")

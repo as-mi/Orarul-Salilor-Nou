@@ -16,9 +16,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
-from ..db.models import FisierInterfata, TemaInterfata
+from ..db.models import Departament, FisierInterfata, TemaInterfata
 from ..db.vocabular import TEME_PREDEFINITE
 from ..interfata import teme_pe_zi, url_fisier
+from ..voluntari import CULOARE, cheie_noua, departamente, descrie_departament
 from .deps import utilizator_conectat
 
 router = APIRouter(prefix="/interfata", tags=["admin: interfață"])
@@ -290,3 +291,76 @@ def sterge_fisier(fid: int, db: Session = Depends(get_db)) -> dict:
     db.delete(f)
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ departamentele voluntarilor
+
+
+class DepartamentIn(BaseModel):
+    nume: str = Field(max_length=60)
+    culoare: str
+    activ: bool = True
+
+    @field_validator("nume")
+    @classmethod
+    def _nume(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("dă-i departamentului un nume")
+        return v
+
+    @field_validator("culoare")
+    @classmethod
+    def _culoare(cls, v: str) -> str:
+        if not CULOARE.fullmatch(v.strip()):
+            raise ValueError("culoarea trebuie să fie de forma #rrggbb")
+        return v.strip().lower()
+
+
+def _nume_liber(db: Session, nume: str, exceptie: int | None = None) -> None:
+    alt = db.scalar(select(Departament.id).where(func.lower(Departament.nume) == nume.lower()))
+    if alt is not None and alt != exceptie:
+        raise HTTPException(409, f"există deja departamentul „{nume}”")
+
+
+@router.get("/departamente")
+def lista_departamente(db: Session = Depends(get_db)) -> list[dict]:
+    return [descrie_departament(d) for d in departamente(db)]
+
+
+@router.post("/departamente", status_code=201)
+def creeaza_departament(body: DepartamentIn, db: Session = Depends(get_db)) -> dict:
+    _nume_liber(db, body.nume)
+    ultima = db.scalar(select(func.max(Departament.ordine))) or 0
+    d = Departament(cheie=cheie_noua(db, body.nume), nume=body.nume, culoare=body.culoare, activ=body.activ, ordine=ultima + 1)
+    db.add(d)
+    db.commit()
+    return descrie_departament(d)
+
+
+class OrdineIn(BaseModel):
+    ids: list[int]
+
+
+# înaintea lui /departamente/{did}, ca „ordine” să nu fie luat drept id
+@router.put("/departamente/ordine")
+def ordoneaza_departamente(body: OrdineIn, db: Session = Depends(get_db)) -> list[dict]:
+    toate = {d.id: d for d in departamente(db)}
+    if sorted(body.ids) != sorted(toate):
+        raise HTTPException(422, "lista nu cuprinde exact departamentele existente")
+    for i, did in enumerate(body.ids):
+        toate[did].ordine = i
+    db.commit()
+    return [descrie_departament(d) for d in departamente(db)]
+
+
+@router.put("/departamente/{did}")
+def modifica_departament(did: int, body: DepartamentIn, db: Session = Depends(get_db)) -> dict:
+    d = db.get(Departament, did)
+    if d is None:
+        raise HTTPException(404, "departamentul nu există")
+    _nume_liber(db, body.nume, exceptie=did)
+    # cheia rămâne: e în CSV-uri și în publicul evenimentelor
+    d.nume, d.culoare, d.activ = body.nume, body.culoare, body.activ
+    db.commit()
+    return descrie_departament(d)
