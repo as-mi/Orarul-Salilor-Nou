@@ -17,8 +17,9 @@ from ..auth import utilizator_curent
 from ..conturi import asigura_cont, profesorul_contului
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
-from ..db.models import Grupa, Profesor, User
+from ..db.models import Departament, Grupa, Profesor, User
 from ..domain.transfer import propune_transfer
+from ..voluntari import isi_alege_departamentul
 
 router = APIRouter(prefix="/api/eu", tags=["orarul meu"])
 
@@ -149,3 +150,23 @@ def alege_grupa(body: AlegereGrupa, u: User = Depends(cont_curent), db: Session 
     u.id_grupa, u.semigrupa = g.id_grupa, body.semigrupa or None
     db.commit()
     return grupa_mea(u, db)
+
+
+class AlegereDepartament(BaseModel):
+    id_departament: int | None = None
+
+
+@router.put("/departament")
+def alege_departamentul(
+    body: AlegereDepartament, request: Request, u: User = Depends(cont_curent), db: Session = Depends(get_db)
+) -> dict:
+    """Voluntarul își alege departamentul (sau niciunul); CDDD și ceilalți nu au unul."""
+    if not isi_alege_departamentul(utilizator_curent(request) or {}, u):
+        raise HTTPException(403, "doar voluntarii își aleg departamentul")
+    if body.id_departament is not None:
+        d = db.get(Departament, body.id_departament)
+        if d is None or not d.activ:
+            raise HTTPException(422, "departamentul nu există sau nu mai e activ")
+    u.id_departament = body.id_departament
+    db.commit()
+    return {"departament": u.id_departament}

@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { UserInfo } from '../lib/api'
 import { api, useApi } from '../lib/http'
 import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
+import { AlegeDepartament, InsignaDepartament } from '../components/Departament'
+import { useDepartamente } from '../lib/departamente'
 import type { Optiuni, RaspunsGrupaMea } from './api'
 import { CampuriGrupa, Formular, Select, useAlegereGrupa } from './Cautare'
 import { OrarView } from './OrarView'
@@ -13,6 +15,21 @@ export function OrarulMeuView({ user, loading }: { user: UserInfo | null; loadin
   const { data, setData, eroare } = useApi<RaspunsGrupaMea>(user ? '/api/eu/grupa' : null)
   const [alege, setAlege] = useState(false)
   const [eroareSalvare, setEroareSalvare] = useState<string | null>(null)
+  const departamente = useDepartamente()
+  const [departament, setDepartament] = useState<number | null>(user?.departament ?? null)
+  const [salveazaDep, setSalveazaDep] = useState(false)
+  useEffect(() => setDepartament(user?.departament ?? null), [user?.departament])
+  const alegeDepartament = (id: number | null) => {
+    setSalveazaDep(true)
+    api
+      .put<{ departament: number | null }>('/api/eu/departament', { id_departament: id })
+      .then((r) => {
+        setDepartament(r.departament)
+        setEroareSalvare(null)
+      })
+      .catch((e: Error) => setEroareSalvare(e.message))
+      .finally(() => setSalveazaDep(false))
+  }
 
   const salveaza = (slug: string | null, semigrupa: string | null) =>
     api
@@ -116,6 +133,19 @@ export function OrarulMeuView({ user, loading }: { user: UserInfo | null; loadin
       <button type="button" onClick={() => setAlege(true)} className="text-accent underline decoration-dotted underline-offset-4 hover:text-gold">
         schimbă grupa
       </button>
+      {user?.alege_departament && departamente && departamente.length > 0 && (
+        /* voluntarii: departamentul lor (îl schimbă de aici) și trainingurile bifate de admin */
+        <span className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <AlegeDepartament departamente={departamente} ales={departament} onAlege={alegeDepartament} lucreaza={salveazaDep} />
+          {departamente
+            .filter((d) => user.traininguri.includes(d.id) && d.id !== departament)
+            .map((d) => (
+              <span key={d.id} title="Ai făcut trainingul acestui departament">
+                <InsignaDepartament d={d} mic />
+              </span>
+            ))}
+        </span>
+      )}
       {eroareSalvare && <span className="text-coral">{eroareSalvare}</span>}
     </div>
   )

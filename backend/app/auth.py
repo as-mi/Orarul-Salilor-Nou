@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .config import Config, load_config
 from .conturi import asigura_cont, profesorul_contului
+from .voluntari import isi_alege_departamentul, traininguri
 from .db.engine import get_db
 from .permisiuni import drepturi
 from .sso import EroareSso, furnizor, userinfo_din_token
@@ -152,4 +153,8 @@ def me(request: Request, db: Session = Depends(get_db)):
         "profesor": {"id": prof.id_profesor, "nume": prof.nume} if prof else None,
         "permisiuni": sorted(d.permisiuni),
         "are_panou": d.are_panou,
+        # voluntarii: departamentul lor și trainingurile făcute la alte departamente (id-uri)
+        "departament": cont.id_departament,
+        "traininguri": traininguri(db, cont.id),
+        "alege_departament": isi_alege_departamentul(user, cont),
     }

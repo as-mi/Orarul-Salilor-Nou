@@ -103,3 +103,35 @@ def test_departamentele_cer_permisiunea_interfata(client, cookie_student):
     client.cookies.set(COOKIE_NAME, cookie_student)
     assert client.get(DEP).status_code == 403
     assert client.get("/api/interfata/departamente").status_code == 200
+
+
+# ---------------------------------------------------------------- alegerea din „Orarul meu”
+
+
+def test_voluntarul_isi_alege_departamentul(client, fa_cookie, db):
+    deps = _departamente(db)
+    _intra(client, fa_cookie, db, "ana", "ana@asmi.ro")
+    me = client.get("/api/me").json()
+    assert (me["alege_departament"], me["departament"], me["traininguri"]) == (True, None, [])
+    assert client.put("/api/eu/departament", json={"id_departament": deps["educational"].id}).status_code == 200
+    assert client.get("/api/me").json()["departament"] == deps["educational"].id
+    assert client.put("/api/eu/departament", json={"id_departament": None}).json() == {"departament": None}
+
+
+def test_departament_oprit_sau_inexistent(client, fa_cookie, db):
+    deps = _departamente(db)
+    deps["design-pr"].activ = False
+    db.commit()
+    _intra(client, fa_cookie, db, "ana", "ana@asmi.ro")
+    assert client.put("/api/eu/departament", json={"id_departament": deps["design-pr"].id}).status_code == 422
+    assert client.put("/api/eu/departament", json={"id_departament": 9999}).status_code == 422
+
+
+def test_doar_voluntarii_fara_cddd_isi_aleg_departamentul(client, fa_cookie, db):
+    deps = _departamente(db)
+    client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="stud", email="s@x.ro", realm=["student"]))
+    assert client.get("/api/me").json()["alege_departament"] is False
+    assert client.put("/api/eu/departament", json={"id_departament": deps["educational"].id}).status_code == 403
+    client.cookies.set(COOKIE_NAME, fa_cookie(True, sub="cddd", email="c@asmi.ro", realm=["student", "voluntar", "cddd"]))
+    assert client.get("/api/me").json()["alege_departament"] is False
+    assert client.put("/api/eu/departament", json={"id_departament": deps["educational"].id}).status_code == 403
