@@ -13,6 +13,7 @@ from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
 from ..db.models import (
     CitireWeb,
+    DepartamentPresetat,
     Eveniment,
     Grupa,
     Materie,
@@ -27,9 +28,11 @@ from ..db.models import (
 from ..domain.calendar import rezervare_in_ziua
 from ..interfata import teme_pe_zi
 from ..permisiuni import drepturi
+from ..voluntari import departamente
 from .deps import Sesiune, utilizator_conectat
 from .sesizari import numar_noi
 from .structura import termene
+from .voluntari import e_voluntar
 
 router = APIRouter(tags=["admin: overview"])
 
@@ -106,6 +109,22 @@ def _calendar(db: Session, acum: datetime) -> dict[str, Any]:
             }
             for e in urmatoare
         ],
+    }
+
+
+def _voluntari(db: Session) -> dict[str, Any]:
+    """Câți voluntari are fiecare departament (în ordinea lor), câți n-au încă unul și câte
+    presetări din import așteaptă prima conectare."""
+    pe_dep = dict(db.execute(select(User.id_departament, func.count()).where(e_voluntar()).group_by(User.id_departament)).all())
+    return {
+        "total": sum(pe_dep.values()),
+        "fara": pe_dep.get(None, 0),
+        "departamente": [
+            {"id": d.id, "nume": d.nume, "culoare": d.culoare, "n": pe_dep.get(d.id, 0)}
+            for d in departamente(db)
+            if d.activ or pe_dep.get(d.id)
+        ],
+        "presetate": db.scalar(select(func.count()).select_from(DepartamentPresetat)) or 0,
     }
 
 
@@ -191,6 +210,7 @@ def overview(sesiune: Sesiune = Depends(utilizator_conectat), db: Session = Depe
         "sali": _sali(db, azi) if d.poate("evenimente") else None,
         "structura": {"termene": termene(db, azi)} if d.poate("structura") else None,
         "calendar": _calendar(db, acum) if d.poate("evenimente") else None,
+        "voluntari": _voluntari(db) if d.poate("voluntari") else None,
         "utilizatori": _utilizatori(db) if d.poate("utilizatori") else None,
         "interfata": _interfata(db, azi) if d.poate("interfata") else None,
         "incarcare": _incarcare(db) if d.poate("incarcare") else None,

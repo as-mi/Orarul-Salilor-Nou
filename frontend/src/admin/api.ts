@@ -45,6 +45,14 @@ export type Overview = {
     urmatoare: { id: number; titlu: string; inceput: string; toata_ziua: boolean; fara_sfarsit: boolean; public: boolean }[]
   } | null
   utilizatori: { total: number; pe_rol: Partial<Record<'student' | 'voluntar' | 'profesor' | 'admin', number>> } | null
+  voluntari: {
+    total: number
+    /* fără departament încă */
+    fara: number
+    departamente: { id: number; nume: string; culoare: string; n: number }[]
+    /* emailuri din import fără cont încă: primesc departamentul la prima conectare */
+    presetate: number
+  } | null
   interfata: {
     fundal: string | null
     footer: string | null

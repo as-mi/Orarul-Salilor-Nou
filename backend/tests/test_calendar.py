@@ -433,3 +433,58 @@ def test_banner_eveniment(client, date_baza):
     assert sterge_bannere_nefolosite(date_baza, acum=datetime.now() + timedelta(days=2)) == 1
     date_baza.commit()
     assert client.get(b["url"]).status_code == 404
+
+
+def test_structura_anului_apare_in_calendar(client, db):
+    from app.db.models import StructuraAn
+
+    db.add_all([
+        StructuraAn(an_univ="2026-2027", fel="vacanta", semestru=1, nume="Vacanța de iarnă", data_inceput=date(2026, 12, 24), data_sfarsit=date(2027, 1, 10)),
+        StructuraAn(an_univ="2026-2027", fel="liber", semestru=1, nume="Ziua Națională a României", data_inceput=date(2026, 12, 1), data_sfarsit=date(2026, 12, 1)),
+        StructuraAn(an_univ="2026-2027", fel="didactica", semestru=1, nume="Activitate didactică", data_inceput=date(2026, 10, 1), data_sfarsit=date(2026, 12, 23)),
+        StructuraAn(an_univ="2026-2027", fel="sesiune", semestru=2, nume="Sesiune de examene, sem. II", data_inceput=date(2027, 5, 24), data_sfarsit=date(2027, 6, 13), pentru="terminali"),
+    ])
+    db.commit()
+    client.cookies.clear()  # publice: le vede și un vizitator
+    dec = {e["titlu"]: e for e in client.get("/api/calendar?luna=2026-12").json()["evenimente"] if e.get("structura")}
+    assert set(dec) == {"Vacanța de iarnă", "Ziua Națională a României"}  # fără activitatea didactică
+    v = dec["Vacanța de iarnă"]
+    assert v["toata_ziua"] and v["categorie"] == "academic" and v["public"] and v["sfarsit"] == "2027-01-10T23:59"
+    iun = [e["titlu"] for e in client.get("/api/calendar?luna=2027-06").json()["evenimente"] if e.get("structura")]
+    assert iun == ["Sesiune de examene, sem. II (anii terminali)"]
+    ics = client.post("/api/export/calendar-asmi/fisier", json={}).text
+    assert "Vacanța de iarnă" in ics or "Vacan" in ics
+
+
+def test_culoare_si_repetare_anuala(client, date_baza):
+    r = client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Ziua ASMI", inceput="2026-11-20T18:00", sfarsit="2026-11-20T20:00", culoare="#FF8800", repeta_anual=True,
+    ))
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert e["culoare"] == "#ff8800" and e["repeta_anual"] and "an_repetare" not in e
+    # apare și în anii de după, cu datele mutate și linkul spre original; nu și înainte
+    for an in (2027, 2030):
+        x = [x for x in client.get(f"/api/calendar?luna={an}-11").json()["evenimente"] if x["id"] == e["id"]]
+        assert len(x) == 1 and x[0]["inceput"] == f"{an}-11-20T18:00" and x[0]["an_repetare"] == an
+        assert x[0]["inceput_original"] == "2026-11-20T18:00"
+    assert not [x for x in client.get("/api/calendar?luna=2025-11").json()["evenimente"] if x["id"] == e["id"]]
+    # o singură dată în luna originală
+    assert [x.get("an_repetare") for x in client.get("/api/calendar?luna=2026-11").json()["evenimente"] if x["id"] == e["id"]] == [None]
+    # culoare greșită; sală + anual
+    assert client.post("/api/admin/calendar", json=_eveniment(culoare="rosu")).status_code == 422
+    # fără culoare: înapoi la culoarea categoriei
+    r = client.put(f"/api/admin/calendar/{e['id']}", json=_eveniment(titlu="Ziua ASMI", inceput="2026-11-20T18:00", sfarsit="2026-11-20T20:00"))
+    assert r.json()["culoare"] is None and not r.json()["repeta_anual"]
+    assert not [x for x in client.get("/api/calendar?luna=2027-11").json()["evenimente"] if x["id"] == e["id"]]
+
+
+def test_anual_fara_sala_si_29_februarie(client, date_baza):
+    s = _id_sala(date_baza, "S.101")
+    r = client.post("/api/admin/calendar", json=_eveniment(inceput="2027-03-03T10:00", sfarsit="2027-03-03T12:00", id_sala=s, repeta_anual=True))
+    assert r.status_code == 422 and "anual" in r.json()["detail"]
+    e = client.post("/api/admin/calendar", json=_eveniment(
+        titlu="Bisect", inceput="2028-02-29T00:00", sfarsit="2028-02-29T23:59", toata_ziua=True, repeta_anual=True,
+    )).json()
+    assert not [x for x in client.get("/api/calendar?luna=2029-02").json()["evenimente"] if x["id"] == e["id"]]
+    assert [x["inceput"] for x in client.get("/api/calendar?luna=2032-02").json()["evenimente"] if x["id"] == e["id"]] == ["2032-02-29T00:00"]

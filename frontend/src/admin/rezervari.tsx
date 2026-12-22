@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/http'
 import { Buton, INPUT, Mesaj } from './ui'
 import { cuNumar, rezumatPublicuri, type TipPublic } from '../calendar/api'
+import { useDepartamente, type Departament } from '../lib/departamente'
+
+const ROL_VOLUNTAR = 'voluntar'
 
 /* Piese comune pentru panourile „Săli și rezervări” și „Calendar ASMI”:
    căutarea unei săli libere într-un interval și alegerea grupurilor care văd ceva. */
@@ -143,7 +146,7 @@ export function AlegeSala({ id, nume, cerere, onAlege }: {
 const TIPURI_STUDENTI: TipPublic[] = ['studenti', 'an', 'terminal', 'spec']
 
 /* Rezumatul publicurilor alese, cu etichetele din opțiunile formularului. */
-export function rezumatPublic(publicuri: Public[], o: OptiuniPublic): string {
+export function rezumatPublic(publicuri: Public[], o: OptiuniPublic, departamente?: Departament[] | null): string {
   const eticheta = (p: Public) =>
     p.tip === 'an'
       ? (o.ani.find((a) => a.valoare === p.valoare)?.eticheta ?? p.valoare)
@@ -154,7 +157,7 @@ export function rezumatPublic(publicuri: Public[], o: OptiuniPublic): string {
           : p.tip === 'terminal'
             ? 'An terminal'
             : ''
-  return rezumatPublicuri(publicuri.map((p) => ({ ...p, eticheta: eticheta(p) })))
+  return rezumatPublicuri(publicuri.map((p) => ({ ...p, eticheta: eticheta(p) })), departamente)
 }
 
 type Acoperire = { conturi: number; total: number; fara_grupa: number }
@@ -200,6 +203,7 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
 }) {
   const [rolNou, setRolNou] = useState('')
   const acoperire = useAcoperire(estePublic, publicuri)
+  const departamente = useDepartamente()
   const are = (p: Public) => publicuri.some((x) => x.tip === p.tip && x.valoare === p.valoare)
   const comuta = (p: Public) =>
     onPublicuri(are(p) ? publicuri.filter((x) => !(x.tip === p.tip && x.valoare === p.valoare)) : [...publicuri, p])
@@ -209,10 +213,11 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
     const rest = are(p) ? publicuri.filter((x) => !(x.tip === p.tip && x.valoare === p.valoare)) : [...publicuri, p]
     onPublicuri(rest.some((x) => x.tip === 'studenti') ? rest : [...rest, { tip: 'studenti', valoare: '' }])
   }
+  // „voluntar” stă la „Voluntari”, lângă departamente
   const roluriAfisate = [
-    ...o.roluri,
+    ...o.roluri.filter((r) => r.valoare !== ROL_VOLUNTAR),
     ...publicuri
-      .filter((p) => p.tip === 'rol' && !o.roluri.some((r) => r.valoare === p.valoare))
+      .filter((p) => p.tip === 'rol' && p.valoare !== ROL_VOLUNTAR && !o.roluri.some((r) => r.valoare === p.valoare))
       .map((p) => ({ valoare: p.valoare, eticheta: p.valoare })),
   ]
   const cardRadio = (activ: boolean) =>
@@ -220,7 +225,7 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
   const radio = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
   const ani = publicuri.filter((p) => p.tip === 'an' || p.tip === 'terminal')
   const specializari = publicuri.filter((p) => p.tip === 'spec')
-  const rezumat = rezumatPublic(publicuri, o)
+  const rezumat = rezumatPublic(publicuri, o, departamente)
 
   return (
     <div className="space-y-3">
@@ -275,6 +280,23 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
                 )}
                 <p className="text-xs text-ink-muted">Anul și specializarea se iau din grupa aleasă de student în „Orarul meu”.</p>
               </div>
+            )}
+          </div>
+
+          <div>
+            <Bife
+              titlu="Voluntari"
+              optiuni={[
+                { p: { tip: 'rol', valoare: ROL_VOLUNTAR }, t: 'Toți voluntarii' },
+                ...(departamente ?? [])
+                  .filter((d) => d.activ || are({ tip: 'dep', valoare: d.cheie }))
+                  .map((d) => ({ p: { tip: 'dep' as const, valoare: d.cheie }, t: d.nume, culoare: d.culoare })),
+              ]}
+              are={are}
+              comuta={comuta}
+            />
+            {publicuri.some((p) => p.tip === 'dep') && (
+              <p className="mt-1.5 text-xs text-ink-muted">Pe lângă membrii departamentului, îl văd și voluntarii care i-au făcut trainingul.</p>
             )}
           </div>
 
@@ -336,7 +358,7 @@ export function CinePoateVedea({ public: estePublic, publicuri, onPublic, onPubl
 
 function Bife({ titlu, optiuni, are, comuta }: {
   titlu: string
-  optiuni: { p: Public; t: string }[]
+  optiuni: { p: Public; t: string; culoare?: string }[]
   are: (p: Public) => boolean
   comuta: (p: Public) => void
 }) {
@@ -345,7 +367,7 @@ function Bife({ titlu, optiuni, are, comuta }: {
     <div>
       <div className="mb-1.5 text-xs text-ink-muted">{titlu}</div>
       <div className="flex flex-wrap gap-2">
-        {optiuni.map(({ p, t }) => {
+        {optiuni.map(({ p, t, culoare }) => {
           const on = are(p)
           return (
             <button
@@ -353,10 +375,11 @@ function Bife({ titlu, optiuni, are, comuta }: {
               type="button"
               aria-pressed={on}
               onClick={() => comuta(p)}
-              className={`inline-flex min-h-9 items-center px-3 text-sm ${
+              className={`inline-flex min-h-9 items-center gap-2 px-3 text-sm ${
                 on ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'bg-surface-2 text-ink-muted hover:text-ink'
               }`}
             >
+              {culoare && <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 outline-1 outline-void/40" style={{ background: culoare }} />}
               {t}
             </button>
           )

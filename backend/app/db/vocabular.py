@@ -47,6 +47,7 @@ CHEI_PERMISIUNE = (
     "tutoriate",
     "utilizatori",
     "interfata",
+    "voluntari",
 )
 
 FELURI_SURSA = ("csv", "web")
@@ -110,6 +111,10 @@ CATEGORII_EVENIMENT = {
     "activitate": "Activitate",
     "termen": "Termen",
     "inscriere": "Înscriere",
+    # mai ales pentru voluntari (evenimentele departamentelor)
+    "sedinta": "Ședință",
+    "iesire": "Ieșire",
+    "bootcamp": "Bootcamp",
     "altul": "Altul",
 }
 
@@ -117,7 +122,8 @@ CATEGORII_EVENIMENT = {
 #: (CTI, INFO, …) pentru `spec`, numele rolului Keycloak pentru `rol`, gol pentru `conectati`,
 #: `studenti` și `terminal`. `studenti`, `an`, `terminal` și `spec` formează împreună publicul
 #: „studenți”: anii între ei cu SAU, specializările între ele cu SAU, iar anii cu specializările cu ȘI.
-TIPURI_PUBLIC = ("conectati", "studenti", "an", "terminal", "spec", "rol")
+#: `dep`: voluntarii unui departament (VALOARE = cheia lui), plus cei care i-au făcut trainingul.
+TIPURI_PUBLIC = ("conectati", "studenti", "an", "terminal", "spec", "rol", "dep")
 
 #: Unde se ține un eveniment: o sală a facultății (o rezervă), online, sau în altă parte.
 TIPURI_LOC = {"sala": "Sală a facultății", "online": "Online", "extern": "Altă locație"}

@@ -15,6 +15,7 @@ from .schema import router as schema
 from .sesizari import router as sesizari
 from .structura import router as structura
 from .utilizatori import router as utilizatori
+from .voluntari import router as voluntari
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(cere_panou)])
 
@@ -35,6 +36,7 @@ for r, garda in (
     (sali, cere_permisiune("evenimente")),
     (calendar, cere_permisiune("evenimente")),
     (utilizatori, cere_permisiune("utilizatori")),
+    (voluntari, cere_permisiune("voluntari")),
     (sesizari, cere_permisiune("sesizari")),
     (interfata, cere_permisiune("interfata")),
 ):

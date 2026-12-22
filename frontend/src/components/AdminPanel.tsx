@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { poate, type UserInfo } from '../lib/api'
-import { AlertIcon, CalendarIcon, CheckIcon, ChevronIcon, CloseIcon, DatabaseIcon, GridIcon, LockIcon, PeopleIcon, RoomIcon, SettingsIcon, UploadIcon, WandIcon } from './icons'
+import { AlertIcon, CalendarIcon, CapIcon, CheckIcon, ChevronIcon, CloseIcon, DatabaseIcon, GridIcon, LockIcon, PeopleIcon, RoomIcon, SettingsIcon, UploadIcon, WandIcon } from './icons'
 
-export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'sesizari' | 'interfata'
+export type AdminView = 'overview' | 'incarcare' | 'citire' | 'structura' | 'generator' | 'sali' | 'calendar' | 'schema' | 'users' | 'voluntari' | 'sesizari' | 'interfata'
 
 type NavItem = {
   id: AdminView
@@ -23,6 +23,7 @@ export const ADMIN_NAV: NavItem[] = [
   { id: 'sali', label: 'Săli și rezervări', scurt: 'Săli', icon: <RoomIcon className="h-4 w-4" />, acces: (u) => poate(u, 'evenimente') },
   { id: 'structura', label: 'Structura anului', scurt: 'Structura', icon: <CalendarIcon className="h-4 w-4" />, acces: (u) => poate(u, 'structura') },
   { id: 'calendar', label: 'Calendar ASMI', scurt: 'Calendar', icon: <CalendarIcon className="h-4 w-4" />, acces: (u) => poate(u, 'evenimente') },
+  { id: 'voluntari', label: 'Voluntari', scurt: 'Voluntari', icon: <CapIcon className="h-4 w-4" />, acces: (u) => poate(u, 'voluntari') },
   { id: 'users', label: 'Utilizatori', scurt: 'Utilizatori', icon: <PeopleIcon className="h-4 w-4" />, acces: (u) => poate(u, 'utilizatori') },
   { id: 'interfata', label: 'Customizează interfața', scurt: 'Interfață', icon: <SettingsIcon className="h-4 w-4" />, acces: (u) => poate(u, 'interfata') },
   { id: 'incarcare', label: 'Încărcare orar', scurt: 'Încărcare', icon: <UploadIcon className="h-4 w-4" />, acces: (u) => poate(u, 'incarcare') },
@@ -39,6 +40,7 @@ const SEGMENTE: Record<AdminView, string> = {
   structura: 'structura-anului',
   calendar: 'calendar',
   users: 'utilizatori',
+  voluntari: 'voluntari',
   interfata: 'interfata',
   incarcare: 'incarcare-orar',
   generator: 'generator',

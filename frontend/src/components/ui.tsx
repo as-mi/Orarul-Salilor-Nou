@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { AlertIcon, CheckIcon } from './icons'
+import { AlertIcon, CheckIcon, ChevronIcon } from './icons'
 
 /* Piese comune ale paginilor (admin și publice), în tema pixel. */
 
@@ -133,5 +133,19 @@ export function Insigna({ children, ton = 'info' }: { children: ReactNode; ton?:
     <span className={`pixel-frame-flat inline-block bg-canvas px-1.5 font-mono text-sm leading-5 ${TONURI[ton]}`}>
       {children}
     </span>
+  )
+}
+
+/* Legendă ascunsă sub un buton: se deschide la click (element nativ <details>, merge și din
+   tastatură). Închisă implicit, ca să nu ocupe loc lângă grilă. */
+export function LegendaExtensibila({ titlu = 'Legendă', children }: { titlu?: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="pixel-frame-flat flex min-h-11 w-full cursor-pointer sm:inline-flex sm:w-auto list-none items-center gap-2 bg-surface-2 px-3 text-sm text-ink-muted select-none hover:text-ink group-open:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronIcon className="h-3 w-3 rotate-90 group-open:-rotate-90" />
+        {titlu}
+      </summary>
+      <div className="mt-3 space-y-2">{children}</div>
+    </details>
   )
 }

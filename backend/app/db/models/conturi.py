@@ -62,6 +62,10 @@ class User(Base):
     #: JSON {"realm": [...], "client": [...]}: rolurile din SSO la ultima cerere a contului.
     #: Doar pentru afișare în „Utilizatori”; drepturile unei cereri vin din sesiunea ei.
     roluri_sso: Mapped[str | None] = mapped_column("ROLURI_SSO", Text)
+    #: Departamentul voluntarului (ales din „Orarul meu” sau pus de admin); vezi models/voluntari.py.
+    id_departament: Mapped[int | None] = mapped_column(
+        "ID_DEPARTAMENT", Integer, ForeignKey("DEPARTAMENT.ID", ondelete="SET NULL"), index=True
+    )
 
 
 class OraAdaugata(Base):

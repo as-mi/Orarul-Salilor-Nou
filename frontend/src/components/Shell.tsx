@@ -21,6 +21,7 @@ import { ADMIN_NAV, AdminPanel, AdminTabs, deschise, linkAdmin, navPentru, secti
 import { Mesaj, Pagina, SeIncarca } from './ui'
 import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
+import { VoluntariView } from '../admin/voluntari/VoluntariView'
 import { SesizariView } from '../admin/sesizari/SesizariView'
 import { InterfataView } from '../admin/interfata/InterfataView'
 import { iesiDinPrevizualizare, useInterfata } from '../lib/interfata'
@@ -218,6 +219,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
                   calendar: <CalendarAdminView />,
                   schema: <SchemaView />,
                   users: <AdminUsers />,
+                  voluntari: <VoluntariView />,
                   sesizari: <SesizariView />,
                   interfata: <InterfataView onPrevizualizare={inchideAdmin} />,
                 }[view]

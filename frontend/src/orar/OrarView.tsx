@@ -228,11 +228,12 @@ export function OrarView({ context, slug, semigrupa, meu, logat }: {
             }
           />
           {data.rezervari && data.rezervari.length > 0 && <RezervariSala rezervari={data.rezervari} />}
-          <LegendaMaterii activitati={afisate} culori={culori} />
-          <p className="text-xs text-ink-muted">
-            Fiecare materie are culoarea ei; tipul (curs, seminar, laborator) e scris lângă nume. Activitățile care nu se
-            țin în săptămâna aleasă apar estompate.
-          </p>
+          <LegendaMaterii activitati={afisate} culori={culori}>
+            <p className="text-xs text-ink-muted">
+              Fiecare materie are culoarea ei; tipul (curs, seminar, laborator) e scris lângă nume. Activitățile care nu se
+              țin în săptămâna aleasă apar estompate.
+            </p>
+          </LegendaMaterii>
           <p className="text-xs text-ink-muted">
             {afisate.length} activități{afisate.length < data.activitati.length ? ` afișate din ${data.activitati.length}` : ''}{curenta ? '' : ' · săptămâna curentă nu e cunoscută pentru acest semestru'}
             {curenta && !curenta.exact && <Insigna ton="avertisment">număr aproximativ</Insigna>}
@@ -295,8 +296,10 @@ function SeteazaGrupaMea({ slug, semigrupa }: { slug: string; semigrupa: string 
       })
       .catch((e: Error) => setEroare(e.message))
   return (
-    <div className="flex items-center gap-3">
-      <Buton onClick={salveaza}>Setează ca grupa mea</Buton>
+    <div className="flex flex-wrap items-center gap-3">
+      <Buton onClick={salveaza} className="max-sm:grow">
+        Setează ca grupa mea
+      </Buton>
       {eroare && <span className="text-xs text-coral">{eroare}</span>}
     </div>
   )

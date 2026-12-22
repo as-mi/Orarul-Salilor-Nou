@@ -56,6 +56,8 @@ class Profil:
     an_studiu: int | None = None
     terminal: bool = False
     specializare: str | None = None
+    #: Cheile departamentelor voluntarului: al lui și cele la care a făcut trainingul.
+    departamente: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -97,5 +99,7 @@ def vede(public: bool, publicuri: Iterable[Public], p: Profil) -> bool:
         if x.tip == "conectati":
             return True
         if x.tip == "rol" and x.valoare in p.roluri:
+            return True
+        if x.tip == "dep" and x.valoare in p.departamente:
             return True
     return vede_ca_student(publicuri, p)

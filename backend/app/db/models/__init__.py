@@ -11,6 +11,7 @@ from .interfata import FisierInterfata, TemaInterfata
 from .orar import Ora, OraGrupa, OraProfesor
 from .sesizari import Sesizare
 from .tutoriate import Tutoriat
+from .voluntari import Departament, DepartamentPresetat, VoluntarTraining
 from .abonamente import AbonamentCalendar
 from .timp import AncoraSaptamana, Setare, StructuraAn, SursaOrar, VersiuneOrar
 
@@ -26,6 +27,8 @@ __all__ = [
     "Disponibilitate",
     "DisponibilitateStare",
     "BannerEveniment",
+    "Departament",
+    "DepartamentPresetat",
     "Eveniment",
     "EvenimentPublic",
     "GenPlasare",
@@ -58,4 +61,5 @@ __all__ = [
     "SursaOrar",
     "VersiuneOrar",
     "User",
+    "VoluntarTraining",
 ]

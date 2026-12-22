@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { api, ApiError, useApi } from '../api'
 import { AdminPage, Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { previzualizeaza, reincarcaInterfata, ziLocala, type Miscare, type TemaPublica, type TemeZi, type Zona } from '../../lib/interfata'
 import { ETICHETE_PREDEFINITE, type CheiePredefinita } from '../../components/tema/predefinite'
 import { ScenaFooter, stratTema } from '../../components/tema/Tema'
+import { ChevronIcon } from '../../components/icons'
+import { reincarcaDepartamentele, type Departament } from '../../lib/departamente'
 
 type Tema = Omit<TemaPublica, 'imagine' | 'id'> & {
   id: number
@@ -59,12 +61,13 @@ function dataValida(iso: string, anual: boolean): string {
   return `${a}-02-29`
 }
 
-function ciornaNoua(): Ciorna {
+function ciornaNoua(zona: Zona): Ciorna {
   const an = new Date().getFullYear()
+  const cheie: CheiePredefinita = zona === 'footer' ? 'sanie' : 'zapada'
   return {
-    id: null, nume: '', zona: 'footer', activa: true, de_la: `${an}-12-01`, pana_la: `${an}-12-31`, anual: true,
-    sursa: 'predefinit', cheie_predefinita: 'sanie', id_fisier: null, text: null, miscare: 'traverseaza',
-    directie: 'stanga', durata_s: 18, inaltime_px: 56, estompare: 0,
+    id: null, nume: '', zona, activa: true, de_la: `${an}-12-01`, pana_la: `${an}-12-31`, anual: true,
+    sursa: 'predefinit', cheie_predefinita: cheie, id_fisier: null, text: null, link: null, miscare: 'traverseaza',
+    directie: 'stanga', durata_s: 18, inaltime_px: 56, estompare: 0, ...IMPLICITE[cheie],
   }
 }
 
@@ -75,7 +78,7 @@ function caPublica(c: Ciorna, fisiere: Fisier[]): TemaPublica {
     id: c.id, nume: c.nume || 'Temă fără nume', zona: c.zona, sursa: c.sursa,
     cheie_predefinita: c.sursa === 'predefinit' ? c.cheie_predefinita : null,
     imagine: c.sursa === 'imagine' && f ? { url: f.url, latime: f.latime, inaltime: f.inaltime } : null,
-    text: c.text, miscare: c.miscare, directie: c.directie, durata_s: c.durata_s, inaltime_px: c.inaltime_px,
+    text: c.text, link: c.zona === 'footer' ? c.link : null, miscare: c.miscare, directie: c.directie, durata_s: c.durata_s, inaltime_px: c.inaltime_px,
     estompare: c.estompare,
   }
 }
@@ -120,8 +123,12 @@ export function InterfataView({ onPrevizualizare }: { onPrevizualizare: () => vo
               onPrevizualizare={onPrevizualizare}
             />
           ) : (
-            <ListaTeme teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua())} onSchimbat={salvat} />
+            <>
+              <ListaTeme zona="fundal" teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua('fundal'))} onSchimbat={salvat} />
+              <ListaTeme zona="footer" teme={data.teme} onEditeaza={setCiorna} onNoua={() => setCiorna(ciornaNoua('footer'))} onSchimbat={salvat} />
+            </>
           )}
+          <Departamente />
           <Imagini fisiere={data.fisiere} onSchimbat={reincarca} />
         </>
       )}
@@ -234,7 +241,9 @@ const corpTema = (t: Tema): Omit<Ciorna, 'id'> => {
   return rest
 }
 
-function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
+/* Temele unei zone: fundalurile paginilor sau banda footerului. */
+function ListaTeme({ zona, teme: toate, onEditeaza, onNoua, onSchimbat }: {
+  zona: Zona
   teme: Tema[]
   onEditeaza: (c: Ciorna) => void
   onNoua: () => void
@@ -242,6 +251,7 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
 }) {
   const [lucreaza, setLucreaza] = useState<number | null>(null)
   const [eroare, setEroare] = useState<string | null>(null)
+  const teme = toate.filter((t) => t.zona === zona)
 
   const [info, setInfo] = useState<string | null>(null)
   /* frunze toamna, ninsoare iarna, petale primăvara, licurici vara; ce există deja rămâne cum e */
@@ -279,20 +289,24 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
 
   return (
     <Sectiune
-      titlu="Temele"
+      titlu={zona === 'fundal' ? 'Fundaluri' : 'Footer'}
       actiuni={
         <div className="flex flex-wrap gap-2">
-          <Buton disabled={lucreaza !== null} onClick={() => void anotimpuri()}>
-            Fundalurile anotimpurilor
-          </Buton>
-          <Buton varianta="primar" onClick={onNoua}>+ Temă nouă</Buton>
+          {zona === 'fundal' && (
+            <Buton disabled={lucreaza !== null} onClick={() => void anotimpuri()}>
+              Fundalurile anotimpurilor
+            </Buton>
+          )}
+          <Buton varianta="primar" onClick={onNoua}>{zona === 'fundal' ? '+ Fundal nou' : '+ Footer nou'}</Buton>
         </div>
       }
     >
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
       {info && <Mesaj ton="info">{info}</Mesaj>}
       {teme.length === 0 ? (
-        <p className="text-sm text-ink-muted">Nicio temă încă: site-ul arată valurile și cerul cu stele.</p>
+        <p className="text-sm text-ink-muted">
+          {zona === 'fundal' ? 'Niciun fundal încă: site-ul arată cerul cu stele.' : 'Niciun footer încă: site-ul arată valurile.'}
+        </p>
       ) : (
         <ul className="@container space-y-3">
           {teme.map((t) => (
@@ -306,8 +320,9 @@ function ListaTeme({ teme, onEditeaza, onNoua, onSchimbat }: {
                     {!t.activa && <span className="whitespace-nowrap"><Insigna ton="avertisment">oprită</Insigna></span>}
                   </div>
                   <div className="text-xs leading-relaxed text-ink-muted">
-                    {ZONE[t.zona]} · {perioada(t)} ·{' '}
+                    {perioada(t)} ·{' '}
                     {t.sursa === 'predefinit' && t.cheie_predefinita ? ETICHETE_PREDEFINITE[t.cheie_predefinita] : 'imagine încărcată'}
+                    {t.link && <> · duce la <span className="break-all text-ink">{t.link.replace(/^https?:\/\//, '')}</span></>}
                   </div>
                 </div>
               </div>
@@ -431,6 +446,19 @@ function Editor({ initiala, fisiere, predefinite, onGata, onRenunta, onPrevizual
           {c.sursa === 'predefinit' && c.cheie_predefinita === 'dubita' && (
             <Camp eticheta="Textul de pe dubiță" ajutor="Litere, cifre, spațiu, ! - . (diacriticele devin litera simplă).">
               <input className={INPUT} maxLength={40} value={c.text ?? ''} onChange={(e) => pune({ text: e.target.value })} />
+            </Camp>
+          )}
+          {c.zona === 'footer' && (
+            <Camp eticheta="Link (opțional)" ajutor="Un click pe bandă deschide adresa într-o filă nouă, de ex. sania → cid.galantom.ro.">
+              <input
+                className={INPUT}
+                type="url"
+                inputMode="url"
+                maxLength={300}
+                placeholder="https://cid.galantom.ro"
+                value={c.link ?? ''}
+                onChange={(e) => pune({ link: e.target.value || null })}
+              />
             </Camp>
           )}
           <div>
@@ -642,5 +670,188 @@ function Imagini({ fisiere, onSchimbat }: { fisiere: Fisier[]; onSchimbat: () =>
         </ul>
       )}
     </Sectiune>
+  )
+}
+
+const URL_DEP = '/api/admin/interfata/departamente'
+/* culorile site-ului, la un clic; oricare alta se alege din selectorul de culoare */
+const PALETA_DEP = ['#4cc9f0', '#8be0ff', '#ffd23f', '#6ee06a', '#ff6b6b', '#f472b6', '#a78bfa', '#fb923c']
+
+/* Departamentele voluntarilor: numele și culoarea lor (insignele din calendar, „Orarul meu”,
+   panoul „Voluntari”). Cheia (din CSV-uri) nu se schimbă la redenumire. */
+function Departamente() {
+  const { data, eroare, reincarca } = useApi<Departament[]>(URL_DEP)
+  const [nou, setNou] = useState({ nume: '', culoare: PALETA_DEP[0] })
+  const [lucreaza, setLucreaza] = useState(false)
+  const [mesaj, setMesaj] = useState<string | null>(null)
+
+  async function fa(cerere: () => Promise<unknown>) {
+    setLucreaza(true)
+    setMesaj(null)
+    try {
+      await cerere()
+      reincarca()
+      reincarcaDepartamentele()
+      return true
+    } catch (e) {
+      setMesaj(e instanceof ApiError ? e.message : 'Nu s-a putut salva.')
+      return false
+    } finally {
+      setLucreaza(false)
+    }
+  }
+
+  const muta = (i: number, cu: number) => {
+    if (!data) return
+    const ids = data.map((d) => d.id)
+    ;[ids[i], ids[i + cu]] = [ids[i + cu], ids[i]]
+    void fa(() => api.put(`${URL_DEP}/ordine`, { ids }))
+  }
+
+  return (
+    <Sectiune titlu="Departamente">
+      <p className="mb-4 text-sm text-ink-muted">
+        Voluntarii își aleg departamentul din „Orarul meu”; culoarea apare pe insignele lor și pe evenimentele departamentului.
+        Un departament oprit nu mai poate fi ales, dar evenimentele lui rămân.
+      </p>
+      {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+      {mesaj && <div className="mb-3"><Mesaj ton="eroare">{mesaj}</Mesaj></div>}
+      {!data ? (
+        <SeIncarca />
+      ) : (
+        <ul className="@container space-y-3">
+          {data.map((d, i) => (
+            <RandDepartament
+              key={`${d.id}-${d.nume}-${d.culoare}-${d.activ}`}
+              d={d}
+              lucreaza={lucreaza}
+              sus={i > 0 ? () => muta(i, -1) : undefined}
+              jos={i < data.length - 1 ? () => muta(i, 1) : undefined}
+              onSalveaza={(v) => fa(() => api.put(`${URL_DEP}/${d.id}`, v))}
+            />
+          ))}
+        </ul>
+      )}
+      <form
+        className="@container mt-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void fa(() => api.post(URL_DEP, nou)).then((ok) => ok && setNou({ nume: '', culoare: PALETA_DEP[0] }))
+        }}
+      >
+        <div className="flex flex-wrap items-end gap-3 bg-surface-2 p-3">
+          <AlegeCuloare valoare={nou.culoare} onSchimba={(culoare) => setNou((v) => ({ ...v, culoare }))} />
+          <label className="min-w-0 flex-1 basis-48">
+            <span className="mb-1.5 block text-xs font-semibold text-ink">Departament nou</span>
+            <input
+              className={INPUT}
+              maxLength={60}
+              value={nou.nume}
+              placeholder="de ex.: Relații externe"
+              onChange={(e) => setNou((v) => ({ ...v, nume: e.target.value }))}
+            />
+          </label>
+          <Buton type="submit" varianta="primar" className="w-full @md:w-auto" disabled={lucreaza || !nou.nume.trim()}>
+            + Adaugă
+          </Buton>
+        </div>
+      </form>
+    </Sectiune>
+  )
+}
+
+function RandDepartament({ d, lucreaza, sus, jos, onSalveaza }: {
+  d: Departament
+  lucreaza: boolean
+  sus?: () => void
+  jos?: () => void
+  onSalveaza: (v: { nume: string; culoare: string; activ: boolean }) => Promise<boolean>
+}) {
+  const [v, setV] = useState({ nume: d.nume, culoare: d.culoare, activ: d.activ })
+  const schimbat = v.nume !== d.nume || v.culoare !== d.culoare || v.activ !== d.activ
+  const sageata = 'pixel-frame-flat flex h-11 w-11 items-center justify-center bg-surface text-ink-muted hover:text-accent disabled:opacity-30'
+  return (
+    <li className="flex flex-wrap items-center gap-3 bg-surface-2 p-3">
+      <AlegeCuloare valoare={v.culoare} onSchimba={(culoare) => setV((x) => ({ ...x, culoare }))} />
+      <div className="min-w-0 flex-1 basis-48">
+        <input
+          className={INPUT}
+          aria-label={`Numele departamentului ${d.nume}`}
+          maxLength={60}
+          value={v.nume}
+          onChange={(e) => setV((x) => ({ ...x, nume: e.target.value }))}
+        />
+        <span className="mt-1 block font-mono text-xs text-ink-muted">{d.cheie}</span>
+      </div>
+      <div className="flex w-full items-center gap-2 @md:w-auto">
+        <label className="mr-auto flex min-h-11 items-center gap-2 text-sm text-ink @md:mr-1">
+          <input type="checkbox" checked={v.activ} onChange={(e) => setV((x) => ({ ...x, activ: e.target.checked }))} />
+          activ
+        </label>
+        <button type="button" className={sageata} disabled={!sus || lucreaza} onClick={sus} aria-label={`Mută ${d.nume} mai sus`}>
+          <ChevronIcon className="h-4 w-4 -rotate-90" />
+        </button>
+        <button type="button" className={sageata} disabled={!jos || lucreaza} onClick={jos} aria-label={`Mută ${d.nume} mai jos`}>
+          <ChevronIcon className="h-4 w-4 rotate-90" />
+        </button>
+        <Buton varianta="primar" disabled={!schimbat || lucreaza || !v.nume.trim()} onClick={() => void onSalveaza(v)}>
+          Salvează
+        </Buton>
+      </div>
+    </li>
+  )
+}
+
+/* Pătratul culorii: deschide selectorul nativ; dedesubt, culorile site-ului la un clic. */
+function AlegeCuloare({ valoare, onSchimba }: { valoare: string; onSchimba: (c: string) => void }) {
+  const [deschis, setDeschis] = useState(false)
+  const cutie = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!deschis) return
+    const afara = (e: MouseEvent) => cutie.current && !cutie.current.contains(e.target as Node) && setDeschis(false)
+    const tasta = (e: KeyboardEvent) => e.key === 'Escape' && setDeschis(false)
+    document.addEventListener('mousedown', afara)
+    document.addEventListener('keydown', tasta)
+    return () => {
+      document.removeEventListener('mousedown', afara)
+      document.removeEventListener('keydown', tasta)
+    }
+  }, [deschis])
+  return (
+    <div ref={cutie} className="relative">
+      <button
+        type="button"
+        onClick={() => setDeschis((x) => !x)}
+        aria-expanded={deschis}
+        aria-label={`Culoarea: ${valoare}`}
+        title="Alege culoarea"
+        className="pixel-frame-flat flex h-11 w-11 items-center justify-center bg-surface"
+      >
+        <span className="h-6 w-6" style={{ background: valoare }} aria-hidden="true" />
+      </button>
+      {deschis && (
+        <div className="pixel-frame absolute left-0 top-full z-30 mt-2 w-56 space-y-2 bg-surface p-3">
+          <div className="grid grid-cols-4 gap-2">
+            {PALETA_DEP.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  onSchimba(c)
+                  setDeschis(false)
+                }}
+                aria-label={c}
+                className={`h-9 w-full ${c === valoare ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-xs text-ink-muted">
+            <input type="color" value={valoare} onChange={(e) => onSchimba(e.target.value)} className="h-9 w-12 cursor-pointer bg-transparent" />
+            altă culoare
+          </label>
+        </div>
+      )}
+    </div>
   )
 }

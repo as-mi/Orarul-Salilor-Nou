@@ -5,24 +5,28 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from csv import Error as csv_Error
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
-from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
+from ..db.models import BannerEveniment, Departament, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
 from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR, TIPURI_LOC
 from ..domain.calendar import Public, vede
+from ..domain.import_calendar import MODEL_CSV, EroareFisier, Rand, _simplu, citeste
+from ..domain.import_voluntari import potrivire, variante
 from ..public.calendar import (
     NIVELURI_AN,
     Grupe,
     bannere_pentru,
+    eticheta_public,
     eveniment_json,
     evenimente_in,
     nivel_grupe,
@@ -30,6 +34,7 @@ from ..public.calendar import (
     roluri_cont,
 )
 from .deps import utilizator_conectat
+from ..voluntari import verifica_departamente
 from .interfata import _citeste_imaginea
 from .sali import PublicIn, conflicte, publicuri_valide
 
@@ -172,6 +177,9 @@ class EvenimentIn(BaseModel):
     fara_sfarsit: bool = False
     #: Bannerul arătat în locul titlului (încărcat înainte cu POST /banner).
     id_banner: int | None = None
+    #: #rrggbb; nimic = culoarea categoriei
+    culoare: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    repeta_anual: bool = False
     forteaza: bool = False
 
 
@@ -190,6 +198,7 @@ def _normalizeaza(body: EvenimentIn) -> tuple[datetime, datetime, list[tuple[str
 
 def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any]) -> dict:
     a, b, publicuri = _normalizeaza(body)
+    verifica_departamente(db, publicuri)
     tip_loc = body.tip_loc or ("sala" if body.id_sala is not None else "extern" if (body.loc or "").strip() else None)
     if tip_loc is not None and tip_loc not in TIPURI_LOC:
         raise HTTPException(422, "fel de loc necunoscut")
@@ -201,6 +210,8 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
         body.id_sala = None
     if body.id_sala is not None and b == a and not body.toata_ziua:
         raise HTTPException(422, "pentru o sală rezervată pune și ora de final")
+    if body.repeta_anual and body.id_sala is not None:
+        raise HTTPException(422, "un eveniment anual nu poate rezerva o sală (rezervarea ar fi doar pentru primul an)")
     if body.id_banner is not None and db.get(BannerEveniment, body.id_banner) is None:
         raise HTTPException(404, "bannerul nu există; încarcă-l din nou")
     if body.id_sala is not None:
@@ -216,6 +227,8 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
     e.link_loc = None if tip_loc in (None, "sala") else _link(body.link_loc, "linkul locului")
     e.link = _link(body.link, "linkul cu detalii")
     e.categorie, e.public = body.categorie, body.public
+    e.culoare = body.culoare.lower() if body.culoare else None
+    e.repeta_anual = body.repeta_anual
     e.id_banner = body.id_banner
     if e.id is None:
         db.add(e)
@@ -242,7 +255,7 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
             raise HTTPException(409, "Sala e deja ocupată: " + "; ".join(c[:3]))
     sterge_bannere_nefolosite(db)
     db.commit()
-    return next(x for x in evenimente_in(db, a - timedelta(seconds=1), b) if x["id"] == e.id)
+    return next(x for x in evenimente_in(db, a - timedelta(seconds=1), b) if x["id"] == e.id and "an_repetare" not in x)
 
 
 @router.post("")
@@ -302,3 +315,169 @@ async def incarca_banner(fisier: Annotated[UploadFile, File()], db: Session = De
     b.creat_la = datetime.now()  # proaspăt: nu-l șterge curățenia până nu se salvează formularul
     db.commit()
     return {"id": b.id, "url": f"/api/calendar/banner/{b.id}?v={amprenta[:12]}", "latime": b.latime, "inaltime": b.inaltime}
+
+
+# ------------------------------------------------------------------ importul din CSV / ICS
+
+MARIME_MAX_IMPORT = 1024 * 1024
+MAX_EVENIMENTE_IMPORT = 500
+
+
+@router.get("/import/model")
+def model_import() -> Response:
+    """Un CSV de completat (se deschide direct în Excel: BOM UTF-8, ca diacriticele să rămână)."""
+    return Response(
+        MODEL_CSV.encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="model-calendar-asmi.csv"'},
+    )
+
+
+#: Cuvintele coloanei „public” (fără diacritice, litere mici) → publicul lor.
+PUBLICURI_IMPORT: dict[str, tuple[str, str]] = {
+    "conectati": ("conectati", ""), "toti cei conectati": ("conectati", ""),
+    "studenti": ("studenti", ""),
+    "terminal": ("terminal", ""), "an terminal": ("terminal", ""), "ani terminali": ("terminal", ""),
+    "voluntari": ("rol", "voluntar"), "voluntar": ("rol", "voluntar"), "toti voluntarii": ("rol", "voluntar"),
+    "cddd": ("rol", "cddd"),
+}
+TOTI = {"", "public", "toti", "toata lumea", "oricine"}
+
+
+def public_din(text: str, deps: list[Departament]) -> tuple[bool, list[PublicIn]]:
+    """Coloana „public” a importului: gol (sau „public”) = toată lumea; altfel grupuri despărțite
+    prin „|”: `conectati`, `studenti`, `terminal` (studenții din anii terminali), `voluntari` (toți), `cddd`, `rol:<rol>` și
+    `voluntari:<departamente>` (despărțite prin „;” sau „,”, după nume, cheie sau inițiale)."""
+    if _simplu(text) in TOTI:
+        return True, []
+    dupa_text: dict[str, set[str]] = {}
+    for d in deps:
+        for v in variante(d.nume, d.cheie):
+            dupa_text.setdefault(v, set()).add(d.cheie)
+
+    def departament(nume: str) -> str:
+        gasite = dupa_text.get(potrivire(nume), set())
+        if len(gasite) != 1:
+            raise ValueError(f"„{nume.strip()}” nu e un departament (" + ", ".join(d.nume for d in deps if d.activ) + ")")
+        return next(iter(gasite))
+
+    rez: list[PublicIn] = []
+    for bucata in (b for b in re.split(r"\|", text) if b.strip()):
+        fel, _, rest = bucata.partition(":")
+        s = _simplu(fel)
+        if rest.strip() and s in ("voluntari", "voluntar", "dep", "departament", "departamente"):
+            rez += [PublicIn(tip="dep", valoare=departament(n)) for n in re.split(r"[;,/]", rest) if n.strip()]
+        elif rest.strip() and s == "rol":
+            rez.append(PublicIn(tip="rol", valoare=rest.strip()[:60]))
+        elif s in PUBLICURI_IMPORT:
+            tip, valoare = PUBLICURI_IMPORT[s]
+            rez.append(PublicIn(tip=tip, valoare=valoare))  # type: ignore[arg-type]
+        else:
+            rez.append(PublicIn(tip="dep", valoare=departament(bucata)))
+    return False, rez
+
+
+def _eveniment_din(r: Rand, deps: list[Departament]) -> EvenimentIn:
+    """Rândul citit → formularul obișnuit (fără sală): aceleași verificări ca la „Adaugă”."""
+    loc, link_loc, tip_loc = r.loc, None, None
+    if loc and re.match(r"https?://", loc, re.IGNORECASE):
+        tip_loc, link_loc, loc = "online", loc, None
+    elif loc:
+        tip_loc = "extern"
+    body = EvenimentIn(
+        titlu=r.titlu, descriere=r.descriere, inceput=r.inceput, sfarsit=r.sfarsit, toata_ziua=r.toata_ziua,
+        fara_sfarsit=r.fara_sfarsit, tip_loc=tip_loc, loc=loc, link_loc=link_loc, link=r.link, categorie=r.categorie,
+        culoare=r.culoare, repeta_anual=r.repeta_anual,
+    )
+    try:
+        body.public, body.publicuri = public_din(r.public, deps)
+    except ValueError as e:
+        raise HTTPException(422, f"public: {e}") from e
+    _normalizeaza(body)
+    _link(body.link, "linkul cu detalii")
+    _link(body.link_loc, "linkul locului")
+    return body
+
+
+CAMPURI = {"titlu": "titlul", "descriere": "descrierea", "loc": "locul", "link": "linkul", "link_loc": "linkul locului"}
+
+
+def _mesaj_validare(e: ValidationError) -> str:
+    err = e.errors()[0]
+    camp = CAMPURI.get(str(err["loc"][0]) if err["loc"] else "", "un câmp")
+    if err["type"] == "string_too_long":
+        return f"{camp} e prea lung (cel mult {err['ctx']['max_length']} de caractere)"
+    return f"{camp}: {err['msg']}"
+
+
+@router.post("/import")
+async def importa(
+    fisier: Annotated[UploadFile, File()],
+    admin: Admin,
+    aplica: Annotated[bool, Form()] = False,
+    alese: Annotated[str, Form(max_length=20_000)] = "",
+    db: Session = Depends(get_db),
+) -> dict:
+    """Citește un CSV sau ICS. Fără `aplica`: doar arată ce s-ar adăuga (și ce nu merge), cu cine
+    vede fiecare eveniment (coloana „public”; ICS-urile sunt publice). Cu `aplica`: adaugă
+    evenimentele bune (doar rândurile din `alese`, dacă e dat); cele care există deja (același
+    titlu, aceeași oră de început) sunt sărite, așa că același fișier importat de două ori nu
+    dublează nimic."""
+    continut = await fisier.read(MARIME_MAX_IMPORT + 1)
+    if len(continut) > MARIME_MAX_IMPORT:
+        raise HTTPException(413, "fișierul e prea mare (cel mult 1 MB)")
+    try:
+        citit = citeste(fisier.filename or "", continut, CATEGORII_EVENIMENT)
+    except EroareFisier as e:
+        raise HTTPException(422, str(e)) from e
+    except (csv_Error, ValueError) as e:
+        raise HTTPException(422, f"fișierul nu se poate citi: {e}") from e
+    if len(citit.randuri) > MAX_EVENIMENTE_IMPORT:
+        raise HTTPException(422, f"prea multe evenimente ({len(citit.randuri)}; cel mult {MAX_EVENIMENTE_IMPORT} odată)")
+
+    try:
+        doar = {int(x) for x in alese.split(",") if x.strip()} if alese.strip() else None
+    except ValueError as e:
+        raise HTTPException(422, "alese: numerele rândurilor, despărțite prin virgulă") from e
+    deps = list(db.scalars(select(Departament)))
+    erori = [{"rand": n, "mesaj": m} for n, m in citit.erori]
+    bune: list[tuple[Rand, EvenimentIn]] = []
+    for r in citit.randuri:
+        try:
+            bune.append((r, _eveniment_din(r, deps)))
+        except ValidationError as e:
+            erori.append({"rand": r.rand, "mesaj": _mesaj_validare(e)})
+        except HTTPException as e:
+            erori.append({"rand": r.rand, "mesaj": str(e.detail)})
+    erori.sort(key=lambda x: x["rand"])
+
+    existente: set[tuple[str, datetime]] = set()
+    if bune:
+        de, pana = min(b.inceput for _, b in bune), max(b.inceput for _, b in bune)
+        existente = {
+            (" ".join(t.split()).casefold(), i)
+            for t, i in db.execute(select(Eveniment.titlu, Eveniment.inceput).where(Eveniment.inceput.between(de - timedelta(days=1), pana + timedelta(days=1))))
+        }
+    evenimente, adaugate = [], 0
+    for r, body in bune:
+        a, _, _ = _normalizeaza(body)
+        cheie = (" ".join(body.titlu.split()).casefold(), a)
+        exista = cheie in existente
+        existente.add(cheie)  # același eveniment de două ori în fișier: doar o dată
+        if aplica and not exista and (doar is None or r.rand in doar):
+            _salveaza(db, Eveniment(creat_de=admin.get("nume") or "admin", creat_la=datetime.now()), body, admin)
+            adaugate += 1
+        evenimente.append({
+            "rand": r.rand, "titlu": body.titlu, "inceput": r.inceput.isoformat(timespec="minutes"),
+            "sfarsit": r.sfarsit.isoformat(timespec="minutes"), "toata_ziua": r.toata_ziua, "fara_sfarsit": r.fara_sfarsit,
+            "categorie": r.categorie, "loc": r.loc, "avertismente": r.avertismente, "exista": exista,
+            "public": body.public, "culoare": body.culoare, "repeta_anual": body.repeta_anual,
+            "publicuri": [{"tip": p.tip, "valoare": p.valoare, "eticheta": eticheta_public(p.tip, p.valoare)} for p in body.publicuri],
+        })
+    return {
+        "evenimente": evenimente,
+        "erori": erori,
+        "noi": sum(not e["exista"] for e in evenimente),
+        "existente": sum(e["exista"] for e in evenimente),
+        "adaugate": adaugate,
+    }

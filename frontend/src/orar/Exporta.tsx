@@ -159,8 +159,9 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
       .catch(() => setMesaj({ ton: 'eroare', text: 'Nu am putut copia; selectează linkul din panou.' }))
 
   return (
-    <div ref={cutie} className="relative flex flex-wrap items-center gap-3">
+    <div ref={cutie} className="flex flex-wrap items-center gap-3 sm:relative">
       <Buton
+        className="max-sm:grow"
         onClick={() => {
           setAbonament(null)
           setDeschis((d) => !d)
@@ -179,7 +180,7 @@ export function Exporta({ context, slug, semigrupa, titlu, ascunse, tutoriateAle
       )}
 
       {deschis && (
-        <div role="menu" aria-label="Exportă orarul" className="pixel-frame absolute left-0 top-full z-30 mt-2 w-72 bg-surface p-1">
+        <div role="menu" aria-label="Exportă orarul" className="pixel-frame absolute inset-x-0 top-full z-30 mt-2 bg-surface p-1 sm:right-auto sm:w-72">
           {OPTIUNI.map((o, i) => (
             <button
               key={o.id}

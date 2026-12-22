@@ -58,6 +58,8 @@ class TemaInterfata(Base):
     )
     #: Text scris pe desen (de ex. pe dubiță: „CARAVANA EDU”).
     text: Mapped[str | None] = mapped_column("TEXT", String(40))
+    #: Doar pe footer: desenul duce la adresa asta (de ex. sania → pagina campaniei de donații).
+    link: Mapped[str | None] = mapped_column("LINK", String(300))
     miscare: Mapped[str] = mapped_column("MISCARE", String(12), nullable=False)
     directie: Mapped[str] = mapped_column("DIRECTIE", String(8), nullable=False, default="dreapta", server_default="dreapta")
     #: Cât durează o trecere / un ciclu al animației.

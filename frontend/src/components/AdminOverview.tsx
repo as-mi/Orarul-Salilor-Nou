@@ -159,6 +159,30 @@ export function AdminOverview({ onNavigate, vizibile }: { onNavigate: (v: AdminV
               })}
           </Stare>
         ),
+        voluntari: data.voluntari && (
+          <>
+            <Stare ton="neutru">{plural(data.voluntari.total, 'un voluntar', 'voluntari')}</Stare>
+            {data.voluntari.departamente.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5 text-xs">
+                {data.voluntari.departamente.map((d) => (
+                  <li key={d.id} className="inline-flex items-center gap-1.5 bg-surface-2 px-2 py-1 text-ink">
+                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0" style={{ background: d.culoare }} />
+                    {d.nume}
+                    <span className="font-mono text-ink-muted">{d.n}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.voluntari.fara > 0 && (
+              <Stare ton="atentie">{plural(data.voluntari.fara, 'Un voluntar n-are', 'voluntari n-au')} încă departament</Stare>
+            )}
+            {data.voluntari.presetate > 0 && (
+              <Stare ton="neutru">
+                {plural(data.voluntari.presetate, 'Un email importat', 'emailuri importate')} fără cont încă (departamentul se pune la prima conectare)
+              </Stare>
+            )}
+          </>
+        ),
         interfata: data.interfata && (
           <>
             <Stare ton="neutru">

@@ -81,7 +81,7 @@ export function RaporteazaProblema({ context, slug, activitati, logat, langa }: 
     <div className="space-y-3">
       {trimisa && <Mesaj ton="ok">Mulțumim! Sesizarea a ajuns la administratori.</Mesaj>}
       {(!deschis || langa) && (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex flex-wrap items-center gap-3 max-sm:*:grow">
           {!deschis && (
             <Buton onClick={() => { setDeschis(true); setTrimisa(false) }} aria-expanded={false}>
               ⚑ Raportează o problemă

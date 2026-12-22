@@ -7,6 +7,7 @@ import unicodedata
 import warnings
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from PIL import Image
@@ -15,9 +16,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
-from ..db.models import FisierInterfata, TemaInterfata
+from ..db.models import Departament, FisierInterfata, TemaInterfata
 from ..db.vocabular import TEME_PREDEFINITE
 from ..interfata import teme_pe_zi, url_fisier
+from ..voluntari import CULOARE, cheie_noua, departamente, descrie_departament
 from .deps import utilizator_conectat
 
 router = APIRouter(prefix="/interfata", tags=["admin: interfață"])
@@ -48,6 +50,7 @@ def _descrie_tema(t: TemaInterfata) -> dict:
         "cheie_predefinita": t.cheie_predefinita,
         "id_fisier": t.id_fisier,
         "text": t.text,
+        "link": t.link,
         "miscare": t.miscare,
         "directie": t.directie,
         "durata_s": t.durata_s,
@@ -81,6 +84,7 @@ class TemaIn(BaseModel):
     cheie_predefinita: Literal[TEME_PREDEFINITE] | None = None  # type: ignore[valid-type]
     id_fisier: int | None = None
     text: str | None = Field(default=None, max_length=40)
+    link: str | None = Field(default=None, max_length=300)
     miscare: Literal["model", "traverseaza", "balans", "static"]
     directie: Literal["stanga", "dreapta"] = "dreapta"
     durata_s: int = Field(default=20, ge=2, le=600)
@@ -100,6 +104,20 @@ class TemaIn(BaseModel):
     def _text(cls, v: str | None) -> str | None:
         return (v or "").strip() or None
 
+    @field_validator("link")
+    @classmethod
+    def _link(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if "://" not in v:
+            v = "https://" + v
+        u = urlsplit(v)
+        # doar adrese web obișnuite: fără javascript:, fără spații sau caractere de control
+        if u.scheme not in ("http", "https") or not u.hostname or "." not in u.hostname or any(c.isspace() or ord(c) < 32 for c in v):
+            raise ValueError("linkul trebuie să fie o adresă web, de ex. https://cid.galantom.ro")
+        return v
+
     @model_validator(mode="after")
     def _coerent(self) -> TemaIn:
         if self.sursa == "predefinit" and self.cheie_predefinita is None:
@@ -108,6 +126,8 @@ class TemaIn(BaseModel):
             raise ValueError("alege o imagine")
         if not self.anual and self.pana_la < self.de_la:
             raise ValueError("perioada se termină înainte să înceapă")
+        if self.zona != "footer":
+            self.link = None  # pe fundal nu are pe ce da click
         return self
 
 
@@ -271,3 +291,76 @@ def sterge_fisier(fid: int, db: Session = Depends(get_db)) -> dict:
     db.delete(f)
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ departamentele voluntarilor
+
+
+class DepartamentIn(BaseModel):
+    nume: str = Field(max_length=60)
+    culoare: str
+    activ: bool = True
+
+    @field_validator("nume")
+    @classmethod
+    def _nume(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("dă-i departamentului un nume")
+        return v
+
+    @field_validator("culoare")
+    @classmethod
+    def _culoare(cls, v: str) -> str:
+        if not CULOARE.fullmatch(v.strip()):
+            raise ValueError("culoarea trebuie să fie de forma #rrggbb")
+        return v.strip().lower()
+
+
+def _nume_liber(db: Session, nume: str, exceptie: int | None = None) -> None:
+    alt = db.scalar(select(Departament.id).where(func.lower(Departament.nume) == nume.lower()))
+    if alt is not None and alt != exceptie:
+        raise HTTPException(409, f"există deja departamentul „{nume}”")
+
+
+@router.get("/departamente")
+def lista_departamente(db: Session = Depends(get_db)) -> list[dict]:
+    return [descrie_departament(d) for d in departamente(db)]
+
+
+@router.post("/departamente", status_code=201)
+def creeaza_departament(body: DepartamentIn, db: Session = Depends(get_db)) -> dict:
+    _nume_liber(db, body.nume)
+    ultima = db.scalar(select(func.max(Departament.ordine))) or 0
+    d = Departament(cheie=cheie_noua(db, body.nume), nume=body.nume, culoare=body.culoare, activ=body.activ, ordine=ultima + 1)
+    db.add(d)
+    db.commit()
+    return descrie_departament(d)
+
+
+class OrdineIn(BaseModel):
+    ids: list[int]
+
+
+# înaintea lui /departamente/{did}, ca „ordine” să nu fie luat drept id
+@router.put("/departamente/ordine")
+def ordoneaza_departamente(body: OrdineIn, db: Session = Depends(get_db)) -> list[dict]:
+    toate = {d.id: d for d in departamente(db)}
+    if sorted(body.ids) != sorted(toate):
+        raise HTTPException(422, "lista nu cuprinde exact departamentele existente")
+    for i, did in enumerate(body.ids):
+        toate[did].ordine = i
+    db.commit()
+    return [descrie_departament(d) for d in departamente(db)]
+
+
+@router.put("/departamente/{did}")
+def modifica_departament(did: int, body: DepartamentIn, db: Session = Depends(get_db)) -> dict:
+    d = db.get(Departament, did)
+    if d is None:
+        raise HTTPException(404, "departamentul nu există")
+    _nume_liber(db, body.nume, exceptie=did)
+    # cheia rămâne: e în CSV-uri și în publicul evenimentelor
+    d.nume, d.culoare, d.activ = body.nume, body.culoare, body.activ
+    db.commit()
+    return descrie_departament(d)

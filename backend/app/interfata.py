@@ -53,6 +53,7 @@ def descrie_public(t: TemaInterfata, f: FisierInterfata | None) -> dict[str, Any
         "cheie_predefinita": t.cheie_predefinita,
         "imagine": {"url": url_fisier(f), "latime": f.latime, "inaltime": f.inaltime} if f else None,
         "text": t.text,
+        "link": t.link,
         "miscare": t.miscare,
         "directie": t.directie,
         "durata_s": t.durata_s,

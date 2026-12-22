@@ -5,8 +5,10 @@ import { EditorEveniment } from '../admin/calendar/CalendarAdminView'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
 import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
-import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
+import { adaugaLuna, culoareEveniment, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
 import { ExportaCalendar } from './ExportaCalendar'
+import { ImportaCalendar } from './ImportaCalendar'
+import { DepartamenteEveniment } from '../components/Departament'
 import { Fereastra } from './Fereastra'
 import { DetaliiEveniment } from './GrilaLuna'
 import { GrilaLuna } from './GrilaLuna'
@@ -17,7 +19,8 @@ const LUNA = /^\d{4}-\d{2}$/
    lor (anul și specializarea din „Orarul meu”, rolurile din contul ASMI); serverul face filtrarea.
    `e` deschide direct un eveniment (linkul „Copiază linkul”).
    Cine poate adăuga evenimente (CDDD, permisiunea `evenimente`) alege o zi din grilă și apasă
-   „Adaugă eveniment”, sub „Exportă calendarul”: același formular ca în panou. */
+   „Adaugă eveniment”, sub „Exportă calendarul”: același formular ca în panou. Iconița de lângă
+   importă evenimente dintr-un CSV sau ICS (`ImportaCalendar`). */
 export function CalendarView({ params, user }: { params: URLSearchParams; user: UserInfo | null }) {
   const logat = !!user
   const ceruta = params.get('luna') ?? ''
@@ -54,7 +57,6 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
           și setează-o ca „Orarul meu” ca să le vezi și pe ale tale.
         </Mesaj>
       )}
-      {luna === lunaCurenta() && <Urmeaza luna={data} onModifica={modifica} />}
       <NavLuna
         luna={luna}
         onLuna={mergi}
@@ -63,10 +65,14 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
             /* telefon și tabletă: unul sub altul, pe toată lățimea; desktop: unul după altul */
             <div className="grid gap-4 @2xl:grid-flow-col @2xl:items-start @2xl:gap-3">
               <ExportaCalendar />
-              <Buton varianta="primar" className="w-full" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
-                + Adaugă eveniment
-                <span className="font-normal opacity-80">· {ziScurta(zi)}</span>
-              </Buton>
+              {/* `relative`: meniul importului se deschide sub tot rândul (pe telefon, cât rândul) */}
+              <div className="relative flex gap-2">
+                <Buton varianta="primar" className="min-w-0 flex-1" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
+                  + Adaugă eveniment
+                  <span className="font-normal opacity-80">· {ziScurta(zi)}</span>
+                </Buton>
+                <ImportaCalendar onImportat={reincarca} />
+              </div>
             </div>
           ) : (
             <ExportaCalendar />
@@ -79,6 +85,7 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
       ) : (
         <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} onModifica={modifica} {...(planifica ? { ales: zi, onAlege: setAles } : {})} />
       )}
+      {luna === lunaCurenta() && <Urmeaza luna={data} onModifica={modifica} />}
       {planifica && (
         <EditorEveniment
           zi={nou}
@@ -150,7 +157,7 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
 const URMEAZA = 5
 
 /* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă.
-   Doar pe ecranele late: pe telefon, agenda lunii începe oricum de azi. */
+   Pe telefon: titlul, dedesubt data și locul. */
 function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eveniment) => void }) {
   const urmatoarea = useApi<Luna>(`/api/calendar?luna=${adaugaLuna(lunaCurenta(), 1)}`)
   const [deschis, setDeschis] = useState<Eveniment | null>(null)
@@ -162,7 +169,7 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
     .slice(0, URMEAZA)
   if (evs.length === 0) return null
   return (
-    <section className="pixel-frame hidden bg-surface p-3 md:block" aria-labelledby="urmeaza">
+    <section className="pixel-frame bg-surface p-3" aria-labelledby="urmeaza">
       <h2 id="urmeaza" className="hud mb-2 text-xs text-ink-muted">
         Urmează
       </h2>
@@ -172,13 +179,20 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
             <button
               type="button"
               onClick={() => setDeschis(e)}
-              className="flex w-full flex-col gap-0.5 py-2 pl-1 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
+              className="flex min-h-11 w-full items-start gap-2.5 py-2 pl-1 text-left hover:bg-surface-2 sm:items-center sm:gap-3"
             >
-              <span aria-hidden="true" className="hidden h-2.5 w-2.5 shrink-0 self-center sm:block" style={{ background: CATEGORII[e.categorie].culoare }} />
-              <span className="font-semibold text-ink">{e.titlu}</span>
-              <span className="text-sm text-ink-muted">
-                {interval(e)}
-                {locScurt(e) && ` · ${locScurt(e)}`}
+              <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 sm:mt-0" style={{ background: culoareEveniment(e) }} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3">
+                <span className="break-words font-semibold text-ink">{e.titlu}</span>
+                <span className="text-sm text-ink-muted">
+                  {interval(e)}
+                  {locScurt(e) && ` · ${locScurt(e)}`}
+                </span>
+                {!e.public && (
+                  <span className="mt-1 sm:mt-0">
+                    <DepartamenteEveniment publicuri={e.publicuri} />
+                  </span>
+                )}
               </span>
             </button>
           </li>
