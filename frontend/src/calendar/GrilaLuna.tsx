@@ -13,6 +13,50 @@ import { Fereastra } from './Fereastra'
 
 const PE_ZI = 3
 
+/* O bucată dintr-o bandă: evenimentul `e` în ziua `zi`, pe rândul `banda` al săptămânii. */
+type Bucata = {
+  e: Eveniment
+  /* continuă din ziua de dinainte / în ziua de după, în aceeași săptămână (banda se lipește) */
+  stanga: boolean
+  dreapta: boolean
+  /* prima bucată din săptămână: aici stă titlul, întins peste `zile` zile */
+  inceput: boolean
+  zile: number
+  /* ține mai multe zile (și peste săptămâni): bandă nuanțată în culoarea categoriei */
+  lung: boolean
+}
+
+/* Rândurile unei săptămâni: fiecare eveniment primește un rând (bandă) pe care îl păstrează în
+   toate zilele lui, ca evenimentele pe mai multe zile să se vadă ca o singură bandă continuă.
+   Întâi cele care încep mai devreme, apoi cele mai lungi. Rezultatul: pe fiecare zi, rândurile
+   ei (null = rând liber, păstrat ca benzile să rămână aliniate). */
+function benzi(zile: string[], evenimente: Eveniment[]): (Bucata | null)[][] {
+  const pozitii = evenimente
+    .map((e, ordine) => {
+      const ale = zile.map((z, i) => (inZi(e, z) ? i : -1)).filter((i) => i >= 0)
+      return ale.length ? { e, ordine, prima: ale[0], ultima: ale[ale.length - 1] } : null
+    })
+    .filter((x): x is { e: Eveniment; ordine: number; prima: number; ultima: number } => !!x)
+    .sort((a, b) => a.prima - b.prima || b.ultima - b.prima - (a.ultima - a.prima) || a.ordine - b.ordine)
+  const rez: (Bucata | null)[][] = zile.map(() => [])
+  for (const x of pozitii) {
+    let banda = 0
+    while (zile.some((_, i) => i >= x.prima && i <= x.ultima && rez[i][banda])) banda++
+    const lung = x.ultima > x.prima || inZi(x.e, ziAlaturata(zile[x.prima], -1)) || inZi(x.e, ziAlaturata(zile[x.ultima], 1))
+    for (let i = x.prima; i <= x.ultima; i++) {
+      while (rez[i].length <= banda) rez[i].push(null)
+      rez[i][banda] = { e: x.e, stanga: i > x.prima, dreapta: i < x.ultima, inceput: i === x.prima, zile: x.ultima - x.prima + 1, lung }
+    }
+  }
+  return rez
+}
+
+function ziAlaturata(zi: string, n: number): string {
+  const d = new Date(`${zi}T12:00`)
+  d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 /* Grila unei luni, ca în calendarul de pe site-ul vechi, dar în stilul pixel:
    coloana „Săpt.” cu numărul academic (bară accent pe săptămânile impare), Lu–Du,
    weekend nuanțat, ziua de azi marcată. Pe telefon devine o listă pe zile.
@@ -67,13 +111,18 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
               <span className="font-display text-2xl leading-none text-ink">{s.numar ?? '–'}</span>
               {s.paritate && <span className={`text-[0.65rem] ${s.paritate === 'SI' ? 'text-accent' : 'text-ink-muted'}`}>{s.paritate === 'SI' ? 'IMP' : 'PAR'}</span>}
             </div>
-            {zile.slice(r * 7, r * 7 + 7).map((zi) => {
+            {(() => {
+              const saptamana = zile.slice(r * 7, r * 7 + 7)
+              const randuri = benzi(saptamana, luna.evenimente)
+              return saptamana.map((zi, iz) => {
               const evs = dinZi(zi)
+              const vizibile = randuri[iz].slice(0, PE_ZI)
+              const ascunse = randuri[iz].slice(PE_ZI).filter(Boolean).length
               const weekend = ziSaptamana(zi) >= 5
               const Celula = onZi || onAlege ? 'button' : 'div'
               const eAleasa = !!onAlege && zi === ales
               return (
-                <div key={zi} className={`relative min-h-28 border-l-2 border-line ${weekend ? 'bg-canvas/60' : ''} ${inLuna(zi) ? '' : 'opacity-45'}`}>
+                <div key={zi} className={`relative min-h-28 border-l-2 border-line ${!inLuna(zi) ? 'bg-void/40' : weekend ? 'bg-canvas/60' : ''}`}>
                   <Celula
                     {...(onZi
                       ? { type: 'button' as const, onClick: () => onZi(zi), 'aria-label': `Eveniment nou, ${dataLunga(zi)}` }
@@ -87,25 +136,30 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
                   <div className="pointer-events-none relative p-1.5">
                     <span
                       className={`inline-flex h-6 min-w-6 items-center justify-center px-1 font-mono text-sm ${
-                        zi === azi_ ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : 'text-ink-muted'
+                        zi === azi_ ? 'pixel-frame-flat bg-accent text-void [--px-c:var(--color-accent-strong)]' : inLuna(zi) ? 'text-ink-muted' : 'text-ink-muted/45'
                       }`}
                     >
                       {Number(zi.slice(8))}
                     </span>
                     <ul className="mt-1 space-y-1">
-                      {evs.slice(0, PE_ZI).map((e) => (
-                        <li key={e.id}>
-                          <BaraEveniment e={e} zi={zi} onClick={() => deschide(e)} />
-                        </li>
-                      ))}
-                      {evs.length > PE_ZI && (
+                      {vizibile.map((b, i) =>
+                        b ? (
+                          <li key={b.e.id}>
+                            <BaraEveniment e={b.e} zi={zi} bucata={b} onClick={() => deschide(b.e)} />
+                          </li>
+                        ) : (
+                          <li key={`liber-${i}`} aria-hidden="true" className="h-5" />
+                        ),
+                      )}
+                      {ascunse > 0 && (
                         <li>
                           <button
                             type="button"
                             onClick={() => setZiDeschisa(zi)}
                             className="pointer-events-auto px-1 text-xs text-accent hover:text-accent-strong"
+                            aria-label={`Toate cele ${evs.length} evenimente din ${dataLunga(zi)}`}
                           >
-                            +{evs.length - PE_ZI} încă
+                            +{ascunse} încă
                           </button>
                         </li>
                       )}
@@ -113,7 +167,8 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
                   </div>
                 </div>
               )
-            })}
+              })
+            })()}
           </div>
         ))}
       </div>
@@ -257,16 +312,17 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
   )
 }
 
-function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mare?: boolean; onClick: () => void }) {
+function BaraEveniment({ e, zi, mare, bucata, onClick }: { e: Eveniment; zi: string; mare?: boolean; bucata?: Bucata; onClick: () => void }) {
   const c = CATEGORII[e.categorie].culoare
   const ora = oraScurta(e, zi)
+  if (bucata?.lung) return <Banda b={bucata} ora={ora} onClick={onClick} />
   return (
     <button
       type="button"
       onClick={onClick}
       title={`${e.titlu} · ${interval(e)}`}
       className={`pointer-events-auto flex w-full gap-1.5 bg-canvas text-left text-ink hover:bg-navy ${
-        mare ? 'min-h-11 items-start gap-2.5 px-3 py-2 text-base' : 'items-center px-1.5 py-0.5 text-xs'
+        mare ? 'min-h-11 items-start gap-2.5 px-3 py-2 text-base' : 'h-5 items-center px-1.5 text-xs'
       }`}
     >
       {/* categoria: un pătrățel colorat (fără bare în lateral) */}
@@ -289,6 +345,46 @@ function BaraEveniment({ e, zi, mare, onClick }: { e: Eveniment; zi: string; mar
       {!e.public && !mare && <DepartamenteEveniment publicuri={e.publicuri} puncte />}
       {!e.public && (
         <span className="shrink-0 font-mono text-[0.65rem] text-ink-muted" title="Privat">
+          ◆
+        </span>
+      )}
+    </button>
+  )
+}
+
+/* O bucată dintr-o bandă pe mai multe zile: nuanțată în culoarea categoriei și lipită de bucățile
+   din zilele vecine (iese peste padding-ul celulei și peste linia dintre zile). Titlul stă doar în
+   prima bucată din săptămână și se întinde peste toate zilele benzii. */
+function Banda({ b, ora, onClick }: { b: Bucata; ora: string | null; onClick: () => void }) {
+  const c = CATEGORII[b.e.categorie].culoare
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${b.e.titlu} · ${interval(b.e)}`}
+      aria-label={b.inceput ? undefined : `${b.e.titlu} (continuare)`}
+      className={`pointer-events-auto relative flex h-5 items-center gap-1.5 text-left text-xs text-ink hover:brightness-125 ${
+        b.stanga ? '-ml-2 pl-0' : 'pl-1.5'
+      } ${b.dreapta ? '-mr-1.5 pr-0' : 'pr-1.5'}`}
+      style={{
+        width: `calc(100% + ${(b.stanga ? 8 : 0) + (b.dreapta ? 6 : 0)}px)`,
+        background: `color-mix(in srgb, ${c} 24%, var(--color-canvas))`,
+      }}
+    >
+      {b.inceput && (
+        <>
+          <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ background: c }} />
+          {ora && <span className="relative z-10 shrink-0 font-mono text-ink-muted">{ora}</span>}
+          <span
+            className="relative z-10 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
+            style={{ maxWidth: `calc(${b.zile} * 100% + ${(b.zile - 1) * 14}px)`, flex: '0 0 auto' }}
+          >
+            {b.e.titlu}
+          </span>
+        </>
+      )}
+      {!b.dreapta && !b.e.public && (
+        <span className="ml-auto shrink-0 font-mono text-[0.65rem] text-ink-muted" title="Privat">
           ◆
         </span>
       )}
