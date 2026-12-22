@@ -57,7 +57,6 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
           și setează-o ca „Orarul meu” ca să le vezi și pe ale tale.
         </Mesaj>
       )}
-      {luna === lunaCurenta() && <Urmeaza luna={data} onModifica={modifica} />}
       <NavLuna
         luna={luna}
         onLuna={mergi}
@@ -86,6 +85,7 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
       ) : (
         <GrilaLuna luna={data} deschis={deschis} onInchis={inchide} onModifica={modifica} {...(planifica ? { ales: zi, onAlege: setAles } : {})} />
       )}
+      {luna === lunaCurenta() && <Urmeaza luna={data} onModifica={modifica} />}
       {planifica && (
         <EditorEveniment
           zi={nou}
