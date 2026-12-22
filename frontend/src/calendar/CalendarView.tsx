@@ -7,6 +7,7 @@ import { ChevronIcon } from '../components/icons'
 import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
 import { ExportaCalendar } from './ExportaCalendar'
+import { ImportaCalendar } from './ImportaCalendar'
 import { Fereastra } from './Fereastra'
 import { DetaliiEveniment } from './GrilaLuna'
 import { GrilaLuna } from './GrilaLuna'
@@ -17,7 +18,8 @@ const LUNA = /^\d{4}-\d{2}$/
    lor (anul și specializarea din „Orarul meu”, rolurile din contul ASMI); serverul face filtrarea.
    `e` deschide direct un eveniment (linkul „Copiază linkul”).
    Cine poate adăuga evenimente (CDDD, permisiunea `evenimente`) alege o zi din grilă și apasă
-   „Adaugă eveniment”, sub „Exportă calendarul”: același formular ca în panou. */
+   „Adaugă eveniment”, sub „Exportă calendarul”: același formular ca în panou. Iconița de lângă
+   importă evenimente dintr-un CSV sau ICS (`ImportaCalendar`). */
 export function CalendarView({ params, user }: { params: URLSearchParams; user: UserInfo | null }) {
   const logat = !!user
   const ceruta = params.get('luna') ?? ''
@@ -63,10 +65,14 @@ export function CalendarView({ params, user }: { params: URLSearchParams; user: 
             /* telefon și tabletă: unul sub altul, pe toată lățimea; desktop: unul după altul */
             <div className="grid gap-4 @2xl:grid-flow-col @2xl:items-start @2xl:gap-3">
               <ExportaCalendar />
-              <Buton varianta="primar" className="w-full" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
-                + Adaugă eveniment
-                <span className="font-normal opacity-80">· {ziScurta(zi)}</span>
-              </Buton>
+              {/* `relative`: meniul importului se deschide sub tot rândul (pe telefon, cât rândul) */}
+              <div className="relative flex gap-2">
+                <Buton varianta="primar" className="min-w-0 flex-1" onClick={() => setNou(zi)} title="Alege o zi din calendar, apoi apasă aici">
+                  + Adaugă eveniment
+                  <span className="font-normal opacity-80">· {ziScurta(zi)}</span>
+                </Buton>
+                <ImportaCalendar onImportat={reincarca} />
+              </div>
             </div>
           ) : (
             <ExportaCalendar />

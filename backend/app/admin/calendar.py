@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from csv import Error as csv_Error
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -19,6 +20,7 @@ from ..db.interogari import perioada_efectiva
 from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
 from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR, TIPURI_LOC
 from ..domain.calendar import Public, vede
+from ..domain.import_calendar import MODEL_CSV, EroareFisier, Rand, citeste
 from ..public.calendar import (
     NIVELURI_AN,
     Grupe,
@@ -302,3 +304,110 @@ async def incarca_banner(fisier: Annotated[UploadFile, File()], db: Session = De
     b.creat_la = datetime.now()  # proaspăt: nu-l șterge curățenia până nu se salvează formularul
     db.commit()
     return {"id": b.id, "url": f"/api/calendar/banner/{b.id}?v={amprenta[:12]}", "latime": b.latime, "inaltime": b.inaltime}
+
+
+# ------------------------------------------------------------------ importul din CSV / ICS
+
+MARIME_MAX_IMPORT = 1024 * 1024
+MAX_EVENIMENTE_IMPORT = 500
+
+
+@router.get("/import/model")
+def model_import() -> Response:
+    """Un CSV de completat (se deschide direct în Excel: BOM UTF-8, ca diacriticele să rămână)."""
+    return Response(
+        MODEL_CSV.encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="model-calendar-asmi.csv"'},
+    )
+
+
+def _eveniment_din(r: Rand) -> EvenimentIn:
+    """Rândul citit → formularul obișnuit (public, fără sală): aceleași verificări ca la „Adaugă”."""
+    loc, link_loc, tip_loc = r.loc, None, None
+    if loc and re.match(r"https?://", loc, re.IGNORECASE):
+        tip_loc, link_loc, loc = "online", loc, None
+    elif loc:
+        tip_loc = "extern"
+    body = EvenimentIn(
+        titlu=r.titlu, descriere=r.descriere, inceput=r.inceput, sfarsit=r.sfarsit, toata_ziua=r.toata_ziua,
+        fara_sfarsit=r.fara_sfarsit, tip_loc=tip_loc, loc=loc, link_loc=link_loc, link=r.link, categorie=r.categorie,
+    )
+    _normalizeaza(body)
+    _link(body.link, "linkul cu detalii")
+    _link(body.link_loc, "linkul locului")
+    return body
+
+
+CAMPURI = {"titlu": "titlul", "descriere": "descrierea", "loc": "locul", "link": "linkul", "link_loc": "linkul locului"}
+
+
+def _mesaj_validare(e: ValidationError) -> str:
+    err = e.errors()[0]
+    camp = CAMPURI.get(str(err["loc"][0]) if err["loc"] else "", "un câmp")
+    if err["type"] == "string_too_long":
+        return f"{camp} e prea lung (cel mult {err['ctx']['max_length']} de caractere)"
+    return f"{camp}: {err['msg']}"
+
+
+@router.post("/import")
+async def importa(
+    fisier: Annotated[UploadFile, File()],
+    admin: Admin,
+    aplica: Annotated[bool, Form()] = False,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Citește un CSV sau ICS. Fără `aplica`: doar arată ce s-ar adăuga (și ce nu merge). Cu `aplica`:
+    adaugă evenimentele bune, ca evenimente publice; cele care există deja (același titlu, aceeași
+    oră de început) sunt sărite, așa că același fișier importat de două ori nu dublează nimic."""
+    continut = await fisier.read(MARIME_MAX_IMPORT + 1)
+    if len(continut) > MARIME_MAX_IMPORT:
+        raise HTTPException(413, "fișierul e prea mare (cel mult 1 MB)")
+    try:
+        citit = citeste(fisier.filename or "", continut, CATEGORII_EVENIMENT)
+    except EroareFisier as e:
+        raise HTTPException(422, str(e)) from e
+    except (csv_Error, ValueError) as e:
+        raise HTTPException(422, f"fișierul nu se poate citi: {e}") from e
+    if len(citit.randuri) > MAX_EVENIMENTE_IMPORT:
+        raise HTTPException(422, f"prea multe evenimente ({len(citit.randuri)}; cel mult {MAX_EVENIMENTE_IMPORT} odată)")
+
+    erori = [{"rand": n, "mesaj": m} for n, m in citit.erori]
+    bune: list[tuple[Rand, EvenimentIn]] = []
+    for r in citit.randuri:
+        try:
+            bune.append((r, _eveniment_din(r)))
+        except ValidationError as e:
+            erori.append({"rand": r.rand, "mesaj": _mesaj_validare(e)})
+        except HTTPException as e:
+            erori.append({"rand": r.rand, "mesaj": str(e.detail)})
+    erori.sort(key=lambda x: x["rand"])
+
+    existente: set[tuple[str, datetime]] = set()
+    if bune:
+        de, pana = min(b.inceput for _, b in bune), max(b.inceput for _, b in bune)
+        existente = {
+            (" ".join(t.split()).casefold(), i)
+            for t, i in db.execute(select(Eveniment.titlu, Eveniment.inceput).where(Eveniment.inceput.between(de - timedelta(days=1), pana + timedelta(days=1))))
+        }
+    evenimente, adaugate = [], 0
+    for r, body in bune:
+        a, _, _ = _normalizeaza(body)
+        cheie = (" ".join(body.titlu.split()).casefold(), a)
+        exista = cheie in existente
+        existente.add(cheie)  # același eveniment de două ori în fișier: doar o dată
+        if aplica and not exista:
+            _salveaza(db, Eveniment(creat_de=admin.get("nume") or "admin", creat_la=datetime.now()), body, admin)
+            adaugate += 1
+        evenimente.append({
+            "rand": r.rand, "titlu": body.titlu, "inceput": r.inceput.isoformat(timespec="minutes"),
+            "sfarsit": r.sfarsit.isoformat(timespec="minutes"), "toata_ziua": r.toata_ziua, "fara_sfarsit": r.fara_sfarsit,
+            "categorie": r.categorie, "loc": r.loc, "avertismente": r.avertismente, "exista": exista,
+        })
+    return {
+        "evenimente": evenimente,
+        "erori": erori,
+        "noi": sum(not e["exista"] for e in evenimente),
+        "existente": sum(e["exista"] for e in evenimente),
+        "adaugate": adaugate,
+    }
