@@ -191,8 +191,18 @@ class SlotDisponibilitate(BaseModel):
     stare: StareSlot
 
 
+TipSala = Literal["seminar", "laborator"]
+#: Un telefon: cifre, cu + în față și spații, puncte sau cratime între ele (07xx xxx xxx, +40 …).
+RE_TELEFON = r"^\+?[0-9][0-9 .\-]{7,18}[0-9]$"
+RE_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
 class MaterieAleasa(BaseModel):
     id_pozitie: int
+    #: Nota obținută la materie.
+    nota: float = Field(ge=1, le=10)
+    #: Sala de care are nevoie pentru tutoriatul acestei materii.
+    tip_sala: TipSala
     #: Obligatorie pentru o materie neeligibilă: cererea de derogare.
     justificare_derogare: str | None = Field(default=None, max_length=TEXT_LUNG)
 
@@ -202,6 +212,12 @@ class AplicatieTrimisa(BaseModel):
     raspunsuri: dict[str, str | list[str]] = Field(default_factory=dict)
     materii: list[MaterieAleasa] = Field(min_length=1, max_length=20)
     disponibilitate: list[SlotDisponibilitate] = Field(default_factory=list, max_length=60)
+    telefon: str = Field(pattern=RE_TELEFON, max_length=20)
+    email_contact: str = Field(pattern=RE_EMAIL, max_length=180)
+    #: De câte ore de practică mai are nevoie.
+    ore_practica: int = Field(ge=0, le=1000)
+    #: Emailurile prietenilor cu care ar vrea să țină tutoriatul (cel mult doi).
+    prieteni: list[str] = Field(default_factory=list, max_length=2)
 
 
 class MaterieAplicatie(BaseModel):
@@ -212,9 +228,18 @@ class MaterieAplicatie(BaseModel):
     justificare: str | None
     fortat: bool
     alocat: bool
+    nota_obtinuta: float | None = None
+    tip_sala: TipSala | None = None
 
 
-class AplicatieMea(BaseModel):
+class ContactTutor(BaseModel):
+    telefon: str | None = None
+    email_contact: str | None = None
+    ore_practica: int | None = None
+    prieteni: list[str] = Field(default_factory=list)
+
+
+class AplicatieMea(ContactTutor):
     id: int
     stare: StareAplicatie
     raspunsuri: dict[str, str | list[str]]
@@ -232,6 +257,8 @@ class Formular(BaseModel):
     #: De ce nu se poate trimite (fără campanie, recrutare închisă, fără grupă).
     motiv: str | None
     grupa: str | None
+    #: Emailul contului, propus ca email de contact.
+    email_cont: str | None = None
     intrebari: list[Intrebare]
     pozitii: list[PozitiePublica]
     zile: list[Zi]
@@ -264,7 +291,7 @@ class RaspunsAfisat(BaseModel):
     raspuns: str | list[str]
 
 
-class AplicatieDetaliu(AplicatieRezumat):
+class AplicatieDetaliu(AplicatieRezumat, ContactTutor):
     raspunsuri: list[RaspunsAfisat]
     disponibilitate: list[SlotDisponibilitate]
     nota: str | None

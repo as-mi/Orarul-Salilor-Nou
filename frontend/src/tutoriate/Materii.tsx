@@ -1,10 +1,17 @@
-import { INPUT } from '../components/ui'
-import type { PozitiePublica } from './api'
+import { Camp, INPUT } from '../components/ui'
+import { TIPURI_SALA, type PozitiePublica, type TipSala } from './api'
 
-/* Alegerea materiilor din formularul de înscriere. O materie neeligibilă se poate alege doar
-   cu o cerere de derogare (justificarea e obligatorie); motivul apare lângă ea. */
+/* Alegerea materiilor din formularul de înscriere: la fiecare materie aleasă, nota obținută și
+   sala de care are nevoie tutoriatul. O materie neeligibilă se poate alege doar cu o cerere de
+   derogare (justificarea e obligatorie); motivul apare lângă ea. */
 
-export type Alese = Record<number, { justificare: string }>
+export type MaterieAleasa = { justificare: string; nota: string; tip_sala: TipSala | '' }
+export type Alese = Record<number, MaterieAleasa>
+
+export const NOUA: MaterieAleasa = { justificare: '', nota: '', tip_sala: '' }
+
+/* Nota e validă între 1 și 10 (cu zecimale). */
+export const notaValida = (n: string) => n.trim() !== '' && Number(n) >= 1 && Number(n) <= 10
 
 const bifa = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
 
@@ -23,8 +30,9 @@ export function Materii({
 
   const comuta = (id: number) => {
     const { [id]: scos, ...rest } = alese
-    onChange(scos ? rest : { ...alese, [id]: { justificare: '' } })
+    onChange(scos ? rest : { ...alese, [id]: NOUA })
   }
+  const schimba = (id: number, v: Partial<MaterieAleasa>) => onChange({ ...alese, [id]: { ...alese[id], ...v } })
 
   return (
     <ul className="space-y-1.5">
@@ -45,6 +53,45 @@ export function Materii({
                 )}
               </span>
             </label>
+            {ales && (
+              <div className="mt-2 flex flex-wrap gap-3 pl-6">
+                <div className="w-36">
+                  <Camp eticheta="Nota obținută">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      max={10}
+                      step={0.01}
+                      required
+                      className={INPUT}
+                      disabled={dezactivat}
+                      value={alese[p.id].nota}
+                      aria-invalid={alese[p.id].nota !== '' && !notaValida(alese[p.id].nota)}
+                      onChange={(e) => schimba(p.id, { nota: e.target.value })}
+                    />
+                  </Camp>
+                </div>
+                <div className="w-52">
+                  <Camp eticheta="Sala de care ai nevoie">
+                    <select
+                      className={INPUT}
+                      required
+                      disabled={dezactivat}
+                      value={alese[p.id].tip_sala}
+                      onChange={(e) => schimba(p.id, { tip_sala: e.target.value as TipSala | '' })}
+                    >
+                      <option value="">alege…</option>
+                      {(Object.keys(TIPURI_SALA) as TipSala[]).map((t) => (
+                        <option key={t} value={t}>
+                          {TIPURI_SALA[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </Camp>
+                </div>
+              </div>
+            )}
             {ales && !p.eligibil && (
               <label className="mt-2 block">
                 <span className="mb-1 block text-xs font-semibold text-ink">De ce ai putea ține acest tutoriat? (obligatoriu)</span>
@@ -53,7 +100,7 @@ export function Materii({
                   maxLength={4000}
                   disabled={dezactivat}
                   value={alese[p.id].justificare}
-                  onChange={(e) => onChange({ ...alese, [p.id]: { justificare: e.target.value } })}
+                  onChange={(e) => schimba(p.id, { justificare: e.target.value })}
                 />
               </label>
             )}

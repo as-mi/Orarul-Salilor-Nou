@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, Time,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Time,
     UniqueConstraint, false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,7 +24,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import Base, check_in
 from ..vocabular import (
     FELURI_EXCEPTIE_TUTORIAT, PRAGURI_ACOPERIRE, SLOTURI_TUTORIAT, STARI_APLICATIE,
-    STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE, ZILE,
+    STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE,
+    TIPURI_SALA_TUTORIAT, ZILE,
     ZILE_GENERATOR,
 )
 
@@ -151,6 +152,13 @@ class AplicatieTutoriat(Base):
     )
     #: Nota internă a responsabililor; aplicantul nu o vede.
     nota: Mapped[str | None] = mapped_column("NOTA", Text)
+    #: Datele de contact lăsate în formular.
+    telefon: Mapped[str | None] = mapped_column("TELEFON", String(20))
+    email_contact: Mapped[str | None] = mapped_column("EMAIL_CONTACT", String(180))
+    #: De câte ore de practică mai are nevoie (prioritate la repartiție).
+    ore_practica: Mapped[int | None] = mapped_column("ORE_PRACTICA", Integer)
+    #: Emailurile prietenilor cu care vrea să țină tutoriatul (JSON, cel mult doi).
+    prieteni: Mapped[str] = mapped_column("PRIETENI", Text, nullable=False, default="[]", server_default="[]")
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
     modificat_la: Mapped[datetime] = mapped_column("MODIFICAT_LA", DateTime, nullable=False)
 
@@ -161,6 +169,7 @@ class AplicatieMaterie(Base):
     __tablename__ = "APLICATIE_MATERIE"
     __table_args__ = (
         check_in("STARE_DEROGARE", STARI_DEROGARE, "stare_derogare", nullable=True),
+        check_in("TIP_SALA", TIPURI_SALA_TUTORIAT, "tip_sala", nullable=True),
         {"info": {"grup": GRUP}},
     )
 
@@ -179,6 +188,10 @@ class AplicatieMaterie(Base):
     fortat: Mapped[bool] = mapped_column("FORTAT", Boolean, nullable=False, default=False, server_default=false())
     #: Aplicantul acceptat a fost alocat pe această poziție.
     alocat: Mapped[bool] = mapped_column("ALOCAT", Boolean, nullable=False, default=False, server_default=false())
+    #: Nota obținută la materie (1–10).
+    nota_obtinuta: Mapped[float | None] = mapped_column("NOTA_OBTINUTA", Numeric(4, 2, asdecimal=False))
+    #: Sala de care are nevoie tutorele pentru această materie.
+    tip_sala: Mapped[str | None] = mapped_column("TIP_SALA", String(10))
 
 
 class AplicatieDisponibilitate(Base):
@@ -208,6 +221,7 @@ class Tutoriat(Base):
     __tablename__ = "TUTORIAT"
     __table_args__ = (
         check_in("ZI_SAPTAMANA", ZILE, "zi"),
+        check_in("TIP_SALA", TIPURI_SALA_TUTORIAT, "tip_sala", nullable=True),
         Index(None, "AN_UNIV", "SEMESTRU"),
         {"info": {"grup": GRUP}},
     )
@@ -226,6 +240,8 @@ class Tutoriat(Base):
     specializare: Mapped[str] = mapped_column("SPECIALIZARE", String(16), nullable=False)
     #: Numerele seriilor vizate, separate prin virgulă: „13,14,15”.
     serii: Mapped[str] = mapped_column("SERII", String(80), nullable=False)
+    #: Sala de care are nevoie (campania ASMI); sala propriu-zisă o alege comisia de orare.
+    tip_sala: Mapped[str | None] = mapped_column("TIP_SALA", String(10))
     #: Citirea din care vine; NULL = făcut altfel. „Aplică” înlocuiește doar tutoriatele
     #: semestrului venite dintr-o citire.
     id_citire: Mapped[int | None] = mapped_column(

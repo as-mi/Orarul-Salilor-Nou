@@ -32,8 +32,11 @@ def _student(client, db, fa_cookie, orar, grupa: str | None = "Grupa 231", sub="
 
 
 def _corp(r, **v):
-    return {"raspunsuri": {str(r["q"]): "Îmi place să explic."}, "materii": [{"id_pozitie": r["pozitii"][0]}],
-            "disponibilitate": [{"zi": "Luni", "slot": 8, "stare": "nu_pot"}], **v}
+    """O aplicație completă; fiecare materie primește nota și sala, dacă testul nu le dă."""
+    materii = [{"nota": 9, "tip_sala": "seminar", **m} for m in v.pop("materii", [{"id_pozitie": r["pozitii"][0]}])]
+    return {"raspunsuri": {str(r["q"]): "Îmi place să explic."}, "materii": materii,
+            "disponibilitate": [{"zi": "Luni", "slot": 8, "stare": "nu_pot"}],
+            "telefon": "0722 123 456", "email_contact": "tutor@exemplu.ro", "ore_practica": 20, **v}
 
 
 def test_fara_cont_formularul_e_inchis_si_nu_se_poate_trimite(client, recrutare):
@@ -89,3 +92,40 @@ def test_dupa_recrutare_aplicatiile_sunt_refuzate(client, db, fa_cookie, orar, r
     _student(client, db, fa_cookie, orar)
     assert client.get(APLICA).json()["deschis"] is False
     assert client.post(APLICA, json=_corp(recrutare)).status_code == 422
+
+
+def test_nota_sala_contactul_orele_si_prietenii_se_salveaza(client, db, fa_cookie, orar, recrutare):
+    _student(client, db, fa_cookie, orar)
+    corp = _corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "nota": 9.5, "tip_sala": "laborator"}],
+                 prieteni=[" Prieten@Unibuc.ro ", "tutor@exemplu.ro"])
+    a = client.post(APLICA, json=corp)
+    assert a.status_code == 200, a.text
+    a = a.json()
+    assert (a["materii"][0]["nota_obtinuta"], a["materii"][0]["tip_sala"]) == (9.5, "laborator")
+    assert (a["telefon"], a["email_contact"], a["ore_practica"]) == ("0722 123 456", "tutor@exemplu.ro", 20)
+    # fără spații, cu litere mici, fără emailul propriu
+    assert a["prieteni"] == ["prieten@unibuc.ro"]
+    assert client.get(APLICA).json()["aplicatie"]["prieteni"] == ["prieten@unibuc.ro"]
+    a = client.post(APLICA, json=_corp(recrutare, prieteni=["a@unibuc.ro", "A@Unibuc.ro"])).json()
+    assert a["prieteni"] == ["a@unibuc.ro"]  # fără dubluri
+
+
+def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar, recrutare):
+    _student(client, db, fa_cookie, orar)
+    p = recrutare["pozitii"][0]
+    for gresit in (
+        {"materii": [{"id_pozitie": p, "tip_sala": "seminar"}]},  # fără notă
+        {"materii": [{"id_pozitie": p, "nota": 11, "tip_sala": "seminar"}]},
+        {"materii": [{"id_pozitie": p, "nota": 9, "tip_sala": "amfiteatru"}]},
+        {"telefon": "abc"},
+        {"email_contact": "nu-e-email"},
+        {"ore_practica": -1},
+        {"prieteni": ["a@b.ro", "c@d.ro", "e@f.ro"]},
+    ):
+        corp = _corp(recrutare)
+        corp.update(gresit)
+        assert client.post(APLICA, json=corp).status_code == 422, gresit
+    corp = _corp(recrutare)
+    del corp["telefon"]
+    assert client.post(APLICA, json=corp).status_code == 422
+    assert client.post(APLICA, json=_corp(recrutare, prieteni=["nu un email"])).status_code == 422

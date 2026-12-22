@@ -90,9 +90,22 @@ export type MaterieAplicatie = {
   justificare: string | null
   fortat: boolean
   alocat: boolean
+  nota_obtinuta: number | null
+  tip_sala: TipSala | null
 }
 
-export type AplicatieMea = {
+export type TipSala = 'seminar' | 'laborator'
+export const TIPURI_SALA: Record<TipSala, string> = { seminar: 'Sală de seminar', laborator: 'Laborator' }
+
+/* Datele de contact, orele de practică și prietenii lăsați în formular. */
+export type ContactTutor = {
+  telefon: string | null
+  email_contact: string | null
+  ore_practica: number | null
+  prieteni: string[]
+}
+
+export type AplicatieMea = ContactTutor & {
   id: number
   stare: StareAplicatie
   raspunsuri: Raspunsuri
@@ -106,6 +119,7 @@ export type Formular = {
   deschis: boolean
   motiv: string | null
   grupa: string | null
+  email_cont: string | null
   intrebari: Intrebare[]
   pozitii: PozitiePublica[]
   zile: Zi[]
@@ -132,7 +146,7 @@ export type AplicatieRezumat = {
 }
 
 export type RaspunsAfisat = { intrebare: string; raspuns: string | string[] }
-export type AplicatieDetaliu = AplicatieRezumat & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null }
+export type AplicatieDetaliu = AplicatieRezumat & ContactTutor & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null }
 export type PaginaAplicatii = { aplicatii: AplicatieRezumat[]; total: number; pagina: number; pe_pagina: number }
 export type Evaluare = { stare?: StareAplicatie | null; nota?: string | null }
 export type DecizieDerogare = { stare?: 'aprobata' | 'respinsa' | null; fortat?: boolean | null; nota?: string | null }

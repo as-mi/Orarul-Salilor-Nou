@@ -23,6 +23,8 @@ def test_lista_si_detaliile(client, db, fa_cookie, cookie_student, orar, recruta
     d = client.get(f"{URL}/aplicatii/{a['id']}").json()
     assert d["raspunsuri"] == [{"intrebare": "De ce?", "raspuns": "Îmi place să explic."}]
     assert d["disponibilitate"] == [{"zi": "Luni", "slot": 8, "stare": "nu_pot"}]
+    assert (d["telefon"], d["email_contact"], d["ore_practica"]) == ("0722 123 456", "tutor@exemplu.ro", 20)
+    assert (d["materii"][0]["nota_obtinuta"], d["materii"][0]["tip_sala"]) == (9, "seminar")
 
 
 def test_filtrele_si_cautarea(client, db, fa_cookie, orar, recrutare):  # noqa: F811

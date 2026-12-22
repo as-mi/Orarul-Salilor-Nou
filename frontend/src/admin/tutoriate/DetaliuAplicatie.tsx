@@ -3,7 +3,7 @@ import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca } from '../ui'
 import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
 import {
-  STARI_APLICATIE, STARI_DEROGARE, URL_ADMIN, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
+  STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA, URL_ADMIN, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
 } from '../../tutoriate/api'
 
 /* Detaliile unei aplicații: răspunsurile, materiile (cu derogările) și disponibilitatea, plus
@@ -28,6 +28,9 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
         <span className="font-semibold">{m.materie}</span>
         <Insigna ton={m.eligibil || m.fortat ? 'ok' : 'avertisment'}>{m.eligibil ? 'eligibil' : m.fortat ? 'eligibil (forțat)' : 'neeligibil'}</Insigna>
         {m.stare_derogare && <Insigna ton={m.stare_derogare === 'aprobata' ? 'ok' : m.stare_derogare === 'respinsa' ? 'eroare' : 'avertisment'}>{STARI_DEROGARE[m.stare_derogare]}</Insigna>}
+        <span className="text-xs text-ink-muted">
+          nota {m.nota_obtinuta ?? '—'} · {m.tip_sala ? TIPURI_SALA[m.tip_sala].toLowerCase() : 'sală nespecificată'}
+        </span>
         {a.stare === 'acceptat' && (
           <label className={`ml-auto flex min-h-11 items-center gap-2 ${alocabil(m) ? '' : 'opacity-50'}`}>
             <input
@@ -95,6 +98,12 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
       <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="text-ink-muted">Email</dt>
         <dd className="break-all text-ink">{a.email ?? '—'}</dd>
+        <dt className="text-ink-muted">Contact</dt>
+        <dd className="break-all text-ink">{[a.telefon, a.email_contact].filter(Boolean).join(' · ') || '—'}</dd>
+        <dt className="text-ink-muted">Ore de practică necesare</dt>
+        <dd className="text-ink">{a.ore_practica ?? '—'}</dd>
+        <dt className="text-ink-muted">Vrea să țină cu</dt>
+        <dd className="break-all text-ink">{a.prieteni.length ? a.prieteni.join(', ') : '—'}</dd>
         <dt className="text-ink-muted">Grupa</dt>
         <dd className="text-ink">
           {a.grupa ?? '—'}

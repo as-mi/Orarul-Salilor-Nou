@@ -13,7 +13,7 @@ from ..db.engine import get_db
 from ..db.models import AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, User
 from ..domain.tutoriate import STARI_EVALUARE, TranzitieRefuzata, poate_fi_alocat, tranzitie_aplicatie
 from . import schema as s
-from .aplicare import _materii, disponibilitate, raspunsuri
+from .aplicare import _materii, contact, disponibilitate, raspunsuri
 from .campanie import campania
 from .formular import intrebari_campaniei
 
@@ -42,7 +42,8 @@ def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
         s.RaspunsAfisat(intrebare=q.text, raspuns=primite[str(q.id_intrebare)])
         for q in intrebari_campaniei(db, a.id_campanie) if str(q.id_intrebare) in primite
     ]
-    return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota)
+    return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota,
+                              **contact(a))
 
 
 def aplicatia(db: Session, id_aplicatie: int) -> AplicatieTutoriat:

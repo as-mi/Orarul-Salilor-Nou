@@ -5,6 +5,7 @@ cât recrutarea e deschisă. A doua trimitere actualizează aplicația, nu creea
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,7 +19,7 @@ from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie,
     PozitieTutoriat, User,
 )
-from ..db.vocabular import DURATA_SLOT_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import accepta_aplicatii, eligibilitate
 from . import schema as s
 from .campanie import descrie_campanie
@@ -54,7 +55,8 @@ def _materii(db: Session, a: AplicatieTutoriat) -> list[s.MaterieAplicatie]:
     )
     return [
         s.MaterieAplicatie(id_pozitie=m.id_pozitie, materie=nume, eligibil=m.eligibil, stare_derogare=m.stare_derogare,
-                           justificare=m.justificare, fortat=m.fortat, alocat=m.alocat)
+                           justificare=m.justificare, fortat=m.fortat, alocat=m.alocat, nota_obtinuta=m.nota_obtinuta,
+                           tip_sala=m.tip_sala)
         for m, nume in randuri
     ]
 
@@ -75,11 +77,37 @@ def raspunsuri(a: AplicatieTutoriat) -> dict[str, str | list[str]]:
     return r if isinstance(r, dict) else {}
 
 
+def prieteni(a: AplicatieTutoriat) -> list[str]:
+    try:
+        r = json.loads(a.prieteni or "[]")
+    except ValueError:
+        return []
+    return [str(x) for x in r] if isinstance(r, list) else []
+
+
+def contact(a: AplicatieTutoriat) -> dict:
+    return dict(telefon=a.telefon, email_contact=a.email_contact, ore_practica=a.ore_practica, prieteni=prieteni(a))
+
+
 def descrie_aplicatia_mea(db: Session, a: AplicatieTutoriat) -> s.AplicatieMea:
     return s.AplicatieMea(
         id=a.id_aplicatie, stare=a.stare, raspunsuri=raspunsuri(a), materii=_materii(db, a),
-        disponibilitate=disponibilitate(db, a), modificat_la=a.modificat_la,
+        disponibilitate=disponibilitate(db, a), modificat_la=a.modificat_la, **contact(a),
     )
+
+
+def prietenii_curati(primiti: list[str], u: User, email_contact: str) -> list[str]:
+    """Emailurile prietenilor: fără spații, cu litere mici, fără dubluri și fără al tău."""
+    ale_mele = {e.lower() for e in (u.email, email_contact) if e}
+    rez: list[str] = []
+    for e in (x.strip().lower() for x in primiti):
+        if not e:
+            continue
+        if not re.fullmatch(s.RE_EMAIL, e):
+            raise HTTPException(422, f"prietenii: „{e}” nu e un email")
+        if e not in ale_mele and e not in rez:
+            rez.append(e)
+    return rez[:MAX_PRIETENI_TUTOR]
 
 
 def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDisponibilitate]:
@@ -138,7 +166,7 @@ def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
     )) if u and c else None
     return s.Formular(
         campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv,
-        grupa=g.nume if g else None,
+        grupa=g.nume if g else None, email_cont=u.email if u else None,
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii_publice(db, c, g) if c else [],
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
@@ -198,6 +226,9 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
         a = AplicatieTutoriat(id_campanie=c.id_campanie, id_user=u.id, creat_la=acum)
         db.add(a)
     a.raspunsuri, a.modificat_la = json.dumps(curate, ensure_ascii=False), acum
+    a.telefon, a.email_contact = body.telefon.strip(), body.email_contact.strip().lower()
+    a.ore_practica = body.ore_practica
+    a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact))
     db.flush()
     salveaza_materii(db, a, g, pozitii, alese)
     db.execute(delete(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == a.id_aplicatie))
@@ -220,6 +251,7 @@ def salveaza_materii(
         eligibil, motiv = eligibilitate_pozitie(g, pozitii[id_p])
         m = existente.get(id_p) or AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=id_p)
         m.eligibil, fortat = eligibil, bool(m.fortat)
+        m.nota_obtinuta, m.tip_sala = round(aleasa.nota, 2), aleasa.tip_sala
         justificare = (aleasa.justificare_derogare or "").strip()
         if eligibil or fortat:
             m.stare_derogare, m.justificare = None, None
