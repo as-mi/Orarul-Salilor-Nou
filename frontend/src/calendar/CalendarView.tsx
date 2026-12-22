@@ -157,7 +157,7 @@ export function NavLuna({ luna, onLuna, extra }: { luna: string; onLuna: (l: str
 const URMEAZA = 5
 
 /* „Urmează”: următoarele evenimente (din luna aceasta și următoarea), ca să nu le cauți în grilă.
-   Doar pe ecranele late: pe telefon, agenda lunii începe oricum de azi. */
+   Pe telefon: titlul, dedesubt data și locul. */
 function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eveniment) => void }) {
   const urmatoarea = useApi<Luna>(`/api/calendar?luna=${adaugaLuna(lunaCurenta(), 1)}`)
   const [deschis, setDeschis] = useState<Eveniment | null>(null)
@@ -169,7 +169,7 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
     .slice(0, URMEAZA)
   if (evs.length === 0) return null
   return (
-    <section className="pixel-frame hidden bg-surface p-3 md:block" aria-labelledby="urmeaza">
+    <section className="pixel-frame bg-surface p-3" aria-labelledby="urmeaza">
       <h2 id="urmeaza" className="hud mb-2 text-xs text-ink-muted">
         Urmează
       </h2>
@@ -179,15 +179,21 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
             <button
               type="button"
               onClick={() => setDeschis(e)}
-              className="flex w-full flex-col gap-0.5 py-2 pl-1 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
+              className="flex min-h-11 w-full items-start gap-2.5 py-2 pl-1 text-left hover:bg-surface-2 sm:items-center sm:gap-3"
             >
-              <span aria-hidden="true" className="hidden h-2.5 w-2.5 shrink-0 self-center sm:block" style={{ background: culoareEveniment(e) }} />
-              <span className="font-semibold text-ink">{e.titlu}</span>
-              <span className="text-sm text-ink-muted">
-                {interval(e)}
-                {locScurt(e) && ` · ${locScurt(e)}`}
+              <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 sm:mt-0" style={{ background: culoareEveniment(e) }} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3">
+                <span className="break-words font-semibold text-ink">{e.titlu}</span>
+                <span className="text-sm text-ink-muted">
+                  {interval(e)}
+                  {locScurt(e) && ` · ${locScurt(e)}`}
+                </span>
+                {!e.public && (
+                  <span className="mt-1 sm:mt-0">
+                    <DepartamenteEveniment publicuri={e.publicuri} />
+                  </span>
+                )}
               </span>
-              {!e.public && <DepartamenteEveniment publicuri={e.publicuri} />}
             </button>
           </li>
         ))}
