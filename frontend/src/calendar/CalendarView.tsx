@@ -5,7 +5,7 @@ import { EditorEveniment } from '../admin/calendar/CalendarAdminView'
 import { linkRuta, navigheaza } from '../lib/ruta'
 import { ChevronIcon } from '../components/icons'
 import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
-import { CATEGORII, adaugaLuna, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
+import { adaugaLuna, culoareEveniment, azi, interval, locScurt, lunaCurenta, titluLuna, type Eveniment, type Luna } from './api'
 import { ExportaCalendar } from './ExportaCalendar'
 import { ImportaCalendar } from './ImportaCalendar'
 import { DepartamenteEveniment } from '../components/Departament'
@@ -181,7 +181,7 @@ function Urmeaza({ luna, onModifica }: { luna: Luna | null; onModifica?: (e: Eve
               onClick={() => setDeschis(e)}
               className="flex w-full flex-col gap-0.5 py-2 pl-1 text-left hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-3"
             >
-              <span aria-hidden="true" className="hidden h-2.5 w-2.5 shrink-0 self-center sm:block" style={{ background: CATEGORII[e.categorie].culoare }} />
+              <span aria-hidden="true" className="hidden h-2.5 w-2.5 shrink-0 self-center sm:block" style={{ background: culoareEveniment(e) }} />
               <span className="font-semibold text-ink">{e.titlu}</span>
               <span className="text-sm text-ink-muted">
                 {interval(e)}

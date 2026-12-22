@@ -5,7 +5,7 @@ import { useDepartamente } from '../lib/departamente'
 import { CalendarIcon, LinkIcon } from '../components/icons'
 import { linkRuta } from '../lib/ruta'
 import {
-  CATEGORII, ZILE_SCURT, azi, dataLunga, inZi, interval, linkEveniment, linkGoogleCalendar, linkHarta, locScurt, oraScurta, rezumatPublicuri,
+  CATEGORII, ZILE_SCURT, culoareEveniment, azi, dataLunga, inZi, interval, linkEveniment, linkGoogleCalendar, linkHarta, locScurt, oraScurta, rezumatPublicuri,
   zileIntre, ziSaptamana,
   type Eveniment, type Luna,
 } from './api'
@@ -125,10 +125,10 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
             top: indiciu.y,
             minWidth: indiciu.w,
             maxWidth: `min(32rem, calc(100vw - ${indiciu.x}px - 8px))`,
-            background: `color-mix(in srgb, ${CATEGORII[indiciu.e.categorie].culoare} 24%, var(--color-canvas))`,
+            background: `color-mix(in srgb, ${culoareEveniment(indiciu.e)} 24%, var(--color-canvas))`,
           }}
         >
-          <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ background: CATEGORII[indiciu.e.categorie].culoare }} />
+          <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ background: culoareEveniment(indiciu.e) }} />
           {indiciu.ora && <span className="shrink-0 font-mono text-ink-muted">{indiciu.ora}</span>}
           <span className="break-words">{indiciu.e.titlu}</span>
         </div>
@@ -247,7 +247,7 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
                   </span>
                   <span aria-hidden="true" className="flex h-1.5 gap-0.5">
                     {evs.slice(0, 3).map((e) => (
-                      <span key={e.id} className="h-1.5 w-1.5" style={{ background: CATEGORII[e.categorie].culoare }} />
+                      <span key={e.id} className="h-1.5 w-1.5" style={{ background: culoareEveniment(e) }} />
                     ))}
                   </span>
                 </button>
@@ -361,7 +361,7 @@ function BaraEveniment({ e, zi, mare, bucata, onIndiciu, onClick }: {
   onIndiciu?: OnIndiciu
   onClick: () => void
 }) {
-  const c = CATEGORII[e.categorie].culoare
+  const c = culoareEveniment(e)
   const ora = oraScurta(e, zi)
   if (bucata?.lung) return <Banda b={bucata} ora={ora} onIndiciu={onIndiciu} onClick={onClick} />
   const hover = onIndiciu && {
@@ -411,7 +411,7 @@ function BaraEveniment({ e, zi, mare, bucata, onIndiciu, onClick }: {
    din zilele vecine (iese peste padding-ul celulei și peste linia dintre zile). Titlul stă doar în
    prima bucată din săptămână și se întinde peste toate zilele benzii. */
 function Banda({ b, ora, onIndiciu, onClick }: { b: Bucata; ora: string | null; onIndiciu?: OnIndiciu; onClick: () => void }) {
-  const c = CATEGORII[b.e.categorie].culoare
+  const c = culoareEveniment(b.e)
   return (
     <button
       type="button"
@@ -482,7 +482,10 @@ export function DetaliiEveniment({ e, actiuni, onModifica }: { e: Eveniment; act
         </p>
       )}
       {!e.public && <DepartamenteEveniment publicuri={e.publicuri} />}
-      <p className="text-ink">{interval(e)}</p>
+      <p className="text-ink">
+        {interval(e)}
+        {e.repeta_anual && <span className="text-ink-muted"> · în fiecare an</span>}
+      </p>
       {(e.sala || e.loc || e.tip_loc === 'online') && (
         <p className="text-ink-muted">
           {e.tip_loc === 'online' ? 'Unde: ' : 'Loc: '}

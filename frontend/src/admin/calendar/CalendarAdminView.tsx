@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from '
 import { ApiError, api, useApi } from '../../lib/http'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
 import { useDepartamente } from '../../lib/departamente'
-import { CATEGORII, azi, lunaCurenta, rezumatPublicuri, type Categorie, type Banner, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
+import { CATEGORII, CULORI_PROPUSE, azi, culoareEveniment, lunaCurenta, rezumatPublicuri, type Categorie, type Banner, type Eveniment, type Luna, type TipLoc } from '../../calendar/api'
 import { NavLuna } from '../../calendar/CalendarView'
 import { UploadIcon } from '../../components/icons'
 import { Fereastra } from '../../calendar/Fereastra'
@@ -39,23 +39,27 @@ type Forma = {
   publicuri: Public[]
   fara_sfarsit: boolean
   banner: Banner | null
+  /* '' = culoarea categoriei */
+  culoare: string
+  repeta_anual: boolean
 }
 
 const goala = (zi: string): Forma => ({
   id: null, titlu: '', descriere: '', categorie: 'activitate', toata_ziua: false,
   zi_inceput: zi, ora_inceput: '18:00', zi_sfarsit: zi, ora_sfarsit: '20:00',
   felLoc: 'nimic', loc: '', link_loc: '', link: '', id_sala: '', public: true, publicuri: [],
-  fara_sfarsit: false, banner: null,
+  fara_sfarsit: false, banner: null, culoare: '', repeta_anual: false,
 })
 
 const dinEveniment = (e: Eveniment): Forma => ({
   id: Number(e.id), titlu: e.titlu, descriere: e.descriere ?? '', categorie: e.categorie, toata_ziua: e.toata_ziua,
-  zi_inceput: e.inceput.slice(0, 10), ora_inceput: e.inceput.slice(11, 16),
-  zi_sfarsit: e.sfarsit.slice(0, 10), ora_sfarsit: e.sfarsit.slice(11, 16),
+  /* o apariție anuală se modifică în evenimentul original (datele lui, nu ale aparitiei) */
+  zi_inceput: (e.inceput_original ?? e.inceput).slice(0, 10), ora_inceput: (e.inceput_original ?? e.inceput).slice(11, 16),
+  zi_sfarsit: (e.sfarsit_original ?? e.sfarsit).slice(0, 10), ora_sfarsit: (e.sfarsit_original ?? e.sfarsit).slice(11, 16),
   felLoc: e.sala ? 'sala' : (e.tip_loc ?? (e.loc ? 'extern' : 'nimic')), loc: e.loc ?? '', link_loc: e.link_loc ?? '',
   link: e.link ?? '', id_sala: e.sala ? String(e.sala.id) : '',
   public: e.public, publicuri: e.publicuri.map(({ tip, valoare }) => ({ tip, valoare })),
-  fara_sfarsit: !!e.fara_sfarsit, banner: e.banner ?? null,
+  fara_sfarsit: !!e.fara_sfarsit, banner: e.banner ?? null, culoare: e.culoare ?? '', repeta_anual: !!e.repeta_anual,
 })
 
 /* zile între două date „AAAA-LL-ZZ” și o dată mutată cu n zile (la prânz UTC: fără surprize la ora de vară) */
@@ -175,7 +179,7 @@ function TitluCuSugestii({ valoare, onScrie, onAlege, cuSugestii }: {
               onMouseEnter={() => setActiv(i)}
               className={`flex cursor-pointer gap-3 px-3 py-2 ${i === activ ? 'bg-surface-2' : ''}`}
             >
-              <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0" style={{ background: CATEGORII[e.categorie].culoare }} />
+              <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0" style={{ background: culoareEveniment(e) }} />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-ink">{e.titlu}</span>
                 <span className="block text-xs text-ink-muted">
@@ -345,6 +349,50 @@ export function EditorEveniment({ zi, eveniment, onInchide, onSalvat }: {
   )
 }
 
+/* Culoarea evenimentului: a categoriei (implicit), una din cele propuse sau oricare (selectorul nativ). */
+function AlegeCuloare({ culoare, categorie, onCuloare }: { culoare: string; categorie: Categorie; onCuloare: (c: string) => void }) {
+  const patrat = 'pixel-frame-flat inline-flex h-11 w-11 items-center justify-center sm:h-9 sm:w-9'
+  const ales = (da: boolean) => (da ? 'outline outline-[3px] outline-offset-2 outline-ink' : '')
+  const alta = culoare !== '' && !CULORI_PROPUSE.includes(culoare)
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm text-ink-muted">Culoare</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onCuloare('')}
+          aria-pressed={culoare === ''}
+          className={`pixel-frame-flat inline-flex min-h-11 items-center gap-2 px-3 text-sm text-ink sm:min-h-9 ${ales(culoare === '')}`}
+        >
+          <span aria-hidden="true" className="h-3 w-3" style={{ background: CATEGORII[categorie].culoare }} />
+          a categoriei
+        </button>
+        {CULORI_PROPUSE.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onCuloare(c)}
+            aria-pressed={culoare === c}
+            aria-label={`Culoarea ${c}`}
+            className={`${patrat} ${ales(culoare === c)}`}
+            style={{ background: c }}
+          />
+        ))}
+        <label className={`${patrat} relative cursor-pointer bg-surface-2 text-lg text-ink ${ales(alta)}`} style={alta ? { background: culoare } : undefined} title="Altă culoare">
+          <span aria-hidden="true">{alta ? '' : '+'}</span>
+          <input
+            type="color"
+            aria-label="Altă culoare"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            value={culoare || '#38bdf8'}
+            onChange={(e) => onCuloare(e.target.value)}
+          />
+        </label>
+      </div>
+    </fieldset>
+  )
+}
+
 function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiuni; onGata: () => void }) {
   const [f, setF] = useState(initiala)
   const [eroare, setEroare] = useState<string | null>(null)
@@ -369,6 +417,8 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
       sfarsit: fara ? `${f.zi_inceput}T${f.ora_inceput}` : `${f.zi_sfarsit}T${f.toata_ziua ? '23:59' : f.ora_sfarsit}`,
       fara_sfarsit: fara,
       id_banner: f.banner?.id ?? null,
+      culoare: f.culoare || null,
+      repeta_anual: f.repeta_anual,
       tip_loc: f.felLoc === 'nimic' ? null : f.felLoc,
       loc: f.felLoc === 'online' || f.felLoc === 'extern' ? f.loc || null : null,
       link_loc: f.felLoc === 'online' || f.felLoc === 'extern' ? f.link_loc || null : null,
@@ -451,8 +501,20 @@ function FormularEveniment({ initiala, o, onGata }: { initiala: Forma; o: Optiun
               Fără oră de final
             </label>
           )}
+          <label className="flex items-center gap-2" title={f.felLoc === 'sala' ? 'Un eveniment cu sală rezervată nu se poate repeta' : undefined}>
+            <input
+              type="checkbox"
+              className={radio}
+              checked={f.repeta_anual}
+              disabled={f.felLoc === 'sala'}
+              onChange={(e) => set('repeta_anual', e.target.checked)}
+            />
+            Se repetă în fiecare an
+          </label>
         </div>
       </div>
+
+      <AlegeCuloare culoare={f.culoare} categorie={f.categorie} onCuloare={(c) => set('culoare', c)} />
 
       <div className={grilaDoua}>
         <div className="grid grid-cols-[1fr_auto] gap-2">

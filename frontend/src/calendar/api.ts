@@ -28,6 +28,13 @@ export type Eveniment = {
   link: string | null
   categorie: Categorie
   public: boolean
+  /* culoarea aleasă (#rrggbb); fără ea, culoarea categoriei */
+  culoare?: string | null
+  /* se repetă în fiecare an; aparițiile din anii de după au `an_repetare` și datele originale în *_original */
+  repeta_anual?: boolean
+  an_repetare?: number
+  inceput_original?: string
+  sfarsit_original?: string
   sala: { id: number; nume: string; slug: string } | null
   publicuri: PublicEv[]
   /* imaginea arătată în locul titlului, în fereastra evenimentului */
@@ -61,6 +68,12 @@ export const CATEGORII: Record<Categorie, { titlu: string; culoare: string }> = 
   rezervare: { titlu: 'Sală rezervată', culoare: 'var(--color-gold)' },
   academic: { titlu: 'Anul universitar', culoare: '#2dd4bf' },
 }
+
+/* Culoarea unui eveniment: cea aleasă pentru el sau a categoriei. */
+export const culoareEveniment = (e: Pick<Eveniment, 'culoare' | 'categorie'>) => e.culoare || CATEGORII[e.categorie].culoare
+
+/* Culorile propuse în formular (hex: se salvează ca atare). */
+export const CULORI_PROPUSE = ['#38bdf8', '#2563eb', '#a78bfa', '#f472b6', '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf', '#94a3b8']
 
 export const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie']
 export const ZILE_SCURT = ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sâ', 'Du']
