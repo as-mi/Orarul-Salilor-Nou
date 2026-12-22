@@ -42,7 +42,8 @@ FARA_TUTORIAT = ("educatie fizica", "sport", "limba ", "engleza", "franceza", "g
                  "psih", "pedagog", "aducerenivel", "competitiv", "(lab+")
 PREFIXE_OPTIONAL = ("opt",)
 #: Materiile la care tutorii cer de obicei laborator.
-CU_LABORATOR = ("program", "algoritm", "baze de date", "web", "sisteme de operare", "calculatoare", "retele")
+CU_LABORATOR = ("prog", "algoritm", "algprogr", "baze de date", "bd", "web", "sistoper", "sisteme de operare", "calculatoare",
+                "retele", "struct", "poo", "c++", "softmatem", "tools&techn")
 #: Câți candidați primește fiecare poziție, peste numărul de tutoriate.
 CANDIDATI_IN_PLUS = 2
 PRENUME = ("Ana", "Andrei", "Bianca", "Cristian", "Diana", "Eduard", "Florina", "George", "Ioana", "Luca", "Maria",

@@ -215,12 +215,13 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
                   <div className="basis-full space-y-1.5">
                     <div className="text-xs font-semibold text-ink">Variante de rezervă</div>
                     {t.rezerve.length === 0 ? (
-                      <p className="text-xs text-ink-muted">Niciun alt slot nu păstrează toți tutorii, grupele acoperite și o sală liberă.</p>
+                      <p className="text-xs text-ink-muted">Niciun alt slot în care să poată toți tutorii și să existe o sală liberă.</p>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {t.rezerve.map((v) => (
-                          <Buton key={`${v.zi}-${v.slot}`} onClick={() => muta(v.zi, v.slot)}>
+                          <Buton key={`${v.zi}-${v.slot}`} varianta={v.grupe_pierdute.length ? 'secundar' : 'primar'} onClick={() => muta(v.zi, v.slot)}>
                             Mută aici: {NUME_ZI[v.zi]} {interval(v.slot)}
+                            {v.grupe_pierdute.length > 0 && ` (fără ${v.grupe_pierdute.join(', ')})`}
                           </Buton>
                         ))}
                       </div>

@@ -27,7 +27,7 @@ from . import schema as s
 from .campanie import campania
 from .date import incarca_instanta
 from .planificare import Instanta, Sedinta, acoperire_pozitie, potriviri_serie
-from .rezerve import TutoriatPropus, propune
+from .rezerve import Rezerva, TutoriatPropus, propune
 
 router = APIRouter()
 
@@ -75,6 +75,10 @@ def _varianta(z: str, sl: int) -> str:
     return f"{NUME_ZI.get(z, z)} {_interval(sl)}"
 
 
+def _rezerva(v: Rezerva) -> str:
+    return _varianta(v.zi, v.slot) + (f" (fără {', '.join(v.grupe_pierdute)})" if v.grupe_pierdute else "")
+
+
 def _foaie_tutoriate(wb: Workbook, inst: Instanta, propuse: list[TutoriatPropus], info: dict[int, InfoPozitie],
                      contacte: dict[int, Contact]) -> None:
     pozitii = {p.id: p for p in inst.pozitii}
@@ -85,7 +89,7 @@ def _foaie_tutoriate(wb: Workbook, inst: Instanta, propuse: list[TutoriatPropus]
         nume = [inst.tutori[x].nume if x in inst.tutori else "?" for x in t.tutori]
         contact = [" · ".join(v for v in (contacte.get(x, Contact(None, None, None)).telefon,
                                           contacte.get(x, Contact(None, None, None)).email) if v) for x in t.tutori]
-        rezerve = [_varianta(z, sl) for z, sl in t.rezerve] + ["", ""]
+        rezerve = [_rezerva(v) for v in t.rezerve] + ["", ""]
         randuri.append([
             NUME_ZI.get(t.zi, t.zi), _interval(t.slot), p.materie if p else "?", i.specializare if i else "",
             i.an_studiu if i else "", i.serii if i else "", "\n".join(nume), "\n".join(contact),

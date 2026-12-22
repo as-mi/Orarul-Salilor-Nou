@@ -356,6 +356,8 @@ class AcoperireMaterie(BaseModel):
 class Varianta(BaseModel):
     zi: Zi
     slot: int
+    #: Grupele care ar pierde accesul la materie dacă tutoriatul se mută aici (gol = niciuna).
+    grupe_pierdute: list[str] = Field(default_factory=list)
 
 
 class TutoriatPropus(BaseModel):
@@ -369,7 +371,7 @@ class TutoriatPropus(BaseModel):
     tutori: list[str]
     #: Sala de care are nevoie (laborator dacă măcar un tutor cere laborator).
     tip_sala: TipSala
-    #: 1–2 sloturi în care se poate muta fără să strice nimic (gol = niciunul).
+    #: 1–2 sloturi în care se poate muta (toți tutorii pot, există sală), întâi cele fără grupe pierdute.
     rezerve: list[Varianta] = Field(default_factory=list)
 
 

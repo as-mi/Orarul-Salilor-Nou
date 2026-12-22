@@ -143,7 +143,7 @@ def ca_tutoriate(inst: Instanta, sedinte: list[Sedinta]) -> list[s.TutoriatPropu
             id_pozitie=t.id_pozitie, materie=pozitii[t.id_pozitie].materie if t.id_pozitie in pozitii else "?",
             zi=t.zi, slot=t.slot, id_tutori=list(t.tutori),
             tutori=[inst.tutori[x].nume if x in inst.tutori else "?" for x in t.tutori], tip_sala=t.tip_sala,
-            rezerve=[s.Varianta(zi=z, slot=sl) for z, sl in t.rezerve],
+            rezerve=[s.Varianta(zi=v.zi, slot=v.slot, grupe_pierdute=list(v.grupe_pierdute)) for v in t.rezerve],
         )
         for t in propune(inst, sedinte)
     ]

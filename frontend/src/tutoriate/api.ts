@@ -167,7 +167,8 @@ export type AcoperireMaterie = {
   grupe_neacoperite: string[]
 }
 
-export type Varianta = { zi: Zi; slot: number }
+/* grupe_pierdute: grupele care n-ar mai putea ajunge la materie dacă tutoriatul se mută aici */
+export type Varianta = { zi: Zi; slot: number; grupe_pierdute: string[] }
 /* Un tutoriat al propunerii: ședințele aceleiași poziții din același slot (1–3 tutori). */
 export type TutoriatPropus = {
   id_pozitie: number

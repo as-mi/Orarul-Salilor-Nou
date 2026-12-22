@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from app.tutoriate.planificare import GrupaTinta, Pozitie, Sali, Sedinta, Tutor, planifica, tip_sala, tutoriate
 from app.tutoriate.publicare import conflicte
-from app.tutoriate.rezerve import propune
+from app.tutoriate.rezerve import Rezerva, propune
 
 from .test_planificare import SLOTURI, TOATE, ZILE, _inst
 
@@ -90,7 +90,7 @@ def test_fiecare_tutoriat_are_variante_de_rezerva_valide():
     t = Tutor(1, "Ana", nu_prefer=frozenset({C}))
     inst = _inst([Pozitie(1, "ProgAlgo", 1, (1,), grupe=(grupa,))], [t], sali=_sali())
     [prop] = propune(inst, [Sedinta(1, 1, *A)])
-    assert prop.rezerve == (B, C)  # C e „Nu prefer”: ultima
+    assert prop.rezerve == (Rezerva(*B), Rezerva(*C))  # C e „Nu prefer”: ultima
     assert prop.tip_sala == "seminar"
 
 
@@ -99,6 +99,15 @@ def test_rezerva_respecta_tutorii_si_salile():
     inst = _inst([Pozitie(1, "ProgAlgo", 1, (1, 2))], [t1, t2], sali=_sali(Joi_14=Sali(0, 0)))
     [prop] = propune(inst, [Sedinta(1, 1, *A), Sedinta(1, 2, *A)])
     assert prop.tutori == (1, 2) and prop.rezerve == ()  # B: Bogdan nu poate; C: nicio sală
+
+
+def test_fara_rezerva_perfecta_vin_cele_care_pierd_cele_mai_putine_grupe():
+    # grupa 1 e liberă doar în A; grupa 2 și în B; în C ambele au oră
+    g1, g2 = GrupaTinta(1, "Grupa 131", 25, ocupat=_doar(A)), GrupaTinta(2, "Grupa 132", 25, ocupat=_doar(A, B))
+    t = Tutor(1, "Ana", nu_pot=_doar(A, B, C))
+    inst = _inst([Pozitie(1, "Algebra", 1, (1,), grupe=(g1, g2))], [t])
+    [prop] = propune(inst, [Sedinta(1, 1, *A)])
+    assert prop.rezerve == (Rezerva(*B, ("Grupa 131",)), Rezerva(*C, ("Grupa 131", "Grupa 132")))
 
 
 def test_pozitiile_fara_candidati_raman_neplanificate_fara_sa_blocheze_restul():

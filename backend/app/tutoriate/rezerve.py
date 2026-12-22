@@ -1,9 +1,10 @@
 """Variantele de rezervă ale fiecărui tutoriat și sălile libere ale unui set de ședințe.
 
-O variantă de rezervă e un alt slot în care tutoriatul se poate muta fără să strice nimic:
-toți tutorii lui pot (fără „Nu pot”, fără ore și fără o altă ședință atunci), grupele acoperite
-rămân acoperite, iar slotul mai are o sală liberă de tipul cerut. Variantele se ordonează după
-aceeași penalizare ca a solverului (ora târzie, studenții cu oră, „Nu prefer”)."""
+O variantă de rezervă e un alt slot în care toți tutorii tutoriatului pot (fără „Nu pot”, fără
+ore și fără o altă ședință atunci) și care mai are o sală liberă de tipul cerut. Întâi vin cele
+care nu strică nimic (grupele acoperite rămân acoperite); când nu sunt destule, completează cele
+care pierd cât mai puține grupe, cu grupele pierdute numite. Între ele, ordinea e aceeași
+penalizare ca a solverului (ora târzie, studenții cu oră, „Nu prefer”)."""
 from __future__ import annotations
 
 from collections import Counter
@@ -15,13 +16,21 @@ NR_REZERVE = 2
 
 
 @dataclass(frozen=True)
+class Rezerva:
+    zi: str
+    slot: int
+    #: Grupele care ar pierde accesul la materie dacă tutoriatul se mută aici (gol = niciuna).
+    grupe_pierdute: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class TutoriatPropus:
     id_pozitie: int
     zi: str
     slot: int
     tutori: tuple[int, ...]
     tip_sala: str
-    rezerve: tuple[Slot, ...]
+    rezerve: tuple[Rezerva, ...]
 
 
 def ocupare_sali(inst: Instanta, sedinte: list[Sedinta]) -> dict[Slot, tuple[int, int]]:
@@ -62,12 +71,12 @@ def _poate(inst: Instanta, tutori: tuple[int, ...], slot: Slot, alte: set[tuple[
     return True
 
 
-def _acoperite(p: Pozitie, sloturi: set[Slot]) -> int:
-    return sum(1 for g in p.grupe if sloturi - g.ocupat)
+def _acoperite(p: Pozitie, sloturi: set[Slot]) -> set[str]:
+    return {g.nume for g in p.grupe if sloturi - g.ocupat}
 
 
 def _variante(inst: Instanta, p: Pozitie, cheie: tuple[int, str, int], tutori: tuple[int, ...],
-              sedinte: list[Sedinta], ocupare: dict[Slot, tuple[int, int]]) -> tuple[Slot, ...]:
+              sedinte: list[Sedinta], ocupare: dict[Slot, tuple[int, int]]) -> tuple[Rezerva, ...]:
     _, zi, slot = cheie
     ale_pozitiei = {(x.zi, x.slot) for x in sedinte if x.id_pozitie == p.id}
     restul = ale_pozitiei - {(zi, slot)}
@@ -80,16 +89,15 @@ def _variante(inst: Instanta, p: Pozitie, cheie: tuple[int, str, int], tutori: t
             nou = (z, s)
             if nou in ale_pozitiei or not _poate(inst, tutori, nou, alte):
                 continue
-            if _acoperite(p, restul | {nou}) < acum:
-                continue
+            pierdute = tuple(sorted(acum - _acoperite(p, restul | {nou})))
             if inst.sali is not None:
                 toate, cu_lab = ocupare.get(nou, (0, 0))
                 if not incape(inst.sali.get(nou, Sali(0, 0)), toate + 1, cu_lab + int(lab)):
                     continue
             nu_prefer = sum(1 for tid in tutori if nou in inst.tutori[tid].nu_prefer)
             cost = cost_tutoriat(inst, p, z, s) + inst.ponderi.nu_prefer * nu_prefer
-            candidati.append((cost, inst.zile.index(z), s, nou))
-    return tuple(c[3] for c in sorted(candidati)[:NR_REZERVE])
+            candidati.append((len(pierdute), cost, inst.zile.index(z), s, Rezerva(z, s, pierdute)))
+    return tuple(c[4] for c in sorted(candidati, key=lambda c: c[:4])[:NR_REZERVE])
 
 
 def propune(inst: Instanta, sedinte: list[Sedinta]) -> list[TutoriatPropus]:
