@@ -17,14 +17,16 @@ from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.interogari import perioada_efectiva
-from ..db.models import BannerEveniment, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
+from ..db.models import BannerEveniment, Departament, Eveniment, EvenimentPublic, Grupa, RezervareSala, Sala, User
 from ..db.vocabular import CATEGORII_EVENIMENT, ROLURI_CALENDAR, TIPURI_LOC
 from ..domain.calendar import Public, vede
-from ..domain.import_calendar import MODEL_CSV, EroareFisier, Rand, citeste
+from ..domain.import_calendar import MODEL_CSV, EroareFisier, Rand, _simplu, citeste
+from ..domain.import_voluntari import potrivire, variante
 from ..public.calendar import (
     NIVELURI_AN,
     Grupe,
     bannere_pentru,
+    eticheta_public,
     eveniment_json,
     evenimente_in,
     nivel_grupe,
@@ -324,8 +326,51 @@ def model_import() -> Response:
     )
 
 
-def _eveniment_din(r: Rand) -> EvenimentIn:
-    """Rândul citit → formularul obișnuit (public, fără sală): aceleași verificări ca la „Adaugă”."""
+#: Cuvintele coloanei „public” (fără diacritice, litere mici) → publicul lor.
+PUBLICURI_IMPORT: dict[str, tuple[str, str]] = {
+    "conectati": ("conectati", ""), "toti cei conectati": ("conectati", ""),
+    "studenti": ("studenti", ""),
+    "voluntari": ("rol", "voluntar"), "voluntar": ("rol", "voluntar"), "toti voluntarii": ("rol", "voluntar"),
+    "cddd": ("rol", "cddd"),
+}
+TOTI = {"", "public", "toti", "toata lumea", "oricine"}
+
+
+def public_din(text: str, deps: list[Departament]) -> tuple[bool, list[PublicIn]]:
+    """Coloana „public” a importului: gol (sau „public”) = toată lumea; altfel grupuri despărțite
+    prin „|”: `conectati`, `studenti`, `voluntari` (toți), `cddd`, `rol:<rol>` și
+    `voluntari:<departamente>` (despărțite prin „;” sau „,”, după nume, cheie sau inițiale)."""
+    if _simplu(text) in TOTI:
+        return True, []
+    dupa_text: dict[str, set[str]] = {}
+    for d in deps:
+        for v in variante(d.nume, d.cheie):
+            dupa_text.setdefault(v, set()).add(d.cheie)
+
+    def departament(nume: str) -> str:
+        gasite = dupa_text.get(potrivire(nume), set())
+        if len(gasite) != 1:
+            raise ValueError(f"„{nume.strip()}” nu e un departament (" + ", ".join(d.nume for d in deps if d.activ) + ")")
+        return next(iter(gasite))
+
+    rez: list[PublicIn] = []
+    for bucata in (b for b in re.split(r"\|", text) if b.strip()):
+        fel, _, rest = bucata.partition(":")
+        s = _simplu(fel)
+        if rest.strip() and s in ("voluntari", "voluntar", "dep", "departament", "departamente"):
+            rez += [PublicIn(tip="dep", valoare=departament(n)) for n in re.split(r"[;,/]", rest) if n.strip()]
+        elif rest.strip() and s == "rol":
+            rez.append(PublicIn(tip="rol", valoare=rest.strip()[:60]))
+        elif s in PUBLICURI_IMPORT:
+            tip, valoare = PUBLICURI_IMPORT[s]
+            rez.append(PublicIn(tip=tip, valoare=valoare))  # type: ignore[arg-type]
+        else:
+            rez.append(PublicIn(tip="dep", valoare=departament(bucata)))
+    return False, rez
+
+
+def _eveniment_din(r: Rand, deps: list[Departament]) -> EvenimentIn:
+    """Rândul citit → formularul obișnuit (fără sală): aceleași verificări ca la „Adaugă”."""
     loc, link_loc, tip_loc = r.loc, None, None
     if loc and re.match(r"https?://", loc, re.IGNORECASE):
         tip_loc, link_loc, loc = "online", loc, None
@@ -335,6 +380,10 @@ def _eveniment_din(r: Rand) -> EvenimentIn:
         titlu=r.titlu, descriere=r.descriere, inceput=r.inceput, sfarsit=r.sfarsit, toata_ziua=r.toata_ziua,
         fara_sfarsit=r.fara_sfarsit, tip_loc=tip_loc, loc=loc, link_loc=link_loc, link=r.link, categorie=r.categorie,
     )
+    try:
+        body.public, body.publicuri = public_din(r.public, deps)
+    except ValueError as e:
+        raise HTTPException(422, f"public: {e}") from e
     _normalizeaza(body)
     _link(body.link, "linkul cu detalii")
     _link(body.link_loc, "linkul locului")
@@ -357,11 +406,14 @@ async def importa(
     fisier: Annotated[UploadFile, File()],
     admin: Admin,
     aplica: Annotated[bool, Form()] = False,
+    alese: Annotated[str, Form(max_length=20_000)] = "",
     db: Session = Depends(get_db),
 ) -> dict:
-    """Citește un CSV sau ICS. Fără `aplica`: doar arată ce s-ar adăuga (și ce nu merge). Cu `aplica`:
-    adaugă evenimentele bune, ca evenimente publice; cele care există deja (același titlu, aceeași
-    oră de început) sunt sărite, așa că același fișier importat de două ori nu dublează nimic."""
+    """Citește un CSV sau ICS. Fără `aplica`: doar arată ce s-ar adăuga (și ce nu merge), cu cine
+    vede fiecare eveniment (coloana „public”; ICS-urile sunt publice). Cu `aplica`: adaugă
+    evenimentele bune (doar rândurile din `alese`, dacă e dat); cele care există deja (același
+    titlu, aceeași oră de început) sunt sărite, așa că același fișier importat de două ori nu
+    dublează nimic."""
     continut = await fisier.read(MARIME_MAX_IMPORT + 1)
     if len(continut) > MARIME_MAX_IMPORT:
         raise HTTPException(413, "fișierul e prea mare (cel mult 1 MB)")
@@ -374,11 +426,16 @@ async def importa(
     if len(citit.randuri) > MAX_EVENIMENTE_IMPORT:
         raise HTTPException(422, f"prea multe evenimente ({len(citit.randuri)}; cel mult {MAX_EVENIMENTE_IMPORT} odată)")
 
+    try:
+        doar = {int(x) for x in alese.split(",") if x.strip()} if alese.strip() else None
+    except ValueError as e:
+        raise HTTPException(422, "alese: numerele rândurilor, despărțite prin virgulă") from e
+    deps = list(db.scalars(select(Departament)))
     erori = [{"rand": n, "mesaj": m} for n, m in citit.erori]
     bune: list[tuple[Rand, EvenimentIn]] = []
     for r in citit.randuri:
         try:
-            bune.append((r, _eveniment_din(r)))
+            bune.append((r, _eveniment_din(r, deps)))
         except ValidationError as e:
             erori.append({"rand": r.rand, "mesaj": _mesaj_validare(e)})
         except HTTPException as e:
@@ -398,13 +455,15 @@ async def importa(
         cheie = (" ".join(body.titlu.split()).casefold(), a)
         exista = cheie in existente
         existente.add(cheie)  # același eveniment de două ori în fișier: doar o dată
-        if aplica and not exista:
+        if aplica and not exista and (doar is None or r.rand in doar):
             _salveaza(db, Eveniment(creat_de=admin.get("nume") or "admin", creat_la=datetime.now()), body, admin)
             adaugate += 1
         evenimente.append({
             "rand": r.rand, "titlu": body.titlu, "inceput": r.inceput.isoformat(timespec="minutes"),
             "sfarsit": r.sfarsit.isoformat(timespec="minutes"), "toata_ziua": r.toata_ziua, "fara_sfarsit": r.fara_sfarsit,
             "categorie": r.categorie, "loc": r.loc, "avertismente": r.avertismente, "exista": exista,
+            "public": body.public,
+            "publicuri": [{"tip": p.tip, "valoare": p.valoare, "eticheta": eticheta_public(p.tip, p.valoare)} for p in body.publicuri],
         })
     return {
         "evenimente": evenimente,

@@ -28,13 +28,16 @@ COLOANE = {
     "loc": ("loc", "locatie", "location", "adresa"),
     "link": ("link", "url"),
     "descriere": ("descriere", "description"),
+    # cine îl vede: gol = toată lumea; vezi `public_din` în app/admin/calendar.py
+    "public": ("public", "cine il vede", "vizibil pentru", "pentru"),
 }
 MODEL_CSV = (
-    "titlu,data,ora_inceput,data_sfarsit,ora_sfarsit,categorie,loc,link,descriere\r\n"
-    '"Atelier Git pentru începători",2027-03-10,18:00,,20:00,activitate,Amf. Stoilow,https://asmi.ro,"Adu laptopul."\r\n'
-    '"Înscrieri voluntari",2027-03-01,,2027-03-15,,inscriere,,https://asmi.ro,"Fără oră: toată ziua, de la data la data_sfarsit."\r\n'
-    '"Termen proiecte",2027-04-05,23:59,,,termen,,,"Doar ora de început: evenimentul nu are oră de final."\r\n'
-    '"Prezentare online",11.04.2027,19:30,,21:00,activitate,https://meet.google.com/abc-defg-hij,,"Un link pus la loc face evenimentul online."\r\n'
+    "titlu,data,ora_inceput,data_sfarsit,ora_sfarsit,categorie,loc,link,descriere,public\r\n"
+    '"Atelier Git pentru începători",2027-03-10,18:00,,20:00,activitate,Amf. Stoilow,https://asmi.ro,"Adu laptopul. Coloana public goală: îl vede toată lumea.",\r\n'
+    '"Înscrieri voluntari",2027-03-01,,2027-03-15,,inscriere,,https://asmi.ro,"Fără oră: toată ziua, de la data la data_sfarsit.",conectati\r\n'
+    '"Termen proiecte",2027-04-05,23:59,,,termen,,,"Doar ora de început: evenimentul nu are oră de final.",studenti\r\n'
+    '"Ședință de departament",11.04.2027,19:30,,21:00,sedinta,https://meet.google.com/abc-defg-hij,,"Un link pus la loc face evenimentul online.","voluntari:design-pr;educational"\r\n'
+    '"Ieșire cu voluntarii",2027-05-02,10:00,,18:00,iesire,Parcul Herăstrău,,"public: voluntari (toți), cddd, conectati, studenti sau voluntari:departamente",voluntari\r\n'
 )
 
 
@@ -50,6 +53,8 @@ class Rand:
     loc: str | None = None
     link: str | None = None
     descriere: str | None = None
+    #: coloana „public”, așa cum e scrisă (gol = toată lumea)
+    public: str = ""
     avertismente: list[str] = field(default_factory=list)
 
 
@@ -179,6 +184,7 @@ def _din_csv(nr: int, ia, categorii: dict[str, str]) -> Rand:
     r.loc = ia("loc") or None
     r.link = ia("link") or None
     r.descriere = ia("descriere") or None
+    r.public = ia("public")
     return r
 
 

@@ -21,12 +21,13 @@ def _csv(*randuri: str, cap: str = "titlu,data,ora_inceput,data_sfarsit,ora_sfar
 
 def test_modelul_se_citeste_fara_erori():
     r = citeste("model.csv", MODEL_CSV.encode("utf-8-sig"), CATEGORII_EVENIMENT)
-    assert r.erori == [] and len(r.randuri) == 4
-    atelier, inscrieri, termen, online = r.randuri
+    assert r.erori == [] and len(r.randuri) == 5
+    atelier, inscrieri, termen, online, iesire = r.randuri
     assert (atelier.inceput, atelier.sfarsit) == (datetime(2027, 3, 10, 18), datetime(2027, 3, 10, 20))
     assert inscrieri.toata_ziua and inscrieri.sfarsit == datetime(2027, 3, 15, 23, 59)
     assert termen.fara_sfarsit and termen.categorie == "termen"
     assert online.inceput == datetime(2027, 4, 11, 19, 30)
+    assert (atelier.public, online.public, iesire.public) == ("", "voluntari:design-pr;educational", "voluntari")
 
 
 def test_csv_cu_punct_si_virgula_si_categorie_dupa_eticheta():
@@ -107,8 +108,8 @@ def test_ics():
 # ---------------------------------------------------------------- API
 
 
-def _trimite(client, continut: bytes, nume="cal.csv", aplica=False):
-    return client.post(URL, files={"fisier": (nume, continut)}, data={"aplica": "true" if aplica else "false"})
+def _trimite(client, continut: bytes, nume="cal.csv", aplica=False, alese=""):
+    return client.post(URL, files={"fisier": (nume, continut)}, data={"aplica": "true" if aplica else "false", "alese": alese})
 
 
 def test_modelul_se_descarca(client):
@@ -117,22 +118,69 @@ def test_modelul_se_descarca(client):
     assert r.content.startswith(b"\xef\xbb\xbftitlu,data")
 
 
-def test_previzualizarea_nu_adauga_nimic_apoi_importul_adauga_o_singura_data(client):
+def _departamente(db) -> None:
+    from app.db.models import Departament
+
+    db.add_all([
+        Departament(cheie="design-pr", nume="Design & PR", culoare="#f472b6", ordine=0),
+        Departament(cheie="educational", nume="Educațional", culoare="#4cc9f0", ordine=1),
+        Departament(cheie="human-resources", nume="Human Resources", culoare="#6ee06a", ordine=2),
+    ])
+    db.commit()
+
+
+def test_previzualizarea_nu_adauga_nimic_apoi_importul_adauga_o_singura_data(client, db):
+    _departamente(db)
     r = _trimite(client, MODEL_CSV.encode())
     assert r.status_code == 200, r.text
-    assert r.json()["noi"] == 4 and r.json()["adaugate"] == 0
+    assert r.json()["noi"] == 5 and r.json()["adaugate"] == 0
+    sedinta = next(e for e in r.json()["evenimente"] if e["titlu"] == "Ședință de departament")
+    assert not sedinta["public"] and [p["valoare"] for p in sedinta["publicuri"]] == ["design-pr", "educational"]
     luna = client.get("/api/calendar?luna=2027-03").json()["evenimente"]
     assert not any(e["titlu"] == "Atelier Git pentru începători" for e in luna)
 
     r = _trimite(client, MODEL_CSV.encode(), aplica=True).json()
-    assert r["adaugate"] == 4
+    assert r["adaugate"] == 5
     luna = client.get("/api/calendar?luna=2027-04").json()["evenimente"]
-    online = next(e for e in luna if e["titlu"] == "Prezentare online")
-    assert online["tip_loc"] == "online" and online["public"]
+    online = next(e for e in luna if e["titlu"] == "Ședință de departament")
+    assert online["tip_loc"] == "online" and not online["public"] and online["categorie"] == "sedinta"
+    assert {(p["tip"], p["valoare"]) for p in online["publicuri"]} == {("dep", "design-pr"), ("dep", "educational")}
+    inscrieri = next(e for e in client.get("/api/calendar?luna=2027-03").json()["evenimente"] if e["titlu"] == "Înscrieri voluntari")
+    assert [(p["tip"], p["valoare"]) for p in inscrieri["publicuri"]] == [("conectati", "")]
 
     # a doua oară: totul există deja
     r = _trimite(client, MODEL_CSV.encode(), aplica=True).json()
-    assert (r["adaugate"], r["existente"], r["noi"]) == (0, 4, 0)
+    assert (r["adaugate"], r["existente"], r["noi"]) == (0, 5, 0)
+
+
+def test_coloana_public(client, db):
+    _departamente(db)
+    cap = "titlu,data,public"
+    r = _trimite(client, _csv(
+        "A,2027-03-10,HR",                         # un departament direct, după inițiale
+        'B,2027-03-10,"voluntari:Design & PR, educațional"',
+        "C,2027-03-10,cddd|studenti",
+        "D,2027-03-10,rol:membri",
+        "E,2027-03-10,Marketing",                  # necunoscut
+        "F,2027-03-10,Toată lumea",
+        cap=cap,
+    )).json()
+    pub = {e["titlu"]: (e["public"], [(p["tip"], p["valoare"]) for p in e["publicuri"]]) for e in r["evenimente"]}
+    assert pub == {
+        "A": (False, [("dep", "human-resources")]),
+        "B": (False, [("dep", "design-pr"), ("dep", "educational")]),
+        "C": (False, [("rol", "cddd"), ("studenti", "")]),
+        "D": (False, [("rol", "membri")]),
+        "F": (True, []),
+    }
+    assert [e["rand"] for e in r["erori"]] == [6] and "Marketing" in r["erori"][0]["mesaj"]
+
+
+def test_se_importa_doar_randurile_alese(client, db):
+    r = _trimite(client, _csv("A,2027-03-10,,,,,,,", "B,2027-03-11,,,,,,,", "C,2027-03-12,,,,,,,"), aplica=True, alese="3").json()
+    assert r["adaugate"] == 1
+    titluri = {e["titlu"] for e in client.get("/api/calendar?luna=2027-03").json()["evenimente"]}
+    assert "B" in titluri and not titluri & {"A", "C"}
 
 
 def test_erorile_de_validare_se_raporteaza_pe_rand(client):
