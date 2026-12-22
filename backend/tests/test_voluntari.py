@@ -198,3 +198,11 @@ def test_departament_necunoscut_in_public(client, db):
 
     r = client.post("/api/admin/calendar", json={"titlu": "X", "inceput": f"{ZI}T18:00", "sfarsit": f"{ZI}T20:00", "public": False, "publicuri": [{"tip": "dep", "valoare": "inexistent"}]})
     assert r.status_code == 422 and "inexistent" in r.text
+
+
+def test_categoriile_pentru_voluntari(client):
+    from .test_export_calendar_asmi import ZI
+
+    for c in ("sedinta", "iesire", "bootcamp"):
+        r = client.post("/api/admin/calendar", json={"titlu": c, "inceput": f"{ZI}T18:00", "sfarsit": f"{ZI}T20:00", "categorie": c})
+        assert r.status_code == 200 and r.json()["categorie"] == c, r.text

@@ -110,6 +110,10 @@ CATEGORII_EVENIMENT = {
     "activitate": "Activitate",
     "termen": "Termen",
     "inscriere": "Înscriere",
+    # mai ales pentru voluntari (evenimentele departamentelor)
+    "sedinta": "Ședință",
+    "iesire": "Ieșire",
+    "bootcamp": "Bootcamp",
     "altul": "Altul",
 }
 
