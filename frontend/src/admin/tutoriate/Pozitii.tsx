@@ -69,7 +69,7 @@ function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibi
         <div className="w-32">
           <Camp eticheta="Tutoriate">
             <select className={INPUT} value={p.nr_tutoriate} onChange={(e) => void salveaza({ nr_tutoriate: Number(e.target.value) })}>
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+              {Array.from({ length: Math.max(p.max_tutoriate, p.nr_tutoriate) }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>

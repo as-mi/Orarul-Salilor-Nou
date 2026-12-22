@@ -10,6 +10,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..db.vocabular import ANI_CU_TUTORIATE, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE
+
+
+def max_tutoriate(specializare: str) -> int:
+    """Câte tutoriate are cel mult o materie pe semestru: 2 la INFO, 1 la MATE, CTI și restul."""
+    return MAX_TUTORIATE_SPECIALIZARE.get(specializare, MAX_TUTORIATE_IMPLICIT)
+
+
+def are_tutoriate(an_studiu: int) -> bool:
+    """Anii 3 și 4 nu au tutoriate."""
+    return an_studiu in ANI_CU_TUTORIATE
+
+
+def verifica_pozitia(specializare: str, an_studiu: int, nr_tutoriate: int) -> str | None:
+    """Motivul pentru care o poziție nu respectă regulile campaniei, sau None."""
+    if not are_tutoriate(an_studiu):
+        return f"anul {an_studiu} nu are tutoriate (doar anii {', '.join(map(str, ANI_CU_TUTORIATE))})"
+    n = max_tutoriate(specializare)
+    if nr_tutoriate > n:
+        return f"la {specializare} o materie are cel mult {n} {'tutoriat' if n == 1 else 'tutoriate'} pe semestru"
+    return None
+
 STARI = ("draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata")
 
 #: Tranzițiile permise: starea curentă → stările în care poate trece.

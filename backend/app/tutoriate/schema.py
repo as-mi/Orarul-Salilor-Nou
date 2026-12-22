@@ -94,8 +94,10 @@ class Pozitie(BaseModel):
     prag: int
     prag_override: int | None
     motiv_prag: str | None
-    #: Câți aplicanți acceptați sunt alocați pe poziție.
+    #: Câți aplicanți acceptați pot fi repartizați pe poziție (candidații).
     nr_tutori: int
+    #: Câte tutoriate poate avea materia (2 la INFO, 1 la MATE și CTI).
+    max_tutoriate: int = 1
 
 
 class PozitieNoua(BaseModel):
@@ -104,7 +106,8 @@ class PozitieNoua(BaseModel):
     an_studiu: int = Field(ge=1, le=6)
     #: Gol = toate seriile care au materia.
     serii: list[str] = Field(default_factory=list, max_length=20)
-    nr_tutoriate: int = Field(default=1, ge=1, le=10)
+    #: Lipsă = cât permite specializarea (2 la INFO, 1 în rest).
+    nr_tutoriate: int | None = Field(default=None, ge=1, le=10)
 
 
 class PozitieModificare(BaseModel):

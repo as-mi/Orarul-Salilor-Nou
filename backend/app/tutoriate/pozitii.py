@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Materie, PozitieTutoriat
-from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, prag_implicit, serii_lista, serii_text
+from ..domain.tutoriate import (
+    are_tutoriate, max_tutoriate, poate_fi_alocat, prag_efectiv, prag_implicit, serii_lista, serii_text, verifica_pozitia,
+)
 from . import schema as s
 from .campanie import campania
 from .orar import materii_din_orar
@@ -38,7 +40,7 @@ def descrie_pozitie(db: Session, p: PozitieTutoriat, c: CampanieTutoriate) -> s.
         id=p.id_pozitie, id_materie=p.id_materie, materie=m.nume if m else "?", specializare=p.specializare,
         an_studiu=p.an_studiu, serii=serii_lista(p.serii), nr_tutoriate=p.nr_tutoriate,
         prag=prag_efectiv(p.nr_tutoriate, praguri(c), p.prag_override), prag_override=p.prag_override,
-        motiv_prag=p.motiv_prag, nr_tutori=nr_tutori(db, p.id_pozitie),
+        motiv_prag=p.motiv_prag, nr_tutori=nr_tutori(db, p.id_pozitie), max_tutoriate=max_tutoriate(p.specializare),
     )
 
 
@@ -77,7 +79,7 @@ def materiile_din_orar(id_campanie: int, db: Session = Depends(get_db)) -> s.Mat
             serii=serii_lista(serii_text(list(m.serii))),
             id_pozitie=deschise.get((m.id_materie, m.specializare, m.an_studiu)),
         )
-        for m in materii_din_orar(db, c)
+        for m in materii_din_orar(db, c) if are_tutoriate(m.an_studiu)
     ])
 
 
@@ -93,6 +95,9 @@ def pozitiile(id_campanie: int, db: Session = Depends(get_db)) -> s.Pozitii:
 def pozitie_noua(id_campanie: int, body: s.PozitieNoua, db: Session = Depends(get_db)) -> s.Pozitie:
     c = campania(db, id_campanie)
     _editabila(c)
+    nr = body.nr_tutoriate or max_tutoriate(body.specializare)
+    if motiv := verifica_pozitia(body.specializare, body.an_studiu, nr):
+        raise HTTPException(422, motiv)
     din_orar = next(
         (m for m in materii_din_orar(db, c)
          if (m.id_materie, m.specializare, m.an_studiu) == (body.id_materie, body.specializare, body.an_studiu)),
@@ -111,7 +116,7 @@ def pozitie_noua(id_campanie: int, body: s.PozitieNoua, db: Session = Depends(ge
         raise HTTPException(422, f"seriile țintă trebuie să aibă materia: {', '.join(sorted(din_orar.serii))}")
     p = PozitieTutoriat(
         id_campanie=c.id_campanie, id_materie=body.id_materie, specializare=body.specializare,
-        an_studiu=body.an_studiu, serii=serii_text(list(serii)), nr_tutoriate=body.nr_tutoriate,
+        an_studiu=body.an_studiu, serii=serii_text(list(serii)), nr_tutoriate=nr,
     )
     db.add(p)
     db.commit()
@@ -128,6 +133,8 @@ def modifica_pozitia(id_pozitie: int, body: s.PozitieModificare, db: Session = D
             raise HTTPException(422, "alege cel puțin o serie țintă")
         p.serii = serii_text(body.serii)
     if "nr_tutoriate" in campuri and body.nr_tutoriate is not None:
+        if motiv := verifica_pozitia(p.specializare, p.an_studiu, body.nr_tutoriate):
+            raise HTTPException(422, motiv)
         p.nr_tutoriate = body.nr_tutoriate
     if "prag_override" in campuri:
         p.prag_override = body.prag_override

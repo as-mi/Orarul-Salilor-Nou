@@ -81,7 +81,8 @@ def campanie(client, orar) -> int:
 
 def pozitie(client, campanie: int, o: Orar, materie: str, specializare="INFO", an_studiu=1, **v) -> dict:
     r = client.post(f"{URL}/campanie/{campanie}/pozitii", json={
-        "id_materie": o.materii[materie].id_materie, "specializare": specializare, "an_studiu": an_studiu, **v,
+        "id_materie": o.materii[materie].id_materie, "specializare": specializare, "an_studiu": an_studiu,
+        "nr_tutoriate": 1, **v,
     })
     assert r.status_code == 200, r.text
     return r.json()

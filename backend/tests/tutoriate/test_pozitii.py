@@ -20,8 +20,7 @@ def test_pozitia_primeste_implicit_toate_seriile_si_pragul_dupa_nr_tutoriate(cli
     assert (p["serii"], p["nr_tutoriate"], p["prag"]) == (["13", "14"], 1, 80)
     p = client.put(f"{URL}/pozitii/{p['id']}", json={"nr_tutoriate": 2}).json()
     assert p["prag"] == 90
-    p = client.put(f"{URL}/pozitii/{p['id']}", json={"nr_tutoriate": 4}).json()
-    assert p["prag"] == 95
+    assert p["max_tutoriate"] == 2
     materii = client.get(f"{URL}/campanie/{campanie}/materii").json()["materii"]
     assert next(m for m in materii if m["materie"] == "ProgAlgo")["id_pozitie"] == p["id"]
 
@@ -65,3 +64,26 @@ def test_pozitia_se_sterge(client, campanie, orar):
     p = pozitie(client, campanie, orar, "ProgAlgo")
     assert client.delete(f"{URL}/pozitii/{p['id']}").status_code == 200
     assert client.get(f"{URL}/campanie/{campanie}/pozitii").json()["pozitii"] == []
+
+
+def test_info_are_cel_mult_doua_tutoriate_iar_mate_unul(client, campanie, orar):
+    info = client.post(f"{URL}/campanie/{campanie}/pozitii", json={
+        "id_materie": orar.materii["ProgAlgo"].id_materie, "specializare": "INFO", "an_studiu": 1,
+    }).json()
+    assert (info["nr_tutoriate"], info["max_tutoriate"]) == (2, 2)  # implicit: maximul specializării
+    r = client.put(f"{URL}/pozitii/{info['id']}", json={"nr_tutoriate": 3})
+    assert r.status_code == 422 and "cel mult 2 tutoriate" in r.json()["detail"]
+    mate = client.post(f"{URL}/campanie/{campanie}/pozitii", json={
+        "id_materie": orar.materii["Algebra"].id_materie, "specializare": "MATE", "an_studiu": 1,
+    }).json()
+    assert (mate["nr_tutoriate"], mate["max_tutoriate"]) == (1, 1)
+    r = client.put(f"{URL}/pozitii/{mate['id']}", json={"nr_tutoriate": 2})
+    assert r.status_code == 422 and "cel mult 1 tutoriat" in r.json()["detail"]
+
+
+def test_anii_3_si_4_nu_au_tutoriate():
+    from app.domain.tutoriate import are_tutoriate, verifica_pozitia
+
+    assert [are_tutoriate(a) for a in (1, 2, 3, 4)] == [True, True, False, False]
+    assert "anul 3 nu are tutoriate" in verifica_pozitia("INFO", 3, 1)
+    assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)

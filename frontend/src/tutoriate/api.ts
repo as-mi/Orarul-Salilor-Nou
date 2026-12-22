@@ -48,6 +48,8 @@ export type Pozitie = {
   prag_override: number | null
   motiv_prag: string | null
   nr_tutori: number
+  /* 2 la INFO, 1 la MATE și CTI */
+  max_tutoriate: number
 }
 
 export type PozitieNoua = { id_materie: number; specializare: string; an_studiu: number; serii?: string[]; nr_tutoriate?: number }

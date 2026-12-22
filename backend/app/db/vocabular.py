@@ -171,3 +171,13 @@ PRAGURI_ACOPERIRE = (80, 90, 95)
 #: Sloturile tutoriatelor: câte 2 ore, între ORA_MIN și ORA_MAX, de luni până vineri.
 DURATA_SLOT_TUTORIAT = 2
 SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX, DURATA_SLOT_TUTORIAT))
+#: Sala de care are nevoie un tutoriat (o cere tutorele, pe fiecare materie).
+TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
+#: Anii de studiu care au tutoriate (anii 3 și 4 nu au).
+ANI_CU_TUTORIATE = (1, 2)
+#: Câte tutoriate are o materie pe semestru, după specializare; restul (MATE, CTI, …) au unul.
+MAX_TUTORIATE_SPECIALIZARE = {"INFO": 2}
+MAX_TUTORIATE_IMPLICIT = 1
+#: Câți tutori țin cel mult același tutoriat și cu câți prieteni poate cere un tutore să-l țină.
+MAX_TUTORI_PE_TUTORIAT = 3
+MAX_PRIETENI_TUTOR = 2
