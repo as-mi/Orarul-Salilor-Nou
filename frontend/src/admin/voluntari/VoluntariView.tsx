@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlegeDepartament } from '../../components/Departament'
+import { ImportaVoluntari } from './ImportaVoluntari'
 import { ChevronIcon } from '../../components/icons'
 import { AdminPage, INPUT, Insigna, Mesaj, SeIncarca } from '../../components/ui'
 import { cuNumar } from '../../calendar/api'
@@ -32,9 +33,9 @@ type Raspuns = {
 }
 
 /* „Voluntari”: departamentul fiecăruia, trainingurile făcute la alte departamente (care îi
-   arată și evenimentele acelora) și rolurile din Orar, cu regulile din „Utilizatori”.
-   `unelte`: butoanele de lângă căutare (importul din CSV). */
-export function VoluntariView({ unelte }: { unelte?: (reincarca: () => void) => ReactNode }) {
+   arată și evenimentele acelora) și rolurile din Orar, cu regulile din „Utilizatori”. Lângă
+   căutare, importul departamentelor dintr-un CSV. */
+export function VoluntariView() {
   const departamente = useDepartamente()
   const [q, setQ] = useState('')
   const [cautare, setCautare] = useState('')
@@ -102,7 +103,7 @@ export function VoluntariView({ unelte }: { unelte?: (reincarca: () => void) => 
       {eroareSalvare && <Mesaj ton="eroare">{eroareSalvare}</Mesaj>}
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="relative flex flex-wrap items-stretch gap-2">
           <label htmlFor="cauta-voluntari" className="sr-only">
             Caută un voluntar
           </label>
@@ -125,7 +126,7 @@ export function VoluntariView({ unelte }: { unelte?: (reincarca: () => void) => 
               </option>
             ))}
           </select>
-          {unelte?.(reincarca)}
+          <ImportaVoluntari departamente={deps} onImportat={reincarca} />
         </div>
         {/* telefon: un select (patru rânduri de butoane ar împinge lista mult în jos) */}
         <label htmlFor="filtru-departament" className="sr-only">
