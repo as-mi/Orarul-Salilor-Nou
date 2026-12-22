@@ -107,12 +107,36 @@ def eticheta_public(tip: str, valoare: str) -> str:
     return ROLURI_CALENDAR.get(valoare, valoare)
 
 
+def mutat_cu_ani(d: datetime, ani: int) -> datetime | None:
+    """Aceeași zi și oră peste `ani` ani; None pentru 29 februarie într-un an nebisect."""
+    try:
+        return d.replace(year=d.year + ani)
+    except ValueError:
+        return None
+
+
+def aparitii_anuale(evs: list[Eveniment], de: datetime, pana: datetime) -> list[tuple[Eveniment, int]]:
+    """Aparițiile din interval ale evenimentelor care se repetă anual, fără cea originală:
+    (eveniment, câți ani după original)."""
+    rez = []
+    for e in evs:
+        for an in range(max(e.inceput.year + 1, de.year - 1), pana.year + 1):
+            a, b = mutat_cu_ani(e.inceput, an - e.inceput.year), mutat_cu_ani(e.sfarsit, an - e.inceput.year)
+            if a is not None and b is not None and a <= pana and b >= de:
+                rez.append((e, an - e.inceput.year))
+    return rez
+
+
 def evenimente_in(db: Session, de: datetime, pana: datetime) -> list[dict[str, Any]]:
-    """Toate evenimentele care ating intervalul, cu publicurile și sala rezervată (dacă au)."""
+    """Toate evenimentele care ating intervalul, cu publicurile și sala rezervată (dacă au).
+    Cele anuale apar și în anii de după, cu același id și `an_repetare` (anul aparitiei)."""
     evs = list(db.scalars(
         select(Eveniment).where(Eveniment.inceput <= pana, Eveniment.sfarsit >= de).order_by(Eveniment.inceput, Eveniment.id)
     ))
-    ids = [e.id for e in evs] or [-1]
+    anuale = aparitii_anuale(
+        list(db.scalars(select(Eveniment).where(Eveniment.repeta_anual.is_(True), Eveniment.inceput <= pana))), de, pana
+    )
+    ids = [e.id for e in evs + [e for e, _ in anuale]] or [-1]
     publicuri: dict[int, list[EvenimentPublic]] = {}
     for x in db.scalars(select(EvenimentPublic).where(EvenimentPublic.id_eveniment.in_(ids)).order_by(EvenimentPublic.id)):
         publicuri.setdefault(x.id_eveniment, []).append(x)
@@ -122,8 +146,15 @@ def evenimente_in(db: Session, de: datetime, pana: datetime) -> list[dict[str, A
             select(RezervareSala, Sala).join(Sala, Sala.id_sala == RezervareSala.id_sala).where(RezervareSala.id_eveniment.in_(ids))
         )
     }
-    bannere = bannere_pentru(db, evs)
-    return [eveniment_json(e, publicuri.get(e.id, []), sali.get(e.id), bannere.get(e.id_banner)) for e in evs]
+    bannere = bannere_pentru(db, evs + [e for e, _ in anuale])
+    rez = [eveniment_json(e, publicuri.get(e.id, []), sali.get(e.id), bannere.get(e.id_banner)) for e in evs]
+    for e, ani in anuale:
+        x = eveniment_json(e, publicuri.get(e.id, []), None, bannere.get(e.id_banner))
+        a, b = mutat_cu_ani(e.inceput, ani), mutat_cu_ani(e.sfarsit, ani)
+        assert a is not None and b is not None
+        x |= {"inceput": a.isoformat(timespec="minutes"), "sfarsit": b.isoformat(timespec="minutes"), "an_repetare": a.year}
+        rez.append(x)
+    return sorted(rez, key=lambda x: (x["inceput"], x["id"]))
 
 
 def bannere_pentru(db: Session, evs: list[Eveniment]) -> dict[int, dict[str, Any]]:
@@ -148,6 +179,9 @@ def eveniment_json(
         "sala": {"id": rez[1].id_sala, "nume": rez[1].nume, "slug": rez[1].slug} if rez else None,
         "publicuri": [{"tip": x.tip, "valoare": x.valoare, "eticheta": eticheta_public(x.tip, x.valoare)} for x in publicuri],
         "banner": banner,
+        "culoare": e.culoare, "repeta_anual": e.repeta_anual,
+        #: unde e evenimentul de fapt (aparițiile anuale au alte date în inceput / sfarsit)
+        "inceput_original": e.inceput.isoformat(timespec="minutes"), "sfarsit_original": e.sfarsit.isoformat(timespec="minutes"),
         # fără oră de final: un eveniment cu oră care se termină când începe
         "fara_sfarsit": not e.toata_ziua and e.sfarsit == e.inceput,
     }

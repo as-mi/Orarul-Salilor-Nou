@@ -177,6 +177,9 @@ class EvenimentIn(BaseModel):
     fara_sfarsit: bool = False
     #: Bannerul arătat în locul titlului (încărcat înainte cu POST /banner).
     id_banner: int | None = None
+    #: #rrggbb; nimic = culoarea categoriei
+    culoare: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    repeta_anual: bool = False
     forteaza: bool = False
 
 
@@ -207,6 +210,8 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
         body.id_sala = None
     if body.id_sala is not None and b == a and not body.toata_ziua:
         raise HTTPException(422, "pentru o sală rezervată pune și ora de final")
+    if body.repeta_anual and body.id_sala is not None:
+        raise HTTPException(422, "un eveniment anual nu poate rezerva o sală (rezervarea ar fi doar pentru primul an)")
     if body.id_banner is not None and db.get(BannerEveniment, body.id_banner) is None:
         raise HTTPException(404, "bannerul nu există; încarcă-l din nou")
     if body.id_sala is not None:
@@ -222,6 +227,8 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
     e.link_loc = None if tip_loc in (None, "sala") else _link(body.link_loc, "linkul locului")
     e.link = _link(body.link, "linkul cu detalii")
     e.categorie, e.public = body.categorie, body.public
+    e.culoare = body.culoare.lower() if body.culoare else None
+    e.repeta_anual = body.repeta_anual
     e.id_banner = body.id_banner
     if e.id is None:
         db.add(e)
@@ -248,7 +255,7 @@ def _salveaza(db: Session, e: Eveniment, body: EvenimentIn, admin: dict[str, Any
             raise HTTPException(409, "Sala e deja ocupată: " + "; ".join(c[:3]))
     sterge_bannere_nefolosite(db)
     db.commit()
-    return next(x for x in evenimente_in(db, a - timedelta(seconds=1), b) if x["id"] == e.id)
+    return next(x for x in evenimente_in(db, a - timedelta(seconds=1), b) if x["id"] == e.id and "an_repetare" not in x)
 
 
 @router.post("")

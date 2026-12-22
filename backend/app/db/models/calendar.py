@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, Time, UniqueConstraint, false, true,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, Time, UniqueConstraint, false, true,
 )
 from sqlalchemy.orm import Mapped, deferred, mapped_column
 
@@ -36,6 +36,7 @@ class Eveniment(Base):
     __table_args__ = (
         check_in("CATEGORIE", tuple(CATEGORII_EVENIMENT), "categorie"),
         check_in("TIP_LOC", tuple(TIPURI_LOC), "tip_loc", nullable=True),
+        CheckConstraint("length(\"CULOARE\") = 7 AND \"CULOARE\" LIKE '#%'", name="culoare"),
         {"info": {"grup": GRUP}},
     )
 
@@ -58,6 +59,10 @@ class Eveniment(Base):
     )
     #: False = vizibil doar publicurilor din EVENIMENT_PUBLIC (și adminilor).
     public: Mapped[bool] = mapped_column("PUBLIC", Boolean, nullable=False, default=True)
+    #: Culoarea aleasă (#rrggbb, litere mici); NULL = culoarea categoriei.
+    culoare: Mapped[str | None] = mapped_column("CULOARE", String(7))
+    #: Se repetă în fiecare an la aceeași dată (de la anul lui încolo).
+    repeta_anual: Mapped[bool] = mapped_column("REPETA_ANUAL", Boolean, nullable=False, default=False, server_default=false())
     #: Bannerul arătat în locul titlului (opțional).
     id_banner: Mapped[int | None] = mapped_column(
         "ID_BANNER", Integer, ForeignKey("BANNER_EVENIMENT.ID", ondelete="SET NULL"), index=True

@@ -116,7 +116,7 @@ def intrari(db: Session, v: Varianta, azi: date | None = None, departamente: fro
         inceput, sfarsit = datetime.fromisoformat(e["inceput"]), datetime.fromisoformat(e["sfarsit"])
         link_app = f"{frontend}/calendar?luna={e['inceput'][:7]}&e={quote(str(e['id']))}"
         rezultat.append(IntrareCalendar(
-            uid=f"asmi-{e['id']}@{domeniu}",
+            uid=f"asmi-{e['id']}{'-' + str(e['an_repetare']) if e.get('an_repetare') else ''}@{domeniu}",
             inceput=inceput.date() if e["toata_ziua"] else inceput,
             sfarsit=sfarsit.date() if e["toata_ziua"] else sfarsit,
             titlu=e["titlu"],
