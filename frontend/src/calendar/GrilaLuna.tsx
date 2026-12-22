@@ -13,6 +13,18 @@ import { Fereastra } from './Fereastra'
 
 const PE_ZI = 3
 
+/* Titlul complet, arătat la hover peste o bară din grilă (când e tăiat sau e continuarea unei benzi). */
+type Indiciu = { e: Eveniment; ora: string | null; x: number; y: number; w: number }
+type OnIndiciu = (i: Indiciu | null) => void
+
+/* La hover / focus: dacă titlul barei nu încape (sau bara n-are titlu), arată-l întreg. */
+function arataDacaTaiat(el: HTMLElement, e: Eveniment, ora: string | null, onIndiciu: OnIndiciu, mereu = false) {
+  const t = el.querySelector<HTMLElement>('[data-titlu]')
+  if (!mereu && t && t.scrollWidth <= t.clientWidth) return
+  const r = el.getBoundingClientRect()
+  onIndiciu({ e, ora, x: r.left, y: r.top, w: r.width })
+}
+
 /* O bucată dintr-o bandă: evenimentul `e` în ziua `zi`, pe rândul `banda` al săptămânii. */
 type Bucata = {
   e: Eveniment
@@ -82,6 +94,17 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
   const [trecute, setTrecute] = useState(false)
   // telefon: ziua apăsată în luna mică (pentru cine planifică, e chiar ziua aleasă)
   const [ziTel, setZiTel] = useState<string | null>(null)
+  const [indiciu, setIndiciu] = useState<Indiciu | null>(null)
+  useEffect(() => {
+    if (!indiciu) return
+    const ascunde = () => setIndiciu(null)
+    window.addEventListener('scroll', ascunde, true)
+    window.addEventListener('resize', ascunde)
+    return () => {
+      window.removeEventListener('scroll', ascunde, true)
+      window.removeEventListener('resize', ascunde)
+    }
+  }, [indiciu])
   const deschide = (e: Eveniment) => (onEveniment ? onEveniment(e) : setDetalii(e))
   const azi_ = azi()
   const zile = zileIntre(luna.start, luna.sfarsit)
@@ -92,6 +115,24 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
 
   return (
     <>
+      {/* desktop: titlul complet al barei de sub mouse, peste ea (poziție fixă: iese din celulă și din cadru) */}
+      {indiciu && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-50 flex min-h-5 items-center gap-1.5 px-1.5 py-0.5 text-xs text-ink shadow-[0_4px_0_rgba(0,0,0,0.45)] outline outline-2 outline-line"
+          style={{
+            left: indiciu.x,
+            top: indiciu.y,
+            minWidth: indiciu.w,
+            maxWidth: `min(32rem, calc(100vw - ${indiciu.x}px - 8px))`,
+            background: `color-mix(in srgb, ${CATEGORII[indiciu.e.categorie].culoare} 24%, var(--color-canvas))`,
+          }}
+        >
+          <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ background: CATEGORII[indiciu.e.categorie].culoare }} />
+          {indiciu.ora && <span className="shrink-0 font-mono text-ink-muted">{indiciu.ora}</span>}
+          <span className="break-words">{indiciu.e.titlu}</span>
+        </div>
+      )}
       {/* desktop: grila */}
       <div className="pixel-frame hidden overflow-hidden bg-surface md:block">
         <div className="grid grid-cols-[3.75rem_repeat(7,minmax(0,1fr))] border-b-[3px] border-line bg-surface-2">
@@ -145,7 +186,7 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
                       {vizibile.map((b, i) =>
                         b ? (
                           <li key={b.e.id}>
-                            <BaraEveniment e={b.e} zi={zi} bucata={b} onClick={() => deschide(b.e)} />
+                            <BaraEveniment e={b.e} zi={zi} bucata={b} onIndiciu={setIndiciu} onClick={() => deschide(b.e)} />
                           </li>
                         ) : (
                           <li key={`liber-${i}`} aria-hidden="true" className="h-5" />
@@ -312,15 +353,29 @@ export function GrilaLuna({ luna, onZi, ales, onAlege, onEveniment, onModifica, 
   )
 }
 
-function BaraEveniment({ e, zi, mare, bucata, onClick }: { e: Eveniment; zi: string; mare?: boolean; bucata?: Bucata; onClick: () => void }) {
+function BaraEveniment({ e, zi, mare, bucata, onIndiciu, onClick }: {
+  e: Eveniment
+  zi: string
+  mare?: boolean
+  bucata?: Bucata
+  onIndiciu?: OnIndiciu
+  onClick: () => void
+}) {
   const c = CATEGORII[e.categorie].culoare
   const ora = oraScurta(e, zi)
-  if (bucata?.lung) return <Banda b={bucata} ora={ora} onClick={onClick} />
+  if (bucata?.lung) return <Banda b={bucata} ora={ora} onIndiciu={onIndiciu} onClick={onClick} />
+  const hover = onIndiciu && {
+    onMouseEnter: (ev: React.MouseEvent<HTMLElement>) => arataDacaTaiat(ev.currentTarget, e, ora, onIndiciu),
+    onFocus: (ev: React.FocusEvent<HTMLElement>) => arataDacaTaiat(ev.currentTarget, e, ora, onIndiciu),
+    onMouseLeave: () => onIndiciu(null),
+    onBlur: () => onIndiciu(null),
+  }
   return (
     <button
       type="button"
       onClick={onClick}
-      title={`${e.titlu} · ${interval(e)}`}
+      {...hover}
+      title={onIndiciu ? undefined : `${e.titlu} · ${interval(e)}`}
       className={`pointer-events-auto flex w-full gap-1.5 bg-canvas text-left text-ink hover:bg-navy ${
         mare ? 'min-h-11 items-start gap-2.5 px-3 py-2 text-base' : 'h-5 items-center px-1.5 text-xs'
       }`}
@@ -340,7 +395,7 @@ function BaraEveniment({ e, zi, mare, bucata, onClick }: { e: Eveniment; zi: str
           )}
         </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate">{e.titlu}</span>
+        <span data-titlu className="min-w-0 flex-1 truncate">{e.titlu}</span>
       )}
       {!e.public && !mare && <DepartamenteEveniment publicuri={e.publicuri} puncte />}
       {!e.public && (
@@ -355,13 +410,19 @@ function BaraEveniment({ e, zi, mare, bucata, onClick }: { e: Eveniment; zi: str
 /* O bucată dintr-o bandă pe mai multe zile: nuanțată în culoarea categoriei și lipită de bucățile
    din zilele vecine (iese peste padding-ul celulei și peste linia dintre zile). Titlul stă doar în
    prima bucată din săptămână și se întinde peste toate zilele benzii. */
-function Banda({ b, ora, onClick }: { b: Bucata; ora: string | null; onClick: () => void }) {
+function Banda({ b, ora, onIndiciu, onClick }: { b: Bucata; ora: string | null; onIndiciu?: OnIndiciu; onClick: () => void }) {
   const c = CATEGORII[b.e.categorie].culoare
   return (
     <button
       type="button"
       onClick={onClick}
-      title={`${b.e.titlu} · ${interval(b.e)}`}
+      title={onIndiciu ? undefined : `${b.e.titlu} · ${interval(b.e)}`}
+      {...(onIndiciu && {
+        onMouseEnter: (ev: React.MouseEvent<HTMLElement>) => arataDacaTaiat(ev.currentTarget, b.e, ora, onIndiciu, !b.inceput),
+        onFocus: (ev: React.FocusEvent<HTMLElement>) => arataDacaTaiat(ev.currentTarget, b.e, ora, onIndiciu, !b.inceput),
+        onMouseLeave: () => onIndiciu(null),
+        onBlur: () => onIndiciu(null),
+      })}
       aria-label={b.inceput ? undefined : `${b.e.titlu} (continuare)`}
       className={`pointer-events-auto relative flex h-5 items-center gap-1.5 text-left text-xs text-ink hover:brightness-125 ${
         b.stanga ? '-ml-2 pl-0' : 'pl-1.5'
@@ -376,6 +437,7 @@ function Banda({ b, ora, onClick }: { b: Bucata; ora: string | null; onClick: ()
           <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ background: c }} />
           {ora && <span className="relative z-10 shrink-0 font-mono text-ink-muted">{ora}</span>}
           <span
+            data-titlu
             className="relative z-10 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
             style={{ maxWidth: `calc(${b.zile} * 100% + ${(b.zile - 1) * 14}px)`, flex: '0 0 auto' }}
           >
