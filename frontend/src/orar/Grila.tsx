@@ -86,6 +86,8 @@ function Antet({ a, extra = [] }: { a: Activitate; extra?: string[] }) {
         {a.semigrupa && <Eticheta>{a.semigrupa.replace('_', ' ')}</Eticheta>}
         {a.sectiune && <Eticheta>{a.sectiune.replace('_', ' ')}</Eticheta>}
         {a.saptamani && <Eticheta>{a.saptamani}</Eticheta>}
+        {a.exceptie_saptamana && <Eticheta>{a.exceptie_saptamana}</Eticheta>}
+        {a.anunt_nou && <Eticheta>anunț nou</Eticheta>}
         {extra.map((e) => (
           <Eticheta key={e}>{e}</Eticheta>
         ))}

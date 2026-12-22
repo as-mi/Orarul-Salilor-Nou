@@ -18,8 +18,9 @@ const ordine = (x: Activitate, y: Activitate) =>
 const descriere = (a: Activitate) =>
   `${a.materie}${a.tip ? ` ${a.tip}` : ''} · ${ZILE_AFISARE[a.zi] ?? a.zi} ${a.inceput}–${a.sfarsit}`
 
-/* Eticheta din colțul orelor adăugate: „din 242”. */
-export const etichetaAdaugata = (a: Activitate) => (a.adaugata ? [`din ${a.adaugata.sursa.replace(/^Grupa /, '')}`] : [])
+/* Eticheta din colțul orelor adăugate („din 242”) și a tutoriatelor ținute de cont. */
+export const etichetaAdaugata = (a: Activitate) =>
+  a.adaugata ? [`din ${a.adaugata.sursa.replace(/^Grupa /, '')}`] : a.tinut ? ['îl ții tu'] : []
 
 export function useEditareMeu(
   orar: OrarulMeu | null,
@@ -59,7 +60,8 @@ export function useEditareMeu(
   const adauga = (slug: string, k: string) => trimite(api.post<OrarulMeu>('/api/eu/orar/adaugate', { slug, cheie: k }))
   const sterge = (id: number) => trimite(api.del<OrarulMeu>(`/api/eu/orar/adaugate/${id}`))
 
-  const actiune = (a: Activitate) => (
+  // tutoriatele ținute nu se scot din orar (vin din TUTOR)
+  const actiune = (a: Activitate) => a.tinut ? null : (
     <button
       type="button"
       onClick={(e) => {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { dataOraRo, useApi, type Overview, type Termen } from '../admin/api'
 import { AdminPage, Buton, Mesaj, SeIncarca, Sectiune } from '../admin/ui'
 import { ADMIN_NAV, type AdminView } from './AdminPanel'
+import { STARI_CAMPANIE } from '../tutoriate/api'
 
 type Ton = 'ok' | 'atentie' | 'urgent' | 'neutru'
 const CULOARE: Record<Ton, string> = {
@@ -141,6 +142,33 @@ export function AdminOverview({ onNavigate, vizibile }: { onNavigate: (v: AdminV
             ) : (
               <Stare ton="atentie">Niciun eveniment planificat de acum încolo</Stare>
             )}
+          </>
+        ),
+        tutoriate: data.tutoriate && (
+          <>
+            {data.tutoriate.campanie ? (
+              <Stare ton={data.tutoriate.campanie.stare === 'draft' ? 'atentie' : 'neutru'}>
+                Campania {data.tutoriate.campanie.an} · sem. {data.tutoriate.campanie.semestru}:{' '}
+                <strong>{STARI_CAMPANIE[data.tutoriate.campanie.stare]}</strong>
+                <span className="text-ink-muted">
+                  {' '}
+                  · {plural(data.tutoriate.campanie.pozitii, 'o poziție', 'poziții')} · {plural(data.tutoriate.campanie.aplicatii, 'o aplicație', 'aplicații')}
+                </span>
+              </Stare>
+            ) : (
+              <Stare ton="neutru">Nicio campanie de tutoriate încă.</Stare>
+            )}
+            {data.tutoriate.aplicatii_noi > 0 && (
+              <Stare ton="atentie">
+                <strong>{plural(data.tutoriate.aplicatii_noi, 'o aplicație nouă', 'aplicații noi')}</strong> de evaluat
+              </Stare>
+            )}
+            {data.tutoriate.sub_prag !== null &&
+              (data.tutoriate.sub_prag > 0 ? (
+                <Stare ton="urgent">{plural(data.tutoriate.sub_prag, 'o materie', 'materii')} sub pragul de acoperire</Stare>
+              ) : (
+                <Stare ton="ok">Toate materiile ating pragul de acoperire</Stare>
+              ))}
           </>
         ),
         users: data.utilizatori && (

@@ -1,0 +1,82 @@
+import { useState } from 'react'
+import { api } from '../lib/http'
+import { Mesaj } from '../components/ui'
+import { URL_PUBLIC, type Certificat } from './api'
+
+/* Tutoriatele în engleză (INFO-EN, pentru studenții de la INFO din anii 2–3): bifa „vreau să
+   predau și în engleză” și certificatul de limbă engleză, nivel cel puțin B2 (PDF, JPEG sau PNG,
+   cel mult 5 MB). Certificatul se încarcă imediat; aplicația îl cere la trimitere. */
+
+const bifa = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
+const MARIME_MAX = 5 * 1024 * 1024
+
+export function Engleza({
+  preda,
+  onPreda,
+  certificat,
+  onCertificat,
+  dezactivat,
+}: {
+  preda: boolean
+  onPreda: (v: boolean) => void
+  certificat: Certificat | null
+  onCertificat: (c: Certificat) => void
+  dezactivat?: boolean
+}) {
+  const [lucreaza, setLucreaza] = useState(false)
+  const [eroare, setEroare] = useState<string | null>(null)
+
+  const incarca = async (fisier: File | undefined) => {
+    if (!fisier) return
+    if (fisier.size > MARIME_MAX) {
+      setEroare('Certificatul e prea mare (cel mult 5 MB).')
+      return
+    }
+    setLucreaza(true)
+    setEroare(null)
+    try {
+      const d = new FormData()
+      d.append('fisier', fisier)
+      onCertificat(await api.form<Certificat>(`${URL_PUBLIC}/aplica/certificat`, d))
+    } catch (e) {
+      setEroare((e as Error).message)
+    } finally {
+      setLucreaza(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <label className="flex min-h-9 items-start gap-2 text-sm text-ink">
+        <input type="checkbox" className={bifa} disabled={dezactivat} checked={preda} onChange={(e) => onPreda(e.target.checked)} />
+        <span>
+          Vreau să țin tutoriat și în engleză, la INFO-EN
+          <span className="block text-xs text-ink-muted">Materiile de la INFO-EN apar mai jos doar dacă bifezi.</span>
+        </span>
+      </label>
+      {preda && (
+        <div className="space-y-2 pl-6">
+          <p className="text-xs font-semibold text-ink">Certificat de limbă engleză, nivel cel puțin B2 (obligatoriu)</p>
+          {certificat && (
+            <p className="text-sm text-ink">
+              Încărcat:{' '}
+              <a href={`${URL_PUBLIC}/aplica/certificat`} className="font-semibold text-accent underline">
+                {certificat.nume}
+              </a>
+            </p>
+          )}
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            className="block text-sm text-ink"
+            disabled={dezactivat || lucreaza}
+            aria-label="Certificat de limbă engleză"
+            onChange={(e) => void incarca(e.target.files?.[0])}
+          />
+          <p className="text-xs text-ink-muted">PDF, JPEG sau PNG, cel mult 5 MB. {certificat ? 'Un fișier nou îl înlocuiește.' : ''}</p>
+          {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
+        </div>
+      )}
+    </div>
+  )
+}

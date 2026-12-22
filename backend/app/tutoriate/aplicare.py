@@ -1,0 +1,280 @@
+"""Înscrierea tutorilor: `/api/tutoriate/aplica` (#24).
+
+Formularul cere cont și grupă salvată în „Orarul meu” (din anul campaniei); se trimite doar
+cât recrutarea e deschisă. A doua trimitere actualizează aplicația, nu creează una nouă."""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ..auth import utilizator_curent
+from ..conturi import asigura_cont
+from ..db.engine import get_db
+from ..db.models import (
+    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie,
+    PozitieTutoriat, User,
+)
+from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..domain.tutoriate import accepta_aplicatii, cere_engleza, e_master, eligibilitate, prieteni_din_json
+from . import schema as s
+from .campanie import descrie_campanie
+from .certificat import certificatul, descrie
+from .deps import cont_conectat
+from .formular import descrie_intrebare, intrebari_campaniei
+from .orar import orarul_contului, perioada_campaniei, sloturi_ocupate
+
+router = APIRouter()
+
+
+def campania_curenta(db: Session) -> CampanieTutoriate | None:
+    """Campania la care se aplică: cea cu recrutarea deschisă, altfel cea mai recentă neîncheiată."""
+    ordine = (CampanieTutoriate.an_univ.desc(), CampanieTutoriate.semestru.desc(), CampanieTutoriate.id_campanie.desc())
+    deschisa = db.scalar(select(CampanieTutoriate).where(CampanieTutoriate.stare == "recrutare_deschisa").order_by(*ordine).limit(1))
+    return deschisa or db.scalar(
+        select(CampanieTutoriate).where(CampanieTutoriate.stare != "sesiune_incheiata").order_by(*ordine).limit(1)
+    )
+
+
+def grupa_in_campanie(db: Session, u: User, c: CampanieTutoriate) -> Grupa | None:
+    """Grupa salvată pe cont, dacă e din anul campaniei."""
+    g = db.get(Grupa, u.id_grupa) if u.id_grupa else None
+    return g if g is not None and g.an_universitar == c.an_univ else None
+
+
+def _materii(db: Session, a: AplicatieTutoriat) -> list[s.MaterieAplicatie]:
+    randuri = db.execute(
+        select(AplicatieMaterie, Materie.nume)
+        .join(PozitieTutoriat, PozitieTutoriat.id_pozitie == AplicatieMaterie.id_pozitie)
+        .join(Materie, Materie.id_materie == PozitieTutoriat.id_materie)
+        .where(AplicatieMaterie.id_aplicatie == a.id_aplicatie)
+        .order_by(Materie.nume)
+    )
+    return [
+        s.MaterieAplicatie(id_pozitie=m.id_pozitie, materie=nume, eligibil=m.eligibil, stare_derogare=m.stare_derogare,
+                           justificare=m.justificare, fortat=m.fortat, alocat=m.alocat, nota_obtinuta=m.nota_obtinuta,
+                           tip_sala=m.tip_sala)
+        for m, nume in randuri
+    ]
+
+
+def disponibilitate(db: Session, a: AplicatieTutoriat) -> list[s.SlotDisponibilitate]:
+    randuri = db.scalars(select(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == a.id_aplicatie))
+    return sorted(
+        (s.SlotDisponibilitate(zi=d.zi, slot=d.slot, stare=d.stare) for d in randuri),
+        key=lambda d: (ZILE_GENERATOR.index(d.zi), d.slot),
+    )
+
+
+def raspunsuri(a: AplicatieTutoriat) -> dict[str, str | list[str]]:
+    try:
+        r = json.loads(a.raspunsuri or "{}")
+    except ValueError:
+        return {}
+    return r if isinstance(r, dict) else {}
+
+
+def prieteni(a: AplicatieTutoriat) -> list[str]:
+    return prieteni_din_json(a.prieteni)
+
+
+def contact(db: Session, a: AplicatieTutoriat) -> dict:
+    return dict(telefon=a.telefon, email_contact=a.email_contact, ore_practica=a.ore_practica, prieteni=prieteni(a),
+                preda_engleza=a.preda_engleza, certificat=descrie(certificatul(db, a.id_campanie, a.id_user)))
+
+
+def descrie_aplicatia_mea(db: Session, a: AplicatieTutoriat) -> s.AplicatieMea:
+    return s.AplicatieMea(
+        id=a.id_aplicatie, stare=a.stare, raspunsuri=raspunsuri(a), materii=_materii(db, a),
+        disponibilitate=disponibilitate(db, a), modificat_la=a.modificat_la, **contact(db, a),
+    )
+
+
+def prietenii_curati(primiti: list[str], u: User, email_contact: str) -> list[str]:
+    """Emailurile prietenilor: fără spații, cu litere mici, fără dubluri și fără al tău."""
+    ale_mele = {e.lower() for e in (u.email, email_contact) if e}
+    rez: list[str] = []
+    for e in (x.strip().lower() for x in primiti):
+        if not e:
+            continue
+        if not re.fullmatch(s.RE_EMAIL, e):
+            raise HTTPException(422, f"prietenii: „{e}” nu e un email")
+        if e not in ale_mele and e not in rez:
+            rez.append(e)
+    return rez[:MAX_PRIETENI_TUTOR]
+
+
+def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDisponibilitate]:
+    """Sloturile ocupate de „Orarul meu” al contului (ce vede pe pagina lui)."""
+    p = perioada_campaniei(db, c)
+    if p is None:
+        return []
+    ocupate = sloturi_ocupate(orarul_contului(db, p, u), ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
+    return [s.SlotDisponibilitate(zi=zi, slot=slot, stare="nu_pot")
+            for zi, slot in sorted(ocupate, key=lambda x: (ZILE_GENERATOR.index(x[0]), x[1]))]
+
+
+def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[s.PozitiePublica]:
+    """Pozițiile campaniei la care contul poate ține tutoriat (vezi `eligibilitate_pozitie`):
+    anii strict mai mici, aceeași specializare, plus INFO-EN (în engleză) pentru INFO anii 2–3."""
+    randuri = db.execute(
+        select(PozitieTutoriat, Materie.nume).join(Materie, Materie.id_materie == PozitieTutoriat.id_materie)
+        .where(PozitieTutoriat.id_campanie == c.id_campanie)
+        .order_by(PozitieTutoriat.specializare, PozitieTutoriat.an_studiu, Materie.nume)
+    )
+    rez = []
+    for p, nume in randuri:
+        eligibil, motiv = eligibilitate_pozitie(g, p)
+        if eligibil:
+            rez.append(s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
+                                        eligibil=True, motiv=None, in_engleza=cere_engleza(g.specializare, p.specializare)))
+    return rez
+
+
+def eligibilitate_pozitie(g: Grupa | None, p: PozitieTutoriat) -> tuple[bool, str | None]:
+    """Regula din `domain/tutoriate.py::eligibilitate`, pentru grupa contului."""
+    if g is None:
+        return False, "Nu ai o grupă salvată în „Orarul meu”."
+    return eligibilitate(g.an_studiu, g.specializare, p.an_studiu, p.specializare, master=e_master(g.nume))
+
+
+def _motiv_inchis(c: CampanieTutoriate | None, u: User | None, g: Grupa | None) -> str | None:
+    if c is None:
+        return "Nu există o campanie de tutoriate în acest semestru."
+    if not accepta_aplicatii(c.stare):
+        return "Recrutarea tutorilor nu e deschisă acum."
+    if u is None:
+        return "Conectează-te ca să aplici."
+    if g is None:
+        return "Alege-ți grupa în „Orarul meu” înainte să aplici."
+    if e_master(g.nume):
+        return "Studenții de la master nu pot ține tutoriate."
+    return None
+
+
+@router.get("/aplica", response_model=s.Formular)
+def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
+    c = campania_curenta(db)
+    sesiune = utilizator_curent(request)
+    u = asigura_cont(db, sesiune) if sesiune and sesiune.get("sub") else None
+    g = grupa_in_campanie(db, u, c) if u and c else None
+    motiv = _motiv_inchis(c, u, g)
+    a = db.scalar(select(AplicatieTutoriat).where(
+        AplicatieTutoriat.id_campanie == c.id_campanie, AplicatieTutoriat.id_user == u.id,
+    )) if u and c else None
+    return s.Formular(
+        campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv,
+        grupa=g.nume if g else None, email_cont=u.email if u else None,
+        certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
+        intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
+        pozitii=pozitii_publice(db, c, g) if c else [],
+        zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
+        ocupate=ocupate_de_orar(db, c, u) if c and g and u else [],
+        aplicatie=descrie_aplicatia_mea(db, a) if a else None,
+    )
+
+
+def valideaza_raspunsuri(db: Session, c: CampanieTutoriate, primite: dict[str, str | list[str]]) -> dict[str, str | list[str]]:
+    """Răspunsurile curate, doar pentru întrebările campaniei; 422 la o întrebare obligatorie
+    fără răspuns sau la o opțiune inexistentă."""
+    curate: dict[str, str | list[str]] = {}
+    for q in intrebari_campaniei(db, c.id_campanie):
+        v = primite.get(str(q.id_intrebare))
+        optiuni = descrie_intrebare(q).optiuni
+        if q.tip == "text":
+            if v is not None and not isinstance(v, str):
+                raise HTTPException(422, f"„{q.text}”: se așteaptă un text")
+            v = (v or "").strip()[:4000]
+            gol = not v
+        elif q.tip == "single":
+            if v not in (None, "") and (not isinstance(v, str) or v not in optiuni):
+                raise HTTPException(422, f"„{q.text}”: alege una dintre opțiuni")
+            gol = not v
+        else:
+            v = [v] if isinstance(v, str) else (v or [])
+            if any(x not in optiuni for x in v):
+                raise HTTPException(422, f"„{q.text}”: opțiune necunoscută")
+            v = [o for o in optiuni if o in v]
+            gol = not v
+        if gol and q.obligatorie:
+            raise HTTPException(422, f"„{q.text}” e obligatorie")
+        if not gol:
+            curate[str(q.id_intrebare)] = v
+    return curate
+
+
+@router.post("/aplica", response_model=s.AplicatieMea)
+def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Session = Depends(get_db)) -> s.AplicatieMea:
+    c = campania_curenta(db)
+    g = grupa_in_campanie(db, u, c) if c else None
+    motiv = _motiv_inchis(c, u, g)
+    if motiv:
+        raise HTTPException(422, motiv)
+    curate = valideaza_raspunsuri(db, c, body.raspunsuri)
+    pozitii = {p.id_pozitie: p for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie))}
+    alese = {m.id_pozitie: m for m in body.materii}
+    if not alese or any(i not in pozitii for i in alese):
+        raise HTTPException(422, "alege cel puțin o materie dintre pozițiile deschise")
+    verifica_engleza(db, c, u, g, [pozitii[i] for i in alese], body.preda_engleza)
+    sloturi = {(d.zi, d.slot): d.stare for d in body.disponibilitate}
+    if any(slot not in SLOTURI_TUTORIAT for _, slot in sloturi):
+        raise HTTPException(422, "disponibilitatea conține un slot necunoscut")
+
+    acum = datetime.now()
+    a = db.scalar(select(AplicatieTutoriat).where(AplicatieTutoriat.id_campanie == c.id_campanie, AplicatieTutoriat.id_user == u.id))
+    if a is None:
+        a = AplicatieTutoriat(id_campanie=c.id_campanie, id_user=u.id, creat_la=acum)
+        db.add(a)
+    a.raspunsuri, a.modificat_la = json.dumps(curate, ensure_ascii=False), acum
+    a.telefon, a.email_contact = body.telefon.strip(), body.email_contact.strip().lower()
+    a.ore_practica, a.preda_engleza = body.ore_practica, body.preda_engleza
+    a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact))
+    db.flush()
+    salveaza_materii(db, a, g, pozitii, alese)
+    db.execute(delete(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == a.id_aplicatie))
+    db.add_all(AplicatieDisponibilitate(id_aplicatie=a.id_aplicatie, zi=zi, slot=slot, stare=st) for (zi, slot), st in sloturi.items())
+    db.commit()
+    return descrie_aplicatia_mea(db, a)
+
+
+def verifica_engleza(
+    db: Session, c: CampanieTutoriate, u: User, g: Grupa, alese: list[PozitieTutoriat], preda_engleza: bool,
+) -> None:
+    """Tutoriatele în engleză (INFO-EN, ținute de cineva de la INFO) cer bifa „vreau să predau
+    în engleză” și certificatul B2+ încărcat; bifa singură cere și ea certificatul."""
+    in_engleza = [p for p in alese if cere_engleza(g.specializare, p.specializare)]
+    if in_engleza and not preda_engleza:
+        raise HTTPException(422, "materiile de la INFO-EN se țin în engleză: bifează că vrei să predai în engleză")
+    if preda_engleza and certificatul(db, c.id_campanie, u.id) is None:
+        raise HTTPException(422, "pentru tutoriatele în engleză încarcă un certificat de limbă engleză, nivel cel puțin B2")
+
+
+def salveaza_materii(
+    db: Session, a: AplicatieTutoriat, g: Grupa, pozitii: dict[int, PozitieTutoriat], alese: dict[int, s.MaterieAleasa],
+) -> None:
+    """Materiile alese, păstrând deciziile responsabililor pe cele care rămân. Un student ține
+    tutoriat doar la materiile eligibile; o materie neeligibilă o poate deschide doar un
+    responsabil (eligibilitate forțată), altfel 422."""
+    existente = {m.id_pozitie: m for m in db.scalars(select(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie))}
+    for id_p, m in existente.items():
+        if id_p not in alese:
+            db.delete(m)
+    toate_eligibile, derogari = True, False
+    for id_p, aleasa in alese.items():
+        eligibil, motiv = eligibilitate_pozitie(g, pozitii[id_p])
+        m = existente.get(id_p) or AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=id_p)
+        m.eligibil, fortat = eligibil, bool(m.fortat)
+        m.nota_obtinuta, m.tip_sala = round(aleasa.nota, 2), aleasa.tip_sala
+        if not (eligibil or fortat):
+            materie = db.get(Materie, pozitii[id_p].id_materie)
+            raise HTTPException(422, f"{materie.nume if materie else 'materia'}: {motiv}")
+        if eligibil:
+            m.stare_derogare, m.justificare = None, None
+        derogari |= m.stare_derogare is not None
+        toate_eligibile &= eligibil or fortat
+        db.add(m)
+    a.eligibil, a.derogare_ceruta = toate_eligibile, derogari

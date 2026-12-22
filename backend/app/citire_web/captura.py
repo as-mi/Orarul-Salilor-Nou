@@ -166,7 +166,9 @@ def captureaza_orar(url: str, optiuni: OptiuniCaptura | None = None, anunta: Anu
             anunta(f"deschid linkul {url}")
             page.goto(url, wait_until="domcontentloaded", timeout=45_000)
             try:
-                page.wait_for_url("**drive.google.com/**", timeout=30_000)
+                # „commit”, nu „load”: vizualizatorul Drive nu termină de încărcat în 30 s,
+                # iar pagina poate fi deja pe Drive (wait_for_url ar aștepta degeaba „load”)
+                page.wait_for_url("**drive.google.com/**", timeout=30_000, wait_until="commit")
             except PWTimeout as e:
                 raise EroareCaptura(
                     f"linkul nu a ajuns la Google Drive (a ramas la {page.url!r})"

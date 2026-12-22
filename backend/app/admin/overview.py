@@ -27,6 +27,7 @@ from ..db.models import (
 from ..domain.calendar import rezervare_in_ziua
 from ..interfata import teme_pe_zi
 from ..permisiuni import drepturi
+from ..tutoriate.campanie import rezumat_overview as _tutoriate
 from .deps import Sesiune, utilizator_conectat
 from .sesizari import numar_noi
 from .structura import termene
@@ -191,6 +192,7 @@ def overview(sesiune: Sesiune = Depends(utilizator_conectat), db: Session = Depe
         "sali": _sali(db, azi) if d.poate("evenimente") else None,
         "structura": {"termene": termene(db, azi)} if d.poate("structura") else None,
         "calendar": _calendar(db, acum) if d.poate("evenimente") else None,
+        "tutoriate": _tutoriate(db) if d.poate("tutoriate") else None,
         "utilizatori": _utilizatori(db) if d.poate("utilizatori") else None,
         "interfata": _interfata(db, azi) if d.poate("interfata") else None,
         "incarcare": _incarcare(db) if d.poate("incarcare") else None,

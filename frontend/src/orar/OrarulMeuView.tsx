@@ -5,6 +5,7 @@ import { Buton, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import type { Optiuni, RaspunsGrupaMea } from './api'
 import { CampuriGrupa, Formular, Select, useAlegereGrupa } from './Cautare'
 import { OrarView } from './OrarView'
+import { TutoriateTinute } from '../tutoriate/TutoriateTinute'
 
 /* „Orarul meu”: orarul grupei salvate pe cont. Grupa rămâne aceeași până o schimbă
    utilizatorul; la un an universitar nou, propunem grupa din anul următor (144 → 244),
@@ -103,6 +104,7 @@ export function OrarulMeuView({ user, loading }: { user: UserInfo | null; loadin
           onRenunta={data.grupa ? () => setAlege(false) : undefined}
         />
         {eroareJos}
+        {!data.grupa && user.tutoriate_tinute.length > 0 && <TutoriateTinute />}
       </Cadru>
     )
 

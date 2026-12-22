@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
    /sali                     toate sălile, cu gradul de ocupare
    /libere?data=&de=&pana=   sălile libere într-o fereastră
    /tutoriate                tutoriatele semestrului, pe serii
+   /tutoriate/aplica         înscrierea ca tutore (campania ASMI)
    /confidentialitate, /cookies, /date-personale   politicile din footer
    /panou-admin              panoul de admin (Overview); /panou-admin/<secțiune>, de ex. /panou-admin/interfata
    Serverul trebuie să răspundă cu index.html la orice astfel de cale (Vite o face deja). */

@@ -15,6 +15,7 @@ from .schema import router as schema
 from .sesizari import router as sesizari
 from .structura import router as structura
 from .utilizatori import router as utilizatori
+from ..tutoriate.admin import router as tutoriate
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(cere_panou)])
 
@@ -37,5 +38,6 @@ for r, garda in (
     (utilizatori, cere_permisiune("utilizatori")),
     (sesizari, cere_permisiune("sesizari")),
     (interfata, cere_permisiune("interfata")),
+    (tutoriate, cere_permisiune("tutoriate")),
 ):
     router.include_router(r, dependencies=[Depends(garda)] if garda else [])

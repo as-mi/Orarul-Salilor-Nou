@@ -7,6 +7,8 @@ personalizează:
   Răspunsul le păstrează, marcate `ascunsa`, ca interfața să le poată repune;
 * **tutoriate** — ascunse implicit, apar cele bifate (`USER.TUTORIATE_ALESE`), ca pe orarul
   public al grupei;
+* **tutoriatele ținute** de cont (rânduri în TUTOR) — apar mereu, marcate `tinut`, chiar și
+  fără grupă salvată (atunci orarul are doar tutoriatele);
 * **ore adăugate** din alte grupe, serii sau ani (`ORA_ADAUGATA`) — legături, nu copii: fiecare
   se caută la fiecare cerere în orarul curent al grupei sursă, deci urmează orarul oficial.
   Cele care nu se mai găsesc apar în `lipsa`, cu eticheta de la adăugare.
@@ -21,14 +23,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
+from datetime import date
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
-from ..db.models import Grupa, OraAdaugata, User
+from ..db.interogari import calendar_academic, perioada_efectiva
+from ..db.models import Grupa, OraAdaugata, Tutor, Tutoriat, User
 from ..domain.personalizare import cheie, vizibile
 from .eu import cont_curent
-from .orar import orar_grupa
+from .orar import _saptamana_curenta, _saptamana_info, _tutoriate, orar_grupa
 
 router = APIRouter(prefix="/api/eu/orar", tags=["orarul meu"])
 
@@ -52,15 +57,42 @@ def _eticheta(a: dict, sursa: str) -> str:
     return f"{a['materie']}{tip} · {a['zi']} {a['inceput']}–{a['sfarsit']} · {sursa}"
 
 
+def tutoriate_tinute(db: Session, u: User) -> list[dict]:
+    """Tutoriatele semestrului afișat pe care le ține contul, ca activități (`tinut`)."""
+    p = perioada_efectiva(db)
+    if p is None:
+        return []
+    ids = select(Tutor.id_tutoriat).where(Tutor.id_user == u.id)
+    curenta = _saptamana_curenta(calendar_academic(db), p, date.today())
+    return [{**a, "tinut": True, "ascunsa": False} for a in _tutoriate(db, p, Tutoriat.id_tutoriat.in_(ids), curenta)]
+
+
+def _doar_tutoriate(db: Session, u: User, tinute: list[dict]) -> dict:
+    """„Orarul meu” al unui tutor fără grupă salvată: doar tutoriatele pe care le ține."""
+    p = perioada_efectiva(db)
+    curenta = _saptamana_curenta(calendar_academic(db), p, date.today())
+    return {
+        "perioada": {"an": p.an_univ, "semestru": p.semestru}, "titlu": "Orarul meu",
+        "subtitlu": "Tutoriatele pe care le ții", "saptamana_curenta": _saptamana_info(curenta),
+        "grupa": None, "activitati": tinute, "ascunse": [], "tutoriate_alese": sorted(set(_lista(u.tutoriate_alese))), "lipsa": [],
+    }
+
+
 def orarul_meu(db: Session, u: User) -> dict:
-    """Orarul grupei contului, personalizat; `grupa: None` dacă contul n-are grupă aleasă."""
+    """Orarul grupei contului, personalizat; `grupa: None` dacă contul n-are grupă aleasă (cu
+    activități doar dacă ține tutoriate)."""
     g = db.get(Grupa, u.id_grupa) if u.id_grupa else None
+    tinute = tutoriate_tinute(db, u)
     if g is None:
-        return {"grupa": None}
+        return _doar_tutoriate(db, u, tinute) if tinute else {"grupa": None}
     orar = orar_grupa(g.slug, u.semigrupa, db)  # 404 dacă grupa nu e în anul curent
     ascunse = set(_lista(u.ascunse))
-    activitati = [{**a, "ascunsa": cheie(a) in ascunse} for a in orar["activitati"]]
+    id_tinute = {a["id"] for a in tinute}
+    activitati = [{**a, "ascunsa": cheie(a) in ascunse, **({"tinut": True} if a["id"] in id_tinute else {})}
+                  for a in orar["activitati"]]
     proprii = {a["id"] for a in activitati}
+    activitati += [a for a in tinute if a["id"] not in proprii]
+    proprii |= id_tinute
 
     adaugate = db.scalars(
         select(OraAdaugata).where(OraAdaugata.id_user == u.id).order_by(OraAdaugata.creat_la, OraAdaugata.id)
@@ -96,10 +128,10 @@ def orarul_meu(db: Session, u: User) -> dict:
 
 def activitati_vizibile(orar: dict) -> list[dict]:
     """Ce apare în „Orarul meu” (și în calendarul lui): fără orele scoase, tutoriatele doar
-    cele bifate; orele adăugate apar mereu (se scot ștergându-le)."""
-    proprii = [a for a in orar["activitati"] if not a.get("adaugata")]
-    adaugate = [a for a in orar["activitati"] if a.get("adaugata")]
-    return vizibile(proprii, set(orar["ascunse"]), set(orar["tutoriate_alese"]), orice=True) + adaugate
+    cele bifate; orele adăugate (se scot ștergându-le) și tutoriatele ținute apar mereu."""
+    proprii = [a for a in orar["activitati"] if not a.get("adaugata") and not a.get("tinut")]
+    mereu = [a for a in orar["activitati"] if a.get("adaugata") or a.get("tinut")]
+    return vizibile(proprii, set(orar["ascunse"]), set(orar["tutoriate_alese"]), orice=True) + mereu
 
 
 # ── rutele ─────────────────────────────────────────────────────────────────────────────
@@ -122,6 +154,23 @@ def salveaza_ascunse(body: Ascunse, u: User = Depends(cont_curent), db: Session 
     u.tutoriate_alese = json.dumps(sorted(set(body.tutoriate_alese)), ensure_ascii=False)
     db.commit()
     return orarul_meu(db, u)
+
+
+class Abonare(BaseModel):
+    cheie: Cheie = Field(min_length=1)
+    ales: bool
+
+
+@router.put("/tutoriate")
+def aboneaza_tutoriat(body: Abonare, u: User = Depends(cont_curent), db: Session = Depends(get_db)) -> dict:
+    """Bifează sau debifează un tutoriat (din pagina publică), fără să atingă restul alegerilor."""
+    alese = set(_lista(u.tutoriate_alese))
+    alese = alese | {body.cheie} if body.ales else alese - {body.cheie}
+    if len(alese) > MAX_CHEI:
+        raise HTTPException(422, "prea multe tutoriate alese")
+    u.tutoriate_alese = json.dumps(sorted(alese), ensure_ascii=False)
+    db.commit()
+    return {"tutoriate_alese": sorted(alese)}
 
 
 class Adaugare(BaseModel):

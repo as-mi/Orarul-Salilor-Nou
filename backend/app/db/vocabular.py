@@ -150,3 +150,39 @@ MISCARI_TEMA = ("model", "traverseaza", "balans", "static")
 DIRECTII_TEMA = ("stanga", "dreapta")
 #: Imaginile încărcate: doar formate raster (SVG poate purta script).
 TIPURI_IMAGINE = ("image/png", "image/gif", "image/webp")
+
+# --- Tutoriatele ASMI: campania pe semestru ---
+
+#: Stările unei campanii de tutoriate, în ordinea firească (app/domain/tutoriate.py::tranzitie).
+STARI_CAMPANIE_TUTORIATE = ("draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata")
+#: Tipul unei întrebări din formularul de înscriere: text liber, o alegere, mai multe alegeri.
+TIPURI_INTREBARE = ("text", "single", "multi")
+#: Starea unei aplicații de tutore; `asteptare` = lista de așteptare.
+STARI_APLICATIE = ("in_asteptare", "acceptat", "asteptare", "respins")
+#: Starea derogării cerute pentru o materie neeligibilă.
+STARI_DEROGARE = ("ceruta", "aprobata", "respinsa")
+#: Disponibilitatea unui aplicant pe un slot; slotul fără rând = disponibil.
+STARI_DISPONIBILITATE_TUTOR = ("nu_pot", "nu_prefer")
+#: O ședință anulată sau mutată punctual.
+FELURI_EXCEPTIE_TUTORIAT = ("anulat", "mutat")
+#: Pragurile implicite de acoperire (procente din studenții țintă), după câte tutoriate are o
+#: materie: 1 → 80%, 2 → 90%, 3 sau mai multe → 95%.
+PRAGURI_ACOPERIRE = (80, 90, 95)
+#: Sloturile tutoriatelor: câte 2 ore, între ORA_MIN și ORA_MAX, de luni până vineri.
+DURATA_SLOT_TUTORIAT = 2
+SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX, DURATA_SLOT_TUTORIAT))
+#: Sala de care are nevoie un tutoriat (o cere tutorele, pe fiecare materie).
+TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
+#: Anii de studiu care au tutoriate: 1 și 2, iar la CTI (patru ani de licență) 1, 2 și 3.
+ANI_CU_TUTORIATE = (1, 2)
+ANI_CU_TUTORIATE_SPECIALIZARE = {"CTI": (1, 2, 3)}
+#: Specializările predate în engleză: cine mai poate ține tutoriat la ele (specializarea și anii
+#: tutorelui), doar dacă vrea să predea în engleză și a încărcat un certificat de nivel B2+.
+TUTORI_IN_ENGLEZA = {"INFO-EN": ("INFO", (2, 3))}
+#: Câte tutoriate are o materie pe semestru, după specializare (Informatică, și linia în engleză:
+#: două); restul (MATE, CTI, MATE-INFO, …) au unul.
+MAX_TUTORIATE_SPECIALIZARE = {"INFO": 2, "INFO-EN": 2}
+MAX_TUTORIATE_IMPLICIT = 1
+#: Câți tutori țin cel mult același tutoriat și cu câți prieteni poate cere un tutore să-l țină.
+MAX_TUTORI_PE_TUTORIAT = 3
+MAX_PRIETENI_TUTOR = 2

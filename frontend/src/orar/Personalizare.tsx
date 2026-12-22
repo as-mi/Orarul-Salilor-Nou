@@ -95,8 +95,9 @@ export function usePersonalizare(slug: string, activitati: Activitate[], cont?: 
     if (gol && (vechi.size || alese.size)) salveazaPeCont([...vechi], [...alese])
   }, [slug, gol, salveazaPeCont])
 
+  // tutoriatele ținute de cont nu se bifează: apar mereu
   const tutoriate = useMemo(
-    () => new Set(activitati.filter((a) => categorie(a) === 'tutoriate').map(cheie)),
+    () => new Set(activitati.filter((a) => categorie(a) === 'tutoriate' && !a.tinut).map(cheie)),
     [activitati],
   )
   // ce e ascuns acum: alegerile salvate + tutoriatele nebifate
@@ -128,7 +129,7 @@ export function usePersonalizare(slug: string, activitati: Activitate[], cont?: 
   const peCont = !!cont
   const vizibila = useCallback(
     (a: Activitate) =>
-      peCont ? !!a.adaugata || !ascunse.has(cheie(a)) : categorie(a) === null || !ascunse.has(cheie(a)),
+      peCont ? !!a.adaugata || !!a.tinut || !ascunse.has(cheie(a)) : categorie(a) === null || !ascunse.has(cheie(a)),
     [ascunse, peCont],
   )
 
@@ -150,7 +151,7 @@ function useGrupe(activitati: Activitate[]) {
     for (const a of activitati) {
       const c = categorie(a)
       const k = cheie(a)
-      if (!c || vazute.has(k)) continue
+      if (!c || a.tinut || vazute.has(k)) continue
       vazute.add(k)
       if (!m.has(c)) m.set(c, new Map())
       const materii = m.get(c)!

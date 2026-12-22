@@ -14,6 +14,8 @@ import { CalendarAdminView } from '../admin/calendar/CalendarAdminView'
 import { SaliAdminView } from '../admin/sali/SaliAdminView'
 import { LibereView } from '../orar/LibereView'
 import { TutoriateView } from '../orar/TutoriateView'
+import { Aplica } from '../tutoriate/Aplica'
+import { Mele } from '../tutoriate/Mele'
 import { PoliticiView } from './PoliticiView'
 import type { Tab } from '../orar/Cautare'
 import { Footer } from './Footer'
@@ -23,6 +25,7 @@ import { AdminOverview } from './AdminOverview'
 import { AdminUsers } from './AdminUsers'
 import { SesizariView } from '../admin/sesizari/SesizariView'
 import { InterfataView } from '../admin/interfata/InterfataView'
+import { TutoriateAdminView } from '../admin/tutoriate/TutoriateAdminView'
 import { iesiDinPrevizualizare, useInterfata } from '../lib/interfata'
 import { stratTema } from './tema/Tema'
 import { IncarcareView } from '../admin/incarcare/IncarcareView'
@@ -116,7 +119,9 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
       case 'libere':
         return <LibereView params={ruta.params} />
       case 'tutoriate':
-        return <TutoriateView />
+        if (s === 'aplica') return <Aplica key={user ? 'conectat' : 'anonim'} />
+        if (s === 'mele') return <Mele user={user} loading={loading} />
+        return <TutoriateView tutor={!!user && user.tutoriate_tinute.length > 0} />
       case 'confidentialitate':
       case 'cookies':
       case 'date-personale':
@@ -220,6 +225,7 @@ export function Shell({ user, loading }: { user: UserInfo | null; loading: boole
                   users: <AdminUsers />,
                   sesizari: <SesizariView />,
                   interfata: <InterfataView onPrevizualizare={inchideAdmin} />,
+                  tutoriate: <TutoriateAdminView />,
                 }[view]
               ) : (
                 pagina()

@@ -1,4 +1,5 @@
 export { ApiError, api, useApi } from '../lib/http'
+import type { StareCampanie } from '../tutoriate/api'
 
 /* Anul universitar al unei zile: de pe 30 septembrie începe anul nou. */
 export function anUniversitarAl(zi: Date = new Date()): string {
@@ -49,6 +50,11 @@ export type Overview = {
     fundal: string | null
     footer: string | null
     urmatoarea: { data: string; fundal: string | null; footer: string | null } | null
+  } | null
+  tutoriate: {
+    campanie: { id: number; an: string; semestru: number; stare: StareCampanie; pozitii: number; aplicatii: number } | null
+    aplicatii_noi: number
+    sub_prag: number | null
   } | null
   incarcare: {
     perioada: { an: string; semestru: number; implicita: boolean } | null
