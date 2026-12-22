@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .db.models import Profesor, User
+from .db.models import DepartamentPresetat, Profesor, User
 from .permisiuni import ROL_REALM_VOLUNTAR
 
 
@@ -54,7 +54,15 @@ def asigura_cont(db: Session, sesiune: dict[str, Any]) -> User:
     # rămâne profesor, iar rolul nu se retrage automat (asta rămâne decizia unui admin)
     if ROL_REALM_VOLUNTAR in (sesiune.get("roluri_realm") or ()) and u.rol in (None, "student"):
         u.rol = "voluntar"
-    if db.new or db.dirty:
+    # departamentul pus din importul voluntarilor, înainte să existe contul (emailul trebuie verificat)
+    if email and sesiune.get("email_verificat") and u.id_departament is None:
+        # fără flush: un cont nou trimis acum în bază n-ar mai apărea în `db.new` și n-ar primi commit
+        with db.no_autoflush:
+            presetat = db.get(DepartamentPresetat, email.lower())
+        if presetat is not None:
+            u.id_departament = presetat.id_departament
+            db.delete(presetat)
+    if db.new or db.dirty or db.deleted:
         try:
             db.commit()
         except IntegrityError:
