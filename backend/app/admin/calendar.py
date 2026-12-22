@@ -387,6 +387,7 @@ def _eveniment_din(r: Rand, deps: list[Departament]) -> EvenimentIn:
     body = EvenimentIn(
         titlu=r.titlu, descriere=r.descriere, inceput=r.inceput, sfarsit=r.sfarsit, toata_ziua=r.toata_ziua,
         fara_sfarsit=r.fara_sfarsit, tip_loc=tip_loc, loc=loc, link_loc=link_loc, link=r.link, categorie=r.categorie,
+        culoare=r.culoare, repeta_anual=r.repeta_anual,
     )
     try:
         body.public, body.publicuri = public_din(r.public, deps)
@@ -470,7 +471,7 @@ async def importa(
             "rand": r.rand, "titlu": body.titlu, "inceput": r.inceput.isoformat(timespec="minutes"),
             "sfarsit": r.sfarsit.isoformat(timespec="minutes"), "toata_ziua": r.toata_ziua, "fara_sfarsit": r.fara_sfarsit,
             "categorie": r.categorie, "loc": r.loc, "avertismente": r.avertismente, "exista": exista,
-            "public": body.public,
+            "public": body.public, "culoare": body.culoare, "repeta_anual": body.repeta_anual,
             "publicuri": [{"tip": p.tip, "valoare": p.valoare, "eticheta": eticheta_public(p.tip, p.valoare)} for p in body.publicuri],
         })
     return {

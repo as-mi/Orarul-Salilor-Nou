@@ -3,7 +3,7 @@ import { DepartamenteEveniment } from '../components/Departament'
 import { CheckIcon, CloseIcon, UploadIcon } from '../components/icons'
 import { useDepartamente } from '../lib/departamente'
 import { api } from '../lib/http'
-import { CATEGORII, rezumatPublicuri, type Categorie, type PublicEv } from './api'
+import { culoareEveniment, rezumatPublicuri, type Categorie, type PublicEv } from './api'
 
 /* „Importă” pe Calendarul ASMI (permisiunea `evenimente`): o iconiță lângă „+ Adaugă eveniment”,
    care deschide un meniu cu modelul CSV și alegerea fișierului (.csv sau .ics). Întâi se vede ce
@@ -26,6 +26,8 @@ type EvenimentCitit = {
   exista: boolean
   public: boolean
   publicuri: PublicEv[]
+  culoare: string | null
+  repeta_anual: boolean
 }
 type Raspuns = {
   evenimente: EvenimentCitit[]
@@ -208,11 +210,12 @@ export function ImportaCalendar({ onImportat }: { onImportat: () => void }) {
                           checked={bifate.has(e.rand)}
                           onChange={() => comuta(e.rand)}
                         />
-                        <span aria-hidden="true" className="mt-1 h-2.5 w-2.5 shrink-0" style={{ background: CATEGORII[e.categorie].culoare }} />
+                        <span aria-hidden="true" className="mt-1 h-2.5 w-2.5 shrink-0" style={{ background: culoareEveniment(e) }} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-ink" title={e.titlu}>{e.titlu}</span>
                           <span className="block truncate text-ink-muted">
                             {cand(e)}
+                            {e.repeta_anual && ' · în fiecare an'}
                             {e.loc && ` · ${e.loc}`}
                           </span>
                           <span className="block truncate text-ink-muted">

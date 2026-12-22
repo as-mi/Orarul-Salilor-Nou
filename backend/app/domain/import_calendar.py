@@ -30,14 +30,19 @@ COLOANE = {
     "descriere": ("descriere", "description"),
     # cine îl vede: gol = toată lumea; vezi `public_din` în app/admin/calendar.py
     "public": ("public", "cine il vede", "vizibil pentru", "pentru"),
+    # #rrggbb (sau rrggbb / #rgb); gol = culoarea categoriei
+    "culoare": ("culoare", "color", "colour"),
+    # da / nu (gol = nu)
+    "repeta_anual": ("repeta anual", "se repeta anual", "anual", "in fiecare an", "yearly"),
 }
 MODEL_CSV = (
-    "titlu,data,ora_inceput,data_sfarsit,ora_sfarsit,categorie,loc,link,descriere,public\r\n"
-    '"Atelier Git pentru începători",2027-03-10,18:00,,20:00,activitate,Amf. Stoilow,https://asmi.ro,"Adu laptopul. Coloana public goală: îl vede toată lumea.",\r\n'
-    '"Înscrieri voluntari",2027-03-01,,2027-03-15,,inscriere,,https://asmi.ro,"Fără oră: toată ziua, de la data la data_sfarsit.",conectati\r\n'
-    '"Termen proiecte",2027-04-05,23:59,,,termen,,,"Doar ora de început: evenimentul nu are oră de final.",studenti\r\n'
-    '"Ședință de departament",11.04.2027,19:30,,21:00,sedinta,https://meet.google.com/abc-defg-hij,,"Un link pus la loc face evenimentul online.","voluntari:design-pr;educational"\r\n'
-    '"Ieșire cu voluntarii",2027-05-02,10:00,,18:00,iesire,Parcul Herăstrău,,"public: voluntari (toți), cddd, conectati, studenti sau voluntari:departamente",voluntari\r\n'
+    "titlu,data,ora_inceput,data_sfarsit,ora_sfarsit,categorie,loc,link,descriere,public,culoare,repeta_anual\r\n"
+    '"Atelier Git pentru începători",2027-03-10,18:00,,20:00,activitate,Amf. Stoilow,https://asmi.ro,"Adu laptopul. Coloana public goală: îl vede toată lumea.",,,\r\n'
+    '"Înscrieri voluntari",2027-03-01,,2027-03-15,,inscriere,,https://asmi.ro,"Fără oră: toată ziua, de la data la data_sfarsit.",conectati,,\r\n'
+    '"Termen proiecte",2027-04-05,23:59,,,termen,,,"Doar ora de început: evenimentul nu are oră de final.",studenti,,\r\n'
+    '"Ședință de departament",11.04.2027,19:30,,21:00,sedinta,https://meet.google.com/abc-defg-hij,,"Un link pus la loc face evenimentul online.","voluntari:design-pr;educational",,\r\n'
+    '"Ieșire cu voluntarii",2027-05-02,10:00,,18:00,iesire,Parcul Herăstrău,,"public: voluntari (toți), cddd, conectati, studenti sau voluntari:departamente",voluntari,,\r\n'
+    '"Ziua ASMI",2027-05-20,,,,activitate,,,"culoare: #rrggbb (gol = a categoriei); repeta_anual: da = apare în fiecare an la aceeași dată",,#f472b6,da\r\n'
 )
 
 
@@ -55,6 +60,9 @@ class Rand:
     descriere: str | None = None
     #: coloana „public”, așa cum e scrisă (gol = toată lumea)
     public: str = ""
+    #: #rrggbb cu litere mici sau None (culoarea categoriei)
+    culoare: str | None = None
+    repeta_anual: bool = False
     avertismente: list[str] = field(default_factory=list)
 
 
@@ -118,6 +126,26 @@ def _ora(v: str) -> time:
 
 def _da(v: str) -> bool:
     return _simplu(v) in ("da", "true", "1", "x", "yes")
+
+
+def _culoare(v: str) -> str | None:
+    s = v.strip().lower().lstrip("#")
+    if not s:
+        return None
+    if re.fullmatch(r"[0-9a-f]{3}", s):
+        s = "".join(c * 2 for c in s)
+    if not re.fullmatch(r"[0-9a-f]{6}", s):
+        raise ValueError(f"culoarea „{v.strip()}” nu e înțeleasă (scrie de forma #f472b6)")
+    return f"#{s}"
+
+
+def _da_nu(v: str, camp: str) -> bool:
+    s = _simplu(v)
+    if s in ("", "nu", "false", "0", "no"):
+        return False
+    if s in ("da", "true", "1", "x", "yes", "anual"):
+        return True
+    raise ValueError(f"{camp}: scrie „da” sau „nu”, nu „{v.strip()}”")
 
 
 def _categorie(v: str, categorii: dict[str, str]) -> str:
@@ -185,6 +213,8 @@ def _din_csv(nr: int, ia, categorii: dict[str, str]) -> Rand:
     r.link = ia("link") or None
     r.descriere = ia("descriere") or None
     r.public = ia("public")
+    r.culoare = _culoare(ia("culoare"))
+    r.repeta_anual = _da_nu(ia("repeta_anual"), "repeta_anual")
     return r
 
 
@@ -303,5 +333,10 @@ def _din_ics(nr: int, ev: Proprietati) -> Rand | None:
     r.loc = text("LOCATION") or None
     r.link = text("URL") or None
     if "RRULE" in ev:
-        r.avertismente.append("se repetă: se importă doar prima apariție")
+        regula = {k.upper(): v.upper() for k, _, v in (p.partition("=") for p in ev["RRULE"][1].split(";"))}
+        # „în fiecare an, la nesfârșit” (zilele de naștere, aniversările din Google Calendar) = repetare anuală
+        if regula.get("FREQ") == "YEARLY" and regula.get("INTERVAL", "1") == "1" and not ({"COUNT", "UNTIL"} & regula.keys()):
+            r.repeta_anual = True
+        else:
+            r.avertismente.append("se repetă: se importă doar prima apariție")
     return r
