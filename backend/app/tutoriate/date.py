@@ -16,7 +16,7 @@ from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import poate_fi_alocat, prag_efectiv, prieteni_din_json, serii_lista
+from ..domain.tutoriate import poate_fi_alocat, prieteni_din_json, serii_lista
 from . import schema as s
 from .orar import Ierarhie, Serie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
@@ -76,7 +76,6 @@ def _prieteni(db: Session, aplicatii: dict[int, int]) -> dict[int, frozenset[int
 def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | None = None) -> Instanta:
     p = perioada_campaniei(db, c)
     ier = Ierarhie(db, c.an_univ)
-    praguri = (c.prag_1, c.prag_2, c.prag_3)
     cand, obligatorii, aplicatii, laborator = candidati(db, c.id_campanie)
     prieteni = _prieteni(db, aplicatii)
 
@@ -109,7 +108,6 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
             tuple(GrupaTinta(g.id_grupa, g.nume, g.nr_studenti or 1, _sloturi(orarul_grupei(db, p, g)) if p else frozenset(),
                              serie=cheie_serie(serie))
                   for g, serie in grupe),
-            prag_efectiv(poz.nr_tutoriate, praguri, poz.prag_override),
             obligatorii=tuple(sorted(set(obligatorii.get(poz.id_pozitie, [])))),
             laborator=frozenset(laborator.get(poz.id_pozitie, set())),
         ))
@@ -118,8 +116,8 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
 
 
 def ca_acoperire(a: Acoperire) -> s.AcoperireMaterie:
-    return s.AcoperireMaterie(id_pozitie=a.id_pozitie, materie=a.materie, nr_tutoriate=a.nr_tutoriate, prag=a.prag or 0,
-                              procent=a.procent, sub_prag=a.sub_prag, grupe_neacoperite=a.grupe_neacoperite)
+    return s.AcoperireMaterie(id_pozitie=a.id_pozitie, materie=a.materie, nr_tutoriate=a.nr_tutoriate, procent=a.procent,
+                              grupe_neacoperite=a.grupe_neacoperite, de_gestionat=a.de_gestionat, motiv=a.motiv)
 
 
 def ca_sedinte(inst: Instanta, sedinte: list[Sedinta], fixate: set[tuple[int, int, str, int]]) -> list[s.Sedinta]:

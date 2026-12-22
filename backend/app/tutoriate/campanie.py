@@ -1,4 +1,4 @@
-"""Campania de tutoriate: crearea, pragurile și tranzițiile de stare (#20)."""
+"""Campania de tutoriate: crearea și tranzițiile de stare (#20)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -34,7 +34,7 @@ def descrie_campanie(db: Session, c: CampanieTutoriate) -> s.Campanie:
     aplicatii = AplicatieTutoriat.id_campanie == c.id_campanie
     return s.Campanie(
         id=c.id_campanie, an_univ=c.an_univ, semestru=c.semestru, stare=c.stare,
-        praguri=s.Praguri(unu=c.prag_1, doi=c.prag_2, trei=c.prag_3), creat_de=c.creat_de, creat_la=c.creat_la,
+        creat_de=c.creat_de, creat_la=c.creat_la,
         nr_pozitii=_numara(db, PozitieTutoriat, PozitieTutoriat.id_campanie == c.id_campanie),
         nr_aplicatii=_numara(db, AplicatieTutoriat, aplicatii),
         nr_aplicatii_noi=_numara(db, AplicatieTutoriat, aplicatii, AplicatieTutoriat.stare == "in_asteptare"),
@@ -132,16 +132,6 @@ def campania_detaliu(id_campanie: int, db: Session = Depends(get_db)) -> s.Stare
     return detaliu(db, campania(db, id_campanie))
 
 
-@router.put("/campanie/{id_campanie}", response_model=s.Campanie)
-def modifica_campania(id_campanie: int, body: s.CampanieModificare, db: Session = Depends(get_db)) -> s.Campanie:
-    c = campania(db, id_campanie)
-    if c.stare in ("activ", "sesiune_incheiata"):
-        raise HTTPException(422, "pragurile nu se mai schimbă după publicare")
-    c.prag_1, c.prag_2, c.prag_3 = body.praguri.unu, body.praguri.doi, body.praguri.trei
-    db.commit()
-    return descrie_campanie(db, c)
-
-
 @router.post("/campanie/{id_campanie}/stare", response_model=s.StareCampanieDetaliu)
 def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(get_db)) -> s.StareCampanieDetaliu:
     c = campania(db, id_campanie)
@@ -150,26 +140,26 @@ def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(ge
     return detaliu(db, c)
 
 
-def materii_sub_prag(db: Session, c: CampanieTutoriate) -> int | None:
-    """Câte materii sunt sub pragul de acoperire în ultima planificare; None = nicio
-    planificare încă."""
-    from .rulari import sub_prag_din_ultima  # rulari importă din acest modul
+def materii_de_gestionat(db: Session, c: CampanieTutoriate) -> int | None:
+    """Câte materii au studenți care nu pot ajunge la niciun tutoriat în ultima planificare
+    (de gestionat manual); None = nicio planificare încă."""
+    from .rulari import de_gestionat_din_ultima  # rulari importă din acest modul
 
-    return sub_prag_din_ultima(db, c)
+    return de_gestionat_din_ultima(db, c)
 
 
 def rezumat_overview(db: Session) -> dict[str, Any]:
     """Cardul „Tutoriate” din Overview: campania curentă (cea mai recentă neîncheiată, altfel
-    ultima), aplicațiile noi și materiile sub prag."""
+    ultima), aplicațiile noi și materiile de gestionat manual."""
     ordine = (CampanieTutoriate.an_univ.desc(), CampanieTutoriate.semestru.desc(), CampanieTutoriate.id_campanie.desc())
     c = db.scalar(select(CampanieTutoriate).where(CampanieTutoriate.stare != "sesiune_incheiata").order_by(*ordine).limit(1))
     c = c or db.scalar(select(CampanieTutoriate).order_by(*ordine).limit(1))
     if c is None:
-        return {"campanie": None, "aplicatii_noi": 0, "sub_prag": None}
+        return {"campanie": None, "aplicatii_noi": 0, "de_gestionat": None}
     d = descrie_campanie(db, c)
     return {
         "campanie": {"id": c.id_campanie, "an": c.an_univ, "semestru": c.semestru, "stare": c.stare,
                      "pozitii": d.nr_pozitii, "aplicatii": d.nr_aplicatii},
         "aplicatii_noi": d.nr_aplicatii_noi,
-        "sub_prag": materii_sub_prag(db, c),
+        "de_gestionat": materii_de_gestionat(db, c),
     }

@@ -34,10 +34,10 @@ def _aplicatie(db, c, u) -> AplicatieTutoriat:
     return a
 
 
-def test_campania_porneste_in_draft_cu_pragurile_implicite(db):
+def test_campania_porneste_in_draft(db):
     c = _campanie(db)
     db.commit()
-    assert (c.stare, c.prag_1, c.prag_2, c.prag_3) == ("draft", 80, 90, 95)
+    assert c.stare == "draft"
 
 
 def test_starea_campaniei_e_din_vocabular(db):
@@ -65,17 +65,6 @@ def test_o_disponibilitate_pe_aplicatie_zi_si_slot(db):
 def test_disponibilitatea_refuza_valori_din_afara_grilei(db, camp):
     a = _aplicatie(db, _campanie(db), _user(db))
     db.add(AplicatieDisponibilitate(id_aplicatie=a.id_aplicatie, **{"zi": "Luni", "slot": 8, "stare": "nu_pot", **camp}))
-    with pytest.raises(IntegrityError):
-        db.flush()
-
-
-def test_pragul_coborat_cere_motiv(db):
-    c = _campanie(db)
-    m = Materie(nume="ProgAlgo", slug="progalgo")
-    db.add(m)
-    db.flush()
-    db.add(PozitieTutoriat(id_campanie=c.id_campanie, id_materie=m.id_materie, specializare="INFO", an_studiu=1,
-                           serii="13,14", prag_override=70))
     with pytest.raises(IntegrityError):
         db.flush()
 

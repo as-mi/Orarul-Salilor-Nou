@@ -54,7 +54,7 @@ def test_rularea_trece_prin_worker_si_rezultatul_ramane(client, selectie):
     assert {a["materie"] for a in rez["acoperire"]} == {"Analiza", "ProgAlgo"}
     # după reîncărcarea paginii: ultima rulare a campaniei
     assert client.get(f"{URL}/campanie/{cid}/planificare").json()["id"] == r["id"]
-    assert client.get("/api/admin/overview").json()["tutoriate"]["sub_prag"] == 0
+    assert client.get("/api/admin/overview").json()["tutoriate"]["de_gestionat"] == 0
 
 
 def test_o_rulare_pornita_de_doua_ori_nu_se_dubleaza(client, selectie):

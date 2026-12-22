@@ -15,12 +15,11 @@ def test_materiile_vin_din_orarul_real_al_semestrului(client, campanie):
     }
 
 
-def test_pozitia_primeste_implicit_toate_seriile_si_pragul_dupa_nr_tutoriate(client, campanie, orar):
+def test_pozitia_primeste_implicit_toate_seriile(client, campanie, orar):
     p = pozitie(client, campanie, orar, "ProgAlgo")
-    assert (p["serii"], p["nr_tutoriate"], p["prag"]) == (["13", "14"], 1, 80)
+    assert (p["serii"], p["nr_tutoriate"]) == (["13", "14"], 1)
     p = client.put(f"{URL}/pozitii/{p['id']}", json={"nr_tutoriate": 2}).json()
-    assert p["prag"] == 90
-    assert p["max_tutoriate"] == 2
+    assert (p["nr_tutoriate"], p["max_tutoriate"]) == (2, 2) and "prag" not in p
     materii = client.get(f"{URL}/campanie/{campanie}/materii").json()["materii"]
     assert next(m for m in materii if m["materie"] == "ProgAlgo")["id_pozitie"] == p["id"]
 
@@ -47,17 +46,6 @@ def test_seriile_tinta_trebuie_sa_aiba_materia(client, campanie, orar):
     assert r.status_code == 422
     p = pozitie(client, campanie, orar, "ProgAlgo", serii=["14"])
     assert p["serii"] == ["14"]
-
-
-def test_coborarea_pragului_cere_motiv(client, campanie, orar):
-    p = pozitie(client, campanie, orar, "ProgAlgo")
-    url = f"{URL}/pozitii/{p['id']}"
-    assert client.put(url, json={"prag_override": 70}).status_code == 422
-    assert client.put(url, json={"prag_override": 85, "motiv_prag": "x"}).status_code == 422  # urcare
-    p = client.put(url, json={"prag_override": 70, "motiv_prag": "Seria 14 are laboratoare seara"}).json()
-    assert (p["prag"], p["motiv_prag"]) == (70, "Seria 14 are laboratoare seara")
-    p = client.put(url, json={"prag_override": None}).json()
-    assert (p["prag"], p["motiv_prag"]) == (80, None)
 
 
 def test_pozitia_se_sterge(client, campanie, orar):

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { api, dataOraRo, useApi } from '../api'
-import { Buton, Camp, Cifra, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
+import { Buton, Cifra, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { CheckIcon } from '../../components/icons'
-import { STARI_CAMPANIE, URL_ADMIN, type Praguri, type StareCampanie as Stare, type StareCampanieDetaliu } from '../../tutoriate/api'
+import { STARI_CAMPANIE, URL_ADMIN, type StareCampanie as Stare, type StareCampanieDetaliu } from '../../tutoriate/api'
 
 /* Starea campaniei: unde e, ce mai e de făcut și în ce stări poate trece (cu confirmare). */
 
@@ -16,49 +16,8 @@ const ACTIUNI: Record<Stare, string> = {
   sesiune_incheiata: 'Încheie campania (sesiune)',
 }
 
-function PraguriForm({ cid, praguri, editabil, onSalvat }: { cid: number; praguri: Praguri; editabil: boolean; onSalvat: () => void }) {
-  const [p, setP] = useState(praguri)
-  const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
-  const salveaza = async () => {
-    try {
-      await api.put(`${URL_ADMIN}/campanie/${cid}`, { praguri: p })
-      setMesaj({ ton: 'ok', text: 'Pragurile au fost salvate.' })
-      onSalvat()
-    } catch (e) {
-      setMesaj({ ton: 'eroare', text: (e as Error).message })
-    }
-  }
-  const camp = (cheie: keyof Praguri, eticheta: string) => (
-    <div className="w-36">
-      <Camp eticheta={eticheta}>
-        <input type="number" min={0} max={100} disabled={!editabil} className={INPUT} value={p[cheie]} onChange={(e) => setP({ ...p, [cheie]: Number(e.target.value) })} />
-      </Camp>
-    </div>
-  )
-  return (
-    <Sectiune titlu="Pragurile de acoperire">
-      <div className="space-y-3">
-        <p className="text-sm text-ink-muted">
-          Ce parte din studenții seriilor țintă trebuie să poată ajunge la măcar un tutoriat al materiei, după câte tutoriate are ea.
-        </p>
-        <div className="flex flex-wrap items-end gap-3">
-          {camp('unu', '1 tutoriat (%)')}
-          {camp('doi', '2 tutoriate (%)')}
-          {camp('trei', '3 sau mai multe (%)')}
-          {editabil && (
-            <Buton varianta="primar" onClick={() => void salveaza()}>
-              Salvează
-            </Buton>
-          )}
-        </div>
-        {mesaj && <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>}
-      </div>
-    </Sectiune>
-  )
-}
-
 export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: () => void }) {
-  const { data, setData, eroare, reincarca } = useApi<StareCampanieDetaliu>(`${URL_ADMIN}/campanie/${cid}`)
+  const { data, setData, eroare } = useApi<StareCampanieDetaliu>(`${URL_ADMIN}/campanie/${cid}`)
   const [refuz, setRefuz] = useState<string | null>(null)
   const [trimite, setTrimite] = useState(false)
 
@@ -128,13 +87,6 @@ export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: ()
           </p>
         </div>
       </Sectiune>
-      <PraguriForm
-        key={`${c.praguri.unu}-${c.praguri.doi}-${c.praguri.trei}`}
-        cid={cid}
-        praguri={c.praguri}
-        editabil={c.stare !== 'activ' && c.stare !== 'sesiune_incheiata'}
-        onSalvat={reincarca}
-      />
     </>
   )
 }

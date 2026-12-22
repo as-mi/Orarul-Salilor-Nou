@@ -115,5 +115,5 @@ def test_pozitiile_fara_candidati_raman_neplanificate_fara_sa_blocheze_restul():
     pozitii = [Pozitie(1, "ProgAlgo", 1, (1,), grupe=(grupa,)), Pozitie(2, "AlgorithmProgr", 2, (), grupe=(grupa,))]
     r = planifica(_inst(pozitii, [Tutor(1, "Ana")]), timp=10)
     assert r.fezabil and len(tutoriate(r.sedinte)) == 1
-    assert "fără candidați, neplanificate: AlgorithmProgr" in r.mesaj
+    assert "fără candidați, de gestionat manual: AlgorithmProgr" in r.mesaj
     assert {a.id_pozitie for a in r.acoperire} == {1, 2}

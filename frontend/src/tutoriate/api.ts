@@ -12,14 +12,11 @@ export type StareRulare = 'in_asteptare' | 'ruleaza' | 'terminata' | 'esuata' | 
 
 /* ---------------------------------------------------------------- campania */
 
-export type Praguri = { unu: number; doi: number; trei: number }
-
 export type Campanie = {
   id: number
   an_univ: string
   semestru: number
   stare: StareCampanie
-  praguri: Praguri
   creat_de: string
   creat_la: string
   nr_pozitii: number
@@ -28,7 +25,6 @@ export type Campanie = {
 }
 
 export type CampanieNoua = { an_univ: string; semestru: number }
-export type CampanieModificare = { praguri: Praguri }
 export type Pas = { text: string; facut: boolean }
 export type StareCampanieDetaliu = { campanie: Campanie; tranzitii: StareCampanie[]; pasi: Pas[] }
 export type Tranzitie = { stare: StareCampanie }
@@ -44,16 +40,13 @@ export type Pozitie = {
   an_studiu: number
   serii: string[]
   nr_tutoriate: number
-  prag: number
-  prag_override: number | null
-  motiv_prag: string | null
   nr_tutori: number
   /* 2 la INFO, 1 la MATE și CTI */
   max_tutoriate: number
 }
 
 export type PozitieNoua = { id_materie: number; specializare: string; an_studiu: number; serii?: string[]; nr_tutoriate?: number }
-export type PozitieModificare = { serii?: string[] | null; nr_tutoriate?: number | null; prag_override?: number | null; motiv_prag?: string | null }
+export type PozitieModificare = { serii?: string[] | null; nr_tutoriate?: number | null }
 
 export type MaterieOrar = {
   id_materie: number
@@ -175,10 +168,12 @@ export type AcoperireMaterie = {
   id_pozitie: number
   materie: string
   nr_tutoriate: number
-  prag: number
+  /* procentul studenților țintă care pot ajunge la un tutoriat; ținta e 100% */
   procent: number
-  sub_prag: boolean
   grupe_neacoperite: string[]
+  /* nu toți studenții pot ajunge: responsabilii / CD-DD rezolvă de mână */
+  de_gestionat: boolean
+  motiv: string | null
 }
 
 /* grupe_pierdute: grupele care n-ar mai putea ajunge la materie dacă tutoriatul se mută aici */

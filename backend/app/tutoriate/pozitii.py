@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..db.engine import get_db
 from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Materie, PozitieTutoriat
 from ..domain.tutoriate import (
-    are_tutoriate, max_tutoriate, poate_fi_alocat, prag_efectiv, prag_implicit, serii_lista, serii_text, verifica_pozitia,
+    are_tutoriate, max_tutoriate, poate_fi_alocat, serii_lista, serii_text, verifica_pozitia,
 )
 from . import schema as s
 from .campanie import campania
@@ -18,10 +18,6 @@ router = APIRouter()
 
 #: Pozițiile se schimbă doar până la publicare.
 STARI_EDITABILE = ("draft", "recrutare_deschisa", "selectie_si_planificare")
-
-
-def praguri(c: CampanieTutoriate) -> tuple[int, int, int]:
-    return c.prag_1, c.prag_2, c.prag_3
 
 
 def nr_tutori(db: Session, id_pozitie: int) -> int:
@@ -39,8 +35,7 @@ def descrie_pozitie(db: Session, p: PozitieTutoriat, c: CampanieTutoriate) -> s.
     return s.Pozitie(
         id=p.id_pozitie, id_materie=p.id_materie, materie=m.nume if m else "?", specializare=p.specializare,
         an_studiu=p.an_studiu, serii=serii_lista(p.serii), nr_tutoriate=p.nr_tutoriate,
-        prag=prag_efectiv(p.nr_tutoriate, praguri(c), p.prag_override), prag_override=p.prag_override,
-        motiv_prag=p.motiv_prag, nr_tutori=nr_tutori(db, p.id_pozitie), max_tutoriate=max_tutoriate(p.specializare),
+        nr_tutori=nr_tutori(db, p.id_pozitie), max_tutoriate=max_tutoriate(p.specializare),
     )
 
 
@@ -54,16 +49,6 @@ def _pozitia(db: Session, id_pozitie: int) -> tuple[PozitieTutoriat, CampanieTut
     if p is None:
         raise HTTPException(404, "poziția nu există")
     return p, db.get(CampanieTutoriate, p.id_campanie)
-
-
-def _verifica_prag(p: PozitieTutoriat, c: CampanieTutoriate) -> None:
-    if p.prag_override is None:
-        p.motiv_prag = None
-        return
-    if p.prag_override > prag_implicit(p.nr_tutoriate, praguri(c)):
-        raise HTTPException(422, "pragul se poate doar coborî față de cel al campaniei")
-    if not (p.motiv_prag or "").strip():
-        raise HTTPException(422, "coborârea pragului cere un motiv")
 
 
 @router.get("/campanie/{id_campanie}/materii", response_model=s.MateriiOrar)
@@ -136,11 +121,6 @@ def modifica_pozitia(id_pozitie: int, body: s.PozitieModificare, db: Session = D
         if motiv := verifica_pozitia(p.specializare, p.an_studiu, body.nr_tutoriate):
             raise HTTPException(422, motiv)
         p.nr_tutoriate = body.nr_tutoriate
-    if "prag_override" in campuri:
-        p.prag_override = body.prag_override
-    if "motiv_prag" in campuri:
-        p.motiv_prag = (body.motiv_prag or "").strip() or None
-    _verifica_prag(p, c)
     db.commit()
     return descrie_pozitie(db, p, c)
 

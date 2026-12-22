@@ -24,12 +24,30 @@ function Acoperire({ lista }: { lista: AcoperireMaterie[] }) {
       {lista.map((a) => (
         <li key={a.id_pozitie} className="flex flex-wrap items-center gap-2 bg-canvas px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 text-ink">
-            {a.materie} <span className="text-xs text-ink-muted">· {a.nr_tutoriate} tutoriate · prag {a.prag}%</span>
+            {a.materie} <span className="text-xs text-ink-muted">· {a.nr_tutoriate} tutoriate</span>
           </span>
-          <Insigna ton={a.sub_prag ? 'eroare' : 'ok'}>
-            {a.procent}%<span className="sr-only">{a.sub_prag ? ', sub prag' : ', peste prag'}</span>
+          <Insigna ton={a.de_gestionat ? 'eroare' : 'ok'}>
+            {a.procent}%<span className="sr-only">{a.de_gestionat ? ', de gestionat manual' : ', toți studenții'}</span>
           </Insigna>
-          {a.grupe_neacoperite.length > 0 && <span className="w-full text-xs text-ink-muted">Neacoperite: {a.grupe_neacoperite.join(', ')}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/* Materiile la care nu toți studenții pot ajunge la un tutoriat: le rezolvă de mână
+   responsabilii / membrii CD-DD (alt slot, un tutoriat în plus, o excepție). */
+function DeGestionat({ lista }: { lista: AcoperireMaterie[] }) {
+  if (lista.length === 0) return <Mesaj ton="ok">Toți studenții pot ajunge la cel puțin un tutoriat.</Mesaj>
+  return (
+    <ul className="space-y-1.5">
+      {lista.map((a) => (
+        <li key={a.id_pozitie} className="bg-canvas px-3 py-2 text-sm">
+          <span className="font-semibold text-ink">{a.materie}</span>
+          <span className="block text-xs text-ink-muted">
+            {a.motiv === 'fără candidați' ? 'Niciun tutor acceptat. ' : ''}
+            Grupe fără tutoriat: {a.grupe_neacoperite.join(', ') || '—'}
+          </span>
         </li>
       ))}
     </ul>
@@ -122,7 +140,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   const tutoriate = grupeaza(sedinte, verificare?.tutoriate ?? [])
   const t = tutoriate.find((x) => x.cheie === aleasa) ?? null
   const conflicte = verificare?.conflicte ?? []
-  const subPrag = (verificare?.acoperire ?? []).filter((a) => a.sub_prag).length
+  const deGestionat = (verificare?.acoperire ?? []).filter((a) => a.de_gestionat)
   // tot tutoriatul se mută: toate ședințele lui (toți tutorii)
   const muta = (zi: Zi, slot: number) =>
     t && void verifica(sedinte.map((x) => (cheieTutoriat(x) === t.cheie ? { ...x, zi, slot } : x))).then(() => setAleasa(cheieTutoriat({ ...t, zi, slot })))
@@ -240,14 +258,19 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
               )}
             </div>
           </Sectiune>
+          <Sectiune titlu={`De gestionat manual${deGestionat.length ? ` · ${deGestionat.length}` : ''}`}>
+            <div className="space-y-3">
+              <p className="text-sm text-ink-muted">
+                Ținta e ca toți studenții să poată ajunge la cel puțin un tutoriat. Unde nu se poate, materia rămâne aici pentru Responsabili / membrii CD-DD.
+              </p>
+              <DeGestionat lista={deGestionat} />
+            </div>
+          </Sectiune>
           <Sectiune titlu="Acoperirea pe materie">
             <div className="space-y-4">
               <Acoperire lista={verificare?.acoperire ?? []} />
-              {subPrag > 0 && (
-                <p className="text-sm text-ink-muted">Publicarea e blocată cât timp o materie e sub prag. Coboară pragul poziției (cu motiv) sau ajustează ședințele.</p>
-              )}
               <div className="flex flex-wrap gap-3">
-                <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0 || subPrag > 0} onClick={() => void publica()}>
+                <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0} onClick={() => void publica()}>
                   Publică tutoriatele
                 </Buton>
                 <Buton varianta="secundar" onClick={() => void exporta()}>

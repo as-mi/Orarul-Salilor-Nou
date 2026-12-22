@@ -107,7 +107,7 @@ def test_a_doua_campanie_deschisa_pe_semestru_e_refuzata(client, db):
     _campanie(client)
 
 
-def test_pragurile_se_modifica(client):
+def test_campania_nu_mai_are_praguri(client):
     cid = _campanie(client)
-    r = client.put(f"{URL}/campanie/{cid}", json={"praguri": {"unu": 75, "doi": 85, "trei": 95}})
-    assert r.json()["praguri"] == {"unu": 75, "doi": 85, "trei": 95}
+    assert "praguri" not in client.get(f"{URL}/campanie/{cid}").json()["campanie"]
+    assert client.put(f"{URL}/campanie/{cid}", json={"praguri": {"unu": 75, "doi": 85, "trei": 95}}).status_code == 405

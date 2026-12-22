@@ -5,16 +5,13 @@ import { TrashIcon } from '../../components/icons'
 import { URL_ADMIN, type MateriiOrar, type Pozitie, type Pozitii as PozitiiRaspuns } from '../../tutoriate/api'
 
 /* Pozițiile deschise ale campaniei: materiile din orarul semestrului pentru care se caută tutori,
-   cu numărul de tutoriate, seriile țintă și pragul de acoperire (care se poate doar coborî, cu motiv). */
+   cu numărul de tutoriate și seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat). */
 
 const fara = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const bifa = 'h-4 w-4 accent-[var(--color-accent)]'
 
 function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibile: string[]; onSchimbat: () => void }) {
   const [eroare, setEroare] = useState<string | null>(null)
-  const [prag, setPrag] = useState(p.prag_override !== null ? String(p.prag_override) : '')
-  const [motiv, setMotiv] = useState(p.motiv_prag ?? '')
-  const [coboara, setCoboara] = useState(p.prag_override !== null)
 
   const salveaza = async (corp: Record<string, unknown>) => {
     try {
@@ -54,7 +51,6 @@ function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibi
           {p.nr_tutori === 0 && <div className="text-xs text-coral">Niciun tutor acceptat nu poate ține materia încă.</div>}
         </div>
         <div className="flex items-center gap-2">
-          <Insigna ton={p.prag_override !== null ? 'avertisment' : 'info'}>prag {p.prag}%</Insigna>
           <button
             type="button"
             onClick={() => void sterge()}
@@ -88,40 +84,7 @@ function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibi
             ))}
           </div>
         </fieldset>
-        <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
-          <input
-            type="checkbox"
-            className={bifa}
-            checked={coboara}
-            onChange={(e) => {
-              setCoboara(e.target.checked)
-              if (!e.target.checked && p.prag_override !== null) void salveaza({ prag_override: null })
-            }}
-          />
-          Coboară pragul
-        </label>
       </div>
-      {coboara && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-28">
-            <Camp eticheta="Prag (%)">
-              <input type="number" min={0} max={100} className={INPUT} value={prag} onChange={(e) => setPrag(e.target.value)} />
-            </Camp>
-          </div>
-          <div className="min-w-0 flex-1 basis-64">
-            <Camp eticheta="Motiv (obligatoriu)">
-              <input className={INPUT} value={motiv} maxLength={500} onChange={(e) => setMotiv(e.target.value)} />
-            </Camp>
-          </div>
-          <Buton
-            varianta="primar"
-            disabled={prag === '' || !motiv.trim()}
-            onClick={() => void salveaza({ prag_override: Number(prag), motiv_prag: motiv })}
-          >
-            Salvează pragul
-          </Buton>
-        </div>
-      )}
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
     </li>
   )

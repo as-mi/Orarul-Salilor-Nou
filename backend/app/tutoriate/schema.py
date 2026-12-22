@@ -25,20 +25,11 @@ TEXT_LUNG = 4000
 # ---------------------------------------------------------------- campania
 
 
-class Praguri(BaseModel):
-    """Pragurile de acoperire (procente), după câte tutoriate are o materie: 1, 2, 3+."""
-
-    unu: int = Field(ge=0, le=100)
-    doi: int = Field(ge=0, le=100)
-    trei: int = Field(ge=0, le=100)
-
-
 class Campanie(BaseModel):
     id: int
     an_univ: str
     semestru: int
     stare: StareCampanie
-    praguri: Praguri
     creat_de: str
     creat_la: datetime
     nr_pozitii: int
@@ -50,10 +41,6 @@ class Campanie(BaseModel):
 class CampanieNoua(BaseModel):
     an_univ: str = Field(pattern=r"^\d{4}-\d{4}$")
     semestru: int = Field(ge=1, le=2)
-
-
-class CampanieModificare(BaseModel):
-    praguri: Praguri
 
 
 class Pas(BaseModel):
@@ -90,10 +77,6 @@ class Pozitie(BaseModel):
     an_studiu: int
     serii: list[str]
     nr_tutoriate: int
-    #: Pragul care se aplică (al campaniei, după nr_tutoriate, sau cel coborât).
-    prag: int
-    prag_override: int | None
-    motiv_prag: str | None
     #: Câți aplicanți acceptați pot fi repartizați pe poziție (candidații).
     nr_tutori: int
     #: Câte tutoriate poate avea materia (2 la INFO, 1 la MATE și CTI).
@@ -113,9 +96,6 @@ class PozitieNoua(BaseModel):
 class PozitieModificare(BaseModel):
     serii: list[str] | None = Field(default=None, max_length=20)
     nr_tutoriate: int | None = Field(default=None, ge=1, le=10)
-    #: null = pragul campaniei; altfel, un prag mai mic, cu motiv.
-    prag_override: int | None = Field(default=None, ge=0, le=100)
-    motiv_prag: str | None = Field(default=None, max_length=TEXT_SCURT)
 
 
 class MaterieOrar(BaseModel):
@@ -362,11 +342,13 @@ class AcoperireMaterie(BaseModel):
     id_pozitie: int
     materie: str
     nr_tutoriate: int
-    prag: int
-    #: Procentul studenților țintă acoperiți (ponderat cu NR_STUDENTI).
+    #: Procentul studenților țintă acoperiți (ponderat cu NR_STUDENTI); ținta e 100%.
     procent: float
-    sub_prag: bool
     grupe_neacoperite: list[str]
+    #: Nu toți studenții pot ajunge la un tutoriat: responsabilii / CD-DD rezolvă de mână.
+    de_gestionat: bool = False
+    #: De ce („fără candidați”; altfel: grupele de mai sus n-au un slot liber).
+    motiv: str | None = None
 
 
 class Varianta(BaseModel):

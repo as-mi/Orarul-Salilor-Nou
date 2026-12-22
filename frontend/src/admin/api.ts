@@ -54,7 +54,7 @@ export type Overview = {
   tutoriate: {
     campanie: { id: number; an: string; semestru: number; stare: StareCampanie; pozitii: number; aplicatii: number } | null
     aplicatii_noi: number
-    sub_prag: number | null
+    de_gestionat: number | null
   } | null
   incarcare: {
     perioada: { an: string; semestru: number; implicita: boolean } | null

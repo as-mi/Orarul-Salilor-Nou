@@ -19,7 +19,7 @@ def test_exportul_are_foile_si_sedintele_propunerii(client, selectie):  # noqa: 
     assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
     assert 'filename="tutoriate-2026-2027-sem1.xlsx"' in r.headers["content-disposition"]
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["Tutoriate", "Grila", "Acoperire", "Tutori"]
+    assert wb.sheetnames == ["Tutoriate", "De gestionat manual", "Grila", "Acoperire", "Tutori"]
     antet = [c.value for c in wb["Tutoriate"][1]]
     assert {"Tutori (seria)", "Contact tutori", "Sala necesară", "Varianta de rezervă 1", "Varianta de rezervă 2"} <= set(antet)
     tut = list(wb["Tutoriate"].iter_rows(min_row=2, values_only=True))

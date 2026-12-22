@@ -2,8 +2,9 @@
 în Google Sheets (încărcat în Drive → „Deschide cu Google Sheets”).
 
 Foi: „Tutoriate” (un tutoriat pe rând: tutorii și contactul lor, sala necesară, 1–2 variante de
-rezervă), „Grila” (săptămâna), „Acoperire” (pe materie) și „Tutori” (contact, orele de practică
-de care mai au nevoie și ce ține fiecare). Exportă exact ședințele trimise: propunerea, cu ajustările făcute."""
+rezervă), „De gestionat manual” (materiile la care nu toți studenții pot ajunge la un tutoriat,
+cu grupele rămase, pentru responsabili / CD-DD), „Grila” (săptămâna), „Acoperire” (pe materie)
+și „Tutori” (contact, orele de practică de care mai au nevoie și ce ține fiecare). Exportă exact ședințele trimise: propunerea, cu ajustările făcute."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -103,11 +104,28 @@ def _foaie_tutoriate(wb: Workbook, inst: Instanta, propuse: list[TutoriatPropus]
     wb.active.title = "Tutoriate"
 
 
+def _foaie_de_gestionat(wb: Workbook, inst: Instanta, sedinte: list[Sedinta], info: dict[int, InfoPozitie]) -> None:
+    randuri = []
+    for p in inst.pozitii:
+        a = acoperire_pozitie(p, sedinte)
+        if not a.grupe_neacoperite:
+            continue
+        i = info.get(p.id)
+        motiv = "fără candidați" if not p.tutori else "grupele nu au o oră liberă în care să poată și tutorii"
+        randuri.append([p.materie, i.specializare if i else "", i.an_studiu if i else "", motiv,
+                        ", ".join(a.grupe_neacoperite), f"{a.procent:g}%"])
+    if not randuri:
+        randuri = [["Toți studenții pot ajunge la cel puțin un tutoriat.", "", "", "", "", ""]]
+    _foaie(wb.create_sheet("De gestionat manual"), ["Materie", "Specializare", "An", "Motiv", "Grupe fără tutoriat",
+                                                    "Studenți acoperiți"], randuri, [28, 12, 5, 44, 44, 12])
+
+
 def scrie_xlsx(inst: Instanta, sedinte: list[Sedinta], info: dict[int, InfoPozitie], contacte: dict[int, Contact]) -> bytes:
     pozitii = {p.id: p for p in inst.pozitii}
     propuse = propune(inst, sedinte)
     wb = Workbook()
     _foaie_tutoriate(wb, inst, propuse, info, contacte)
+    _foaie_de_gestionat(wb, inst, sedinte, info)
 
     grila = wb.create_sheet("Grila")
     celule: dict[tuple[str, int], list[str]] = defaultdict(list)

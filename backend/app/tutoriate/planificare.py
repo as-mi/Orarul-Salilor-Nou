@@ -86,8 +86,6 @@ class Pozitie:
     nr_tutoriate: int
     tutori: tuple[int, ...]
     grupe: tuple[GrupaTinta, ...] = ()
-    #: Pragul de acoperire (procente); None = fără constrângere de acoperire.
-    prag: int | None = None
     #: Tutorii alocați de mână: țin măcar o ședință.
     obligatorii: tuple[int, ...] = ()
     #: Tutorii care au nevoie de laborator pentru această materie (restul: sală de seminar).
@@ -136,13 +134,16 @@ class Acoperire:
     id_pozitie: int
     materie: str
     nr_tutoriate: int
-    prag: int | None
     procent: float
     grupe_neacoperite: list[str]
+    #: De ce nu se poate acoperi tot (de exemplu „fără candidați”); None = vezi grupele.
+    motiv: str | None = None
 
     @property
-    def sub_prag(self) -> bool:
-        return self.prag is not None and self.procent + 1e-9 < self.prag
+    def de_gestionat(self) -> bool:
+        """Ținta e ca 100% din studenți să poată ajunge la un tutoriat; altfel, materia rămâne
+        de gestionat manual (responsabilii / CD-DD)."""
+        return bool(self.grupe_neacoperite) or self.motiv is not None
 
 
 @dataclass
@@ -198,7 +199,7 @@ def acoperire_pozitie(p: Pozitie, sedinte: list[Sedinta]) -> Acoperire:
     neacoperite = [g for g in p.grupe if not (sloturi - g.ocupat)]
     acoperiti = total - sum(g.studenti for g in neacoperite)
     procent = 100.0 * acoperiti / total if total else 100.0
-    return Acoperire(p.id, p.materie, p.nr_tutoriate, p.prag, round(procent, 1), [g.nume for g in neacoperite])
+    return Acoperire(p.id, p.materie, p.nr_tutoriate, round(procent, 1), [g.nume for g in neacoperite])
 
 
 def potriviri_serie(inst: Instanta, p: Pozitie, sedinte: list[Sedinta]) -> tuple[list[str], list[str]]:
@@ -271,8 +272,8 @@ def _variabile(m: cp_model.CpModel, inst: Instanta) -> tuple[dict, dict]:
 
 def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool = True) -> _Model:
     """Modelul CP-SAT. `elastic` = numărul de tutoriate pe poziție devine „cel mult” (pentru
-    raportul unei instanțe fără soluție); `acoperire_hard` = fiecare grupă acoperită și pragurile
-    sunt constrângeri (altfel doar variabilele `acoperit`, pentru maximizare)."""
+    raportul unei instanțe fără soluție); `acoperire_hard` = fiecare grupă acoperită e o
+    constrângere (altfel doar variabilele `acoperit`, pentru maximizare)."""
     m = cp_model.CpModel()
     x, y = _variabile(m, inst)
     pe_tutoriat: dict[tuple[int, str, int], list[tuple[int, cp_model.IntVar]]] = defaultdict(list)
@@ -396,12 +397,11 @@ def _serie(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
 
 def _acoperire(m: cp_model.CpModel, inst: Instanta, y: dict, *, hard: bool) -> dict[tuple[int, int], cp_model.IntVar]:
     """acoperit[grupă, poziție] ≤ tutoriatele poziției fără conflict cu grupa; cu `hard`, fiecare
-    grupă e acoperită și suma ponderată a grupelor acoperite ≥ pragul × totalul."""
+    grupă e acoperită."""
     acoperit: dict[tuple[int, int], cp_model.IntVar] = {}
     for p in inst.pozitii:
         if not p.grupe:
             continue
-        total = sum(g.studenti for g in p.grupe)
         for g in p.grupe:
             libere = [v for (pid, z, s), v in y.items() if pid == p.id and (z, s) not in g.ocupat]
             a = m.NewBoolVar(f"acoperit_{g.id}_{p.id}")
@@ -410,8 +410,6 @@ def _acoperire(m: cp_model.CpModel, inst: Instanta, y: dict, *, hard: bool) -> d
         if hard:
             for g in p.grupe:
                 m.Add(acoperit[(g.id, p.id)] == 1)
-            if p.prag is not None:
-                m.Add(100 * sum(g.studenti * acoperit[(g.id, p.id)] for g in p.grupe) >= p.prag * total)
     return acoperit
 
 
@@ -460,8 +458,9 @@ def planifica(inst: Instanta, *, timp: float = 60.0, anulat: Callable[[], bool] 
     if not fara:
         return _planifica(inst, timp, anulat)
     rez = _planifica(replace(inst, pozitii=[p for p in inst.pozitii if p.tutori]), timp, anulat)
-    nota = "fără candidați, neplanificate: " + ", ".join(p.materie for p in fara)
-    return Rezultat(rez.fezabil, rez.sedinte, rez.penalizare, [*rez.acoperire, *(acoperire_pozitie(p, []) for p in fara)],
+    nota = "fără candidați, de gestionat manual: " + ", ".join(p.materie for p in fara)
+    fara_tutori = [replace(acoperire_pozitie(p, []), motiv="fără candidați") for p in fara]
+    return Rezultat(rez.fezabil, rez.sedinte, rez.penalizare, [*rez.acoperire, *fara_tutori],
                     f"{rez.mesaj}; {nota}" if rez.mesaj else nota)
 
 
@@ -495,11 +494,9 @@ def _acoperire_maxima(inst: Instanta, timp: float, anulat: Callable[[], bool] | 
         return None
     sedinte = _sedinte(solver, mm)
     acoperire = [acoperire_pozitie(p, sedinte) for p in inst.pozitii]
-    lipsa = [a for a in acoperire if a.sub_prag or a.grupe_neacoperite]
-    mesaj = "nu toate grupele pot ajunge la un tutoriat: " + "; ".join(
-        f"{a.materie}: cel mult {a.procent:g}%" + (f" din {a.prag}%" if a.prag is not None else "")
-        + (f" (nu încap: {', '.join(a.grupe_neacoperite)})" if a.grupe_neacoperite else "")
-        for a in lipsa
+    lipsa = [a for a in acoperire if a.de_gestionat]
+    mesaj = "nu toți studenții pot ajunge la un tutoriat, de gestionat manual: " + "; ".join(
+        f"{a.materie} ({', '.join(a.grupe_neacoperite)})" for a in lipsa
     )
     return Rezultat(False, sedinte, evalueaza(inst, sedinte), acoperire, mesaj)
 

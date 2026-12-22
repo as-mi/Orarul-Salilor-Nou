@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from ..base import Base, check_in
 from ..vocabular import (
-    FELURI_EXCEPTIE_TUTORIAT, PRAGURI_ACOPERIRE, SLOTURI_TUTORIAT, STARI_APLICATIE,
+    FELURI_EXCEPTIE_TUTORIAT, SLOTURI_TUTORIAT, STARI_APLICATIE,
     STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE,
     TIPURI_SALA_TUTORIAT, ZILE,
     ZILE_GENERATOR,
@@ -31,20 +31,16 @@ from ..vocabular import (
 
 GRUP = "tutoriate"
 
-_PRAG = '"{c}" BETWEEN 0 AND 100'
 
 
 class CampanieTutoriate(Base):
-    """Campania unui semestru: de la recrutare până la sesiune. Pragurile de acoperire sunt
-    procente din studenții seriilor țintă, după câte tutoriate are o materie (1, 2, 3+)."""
+    """Campania unui semestru: de la recrutare până la sesiune. Ținta e mereu ca toți studenții
+    grupelor țintă să poată ajunge la măcar un tutoriat; ce nu se poate rămâne de gestionat manual."""
 
     __tablename__ = "CAMPANIE_TUTORIATE"
     __table_args__ = (
         check_in("STARE", STARI_CAMPANIE_TUTORIATE, "stare"),
         CheckConstraint('"SEMESTRU" IN (1, 2)', name="semestru"),
-        CheckConstraint(_PRAG.format(c="PRAG_1"), name="prag_1"),
-        CheckConstraint(_PRAG.format(c="PRAG_2"), name="prag_2"),
-        CheckConstraint(_PRAG.format(c="PRAG_3"), name="prag_3"),
         Index(None, "AN_UNIV", "SEMESTRU"),
         {"info": {"grup": GRUP}},
     )
@@ -53,15 +49,6 @@ class CampanieTutoriate(Base):
     an_univ: Mapped[str] = mapped_column("AN_UNIV", String(12), nullable=False)
     semestru: Mapped[int] = mapped_column("SEMESTRU", Integer, nullable=False)
     stare: Mapped[str] = mapped_column("STARE", String(24), nullable=False, default="draft", server_default="draft")
-    prag_1: Mapped[int] = mapped_column(
-        "PRAG_1", Integer, nullable=False, default=PRAGURI_ACOPERIRE[0], server_default=str(PRAGURI_ACOPERIRE[0])
-    )
-    prag_2: Mapped[int] = mapped_column(
-        "PRAG_2", Integer, nullable=False, default=PRAGURI_ACOPERIRE[1], server_default=str(PRAGURI_ACOPERIRE[1])
-    )
-    prag_3: Mapped[int] = mapped_column(
-        "PRAG_3", Integer, nullable=False, default=PRAGURI_ACOPERIRE[2], server_default=str(PRAGURI_ACOPERIRE[2])
-    )
     creat_de: Mapped[str] = mapped_column("CREAT_DE", String(120), nullable=False)
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
 
@@ -74,8 +61,6 @@ class PozitieTutoriat(Base):
     __table_args__ = (
         UniqueConstraint("ID_CAMPANIE", "ID_MATERIE", "SPECIALIZARE", "AN_STUDIU"),
         CheckConstraint('"NR_TUTORIATE" >= 1', name="nr_tutoriate"),
-        CheckConstraint('"PRAG_OVERRIDE" IS NULL OR "PRAG_OVERRIDE" BETWEEN 0 AND 100', name="prag_override"),
-        CheckConstraint('"PRAG_OVERRIDE" IS NULL OR "MOTIV_PRAG" IS NOT NULL', name="motiv_prag"),
         {"info": {"grup": GRUP}},
     )
 
@@ -93,9 +78,6 @@ class PozitieTutoriat(Base):
     #: Numerele seriilor țintă, separate prin virgulă: „13,14,15”.
     serii: Mapped[str] = mapped_column("SERII", String(80), nullable=False)
     nr_tutoriate: Mapped[int] = mapped_column("NR_TUTORIATE", Integer, nullable=False, default=1, server_default="1")
-    #: Pragul de acoperire coborât pentru această poziție; NULL = pragul campaniei.
-    prag_override: Mapped[int | None] = mapped_column("PRAG_OVERRIDE", Integer)
-    motiv_prag: Mapped[str | None] = mapped_column("MOTIV_PRAG", String(500))
 
 
 class FormularIntrebare(Base):

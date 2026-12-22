@@ -97,8 +97,8 @@ def anuleaza(id_rulare: int, db: Session = Depends(get_db)) -> s.Rulare:
     return descrie_rulare(r)
 
 
-def sub_prag_din_ultima(db: Session, c: CampanieTutoriate) -> int | None:
+def de_gestionat_din_ultima(db: Session, c: CampanieTutoriate) -> int | None:
     r = ultima_rulare(db, c.id_campanie, terminata=True)
     if r is None:
         return None
-    return sum(1 for a in json.loads(r.rezultat).get("acoperire", []) if a.get("sub_prag"))
+    return sum(1 for a in json.loads(r.rezultat).get("acoperire", []) if a.get("de_gestionat"))

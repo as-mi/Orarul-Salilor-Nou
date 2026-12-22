@@ -165,9 +165,6 @@ STARI_DEROGARE = ("ceruta", "aprobata", "respinsa")
 STARI_DISPONIBILITATE_TUTOR = ("nu_pot", "nu_prefer")
 #: O ședință anulată sau mutată punctual.
 FELURI_EXCEPTIE_TUTORIAT = ("anulat", "mutat")
-#: Pragurile implicite de acoperire (procente din studenții țintă), după câte tutoriate are o
-#: materie: 1 → 80%, 2 → 90%, 3 sau mai multe → 95%.
-PRAGURI_ACOPERIRE = (80, 90, 95)
 #: Sloturile tutoriatelor: câte 2 ore, între ORA_MIN și ORA_MAX, de luni până vineri.
 DURATA_SLOT_TUTORIAT = 2
 SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX, DURATA_SLOT_TUTORIAT))

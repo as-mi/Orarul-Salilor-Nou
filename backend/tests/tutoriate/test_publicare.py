@@ -71,7 +71,7 @@ def test_publicarea_scrie_tutoriatele_si_activeaza_campania(client, db, selectie
     assert db.get(Tutoriat, ocr.id_tutoriat) is not None
 
 
-def test_publicarea_e_refuzata_sub_prag_fara_exceptie(client, db, selectie):  # noqa: F811
+def test_grupele_fara_tutoriat_nu_blocheaza_publicarea(client, db, selectie):  # noqa: F811
     cid = selectie["campanie"]
     sedinte = _fixate(_ruleaza(client, cid))
     # toate grupele țintă au oră în slotul ședinței ProgAlgo → 0% acoperire
@@ -85,12 +85,10 @@ def test_publicarea_e_refuzata_sub_prag_fara_exceptie(client, db, selectie):  # 
         db.add(Ora(id_grupa=g.id_grupa, id_materie=m.id_materie, id_perioada=p.id_perioada, zi_saptamana=zi,
                    ora_inceput=time(h), ora_sfarsit=time(h + 2)))
     db.commit()
-    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte})
-    assert r.status_code == 422 and "sub pragul" in r.json()["detail"]
-    # excepția aprobată (prag coborât, cu motiv) deblochează publicarea; ora nouă a seriei 13
-    # lovește și ședința de Analiza, deci ambele poziții primesc excepția
-    for id_p in selectie["pozitii"]:
-        client.put(f"{URL}/pozitii/{id_p}", json={"prag_override": 0, "motiv_prag": "acceptat de CDDD"})
+    # verificarea le arată „de gestionat manual”, dar publicarea nu e blocată: le rezolvă responsabilii
+    v = client.post(f"{URL}/campanie/{cid}/verifica", json={"sedinte": sedinte}).json()
+    a = next(x for x in v["acoperire"] if x["id_pozitie"] == progalgo["id_pozitie"])
+    assert a["de_gestionat"] and a["grupe_neacoperite"]
     assert client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte}).status_code == 200
 
 

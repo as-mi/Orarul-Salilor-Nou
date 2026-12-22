@@ -163,11 +163,11 @@ export function AdminOverview({ onNavigate, vizibile }: { onNavigate: (v: AdminV
                 <strong>{plural(data.tutoriate.aplicatii_noi, 'o aplicație nouă', 'aplicații noi')}</strong> de evaluat
               </Stare>
             )}
-            {data.tutoriate.sub_prag !== null &&
-              (data.tutoriate.sub_prag > 0 ? (
-                <Stare ton="urgent">{plural(data.tutoriate.sub_prag, 'o materie', 'materii')} sub pragul de acoperire</Stare>
+            {data.tutoriate.de_gestionat !== null &&
+              (data.tutoriate.de_gestionat > 0 ? (
+                <Stare ton="urgent">{plural(data.tutoriate.de_gestionat, 'o materie', 'materii')} de gestionat manual</Stare>
               ) : (
-                <Stare ton="ok">Toate materiile ating pragul de acoperire</Stare>
+                <Stare ton="ok">Toți studenții pot ajunge la un tutoriat</Stare>
               ))}
           </>
         ),

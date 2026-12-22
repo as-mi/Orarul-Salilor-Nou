@@ -91,10 +91,6 @@ def publica(id_campanie: int, body: s.Publicare, db: Session = Depends(get_db)) 
         raise HTTPException(422, "nicio ședință de publicat")
     if probleme := conflicte(inst, sedinte):
         raise HTTPException(422, "planificarea are conflicte: " + "; ".join(sorted({p.motiv for p in probleme})))
-    sub = [a for a in (acoperire_pozitie(p, sedinte) for p in inst.pozitii) if a.sub_prag]
-    if sub:
-        raise HTTPException(422, "materii sub pragul de acoperire, fără excepție aprobată: " + ", ".join(
-            f"{a.materie} ({a.procent:g}% din {a.prag}%)" for a in sub))
     n = _scrie_tutoriate(db, c, inst, sedinte)
     if c.stare != "activ":
         schimba_starea_campaniei(db, c, "activ")
