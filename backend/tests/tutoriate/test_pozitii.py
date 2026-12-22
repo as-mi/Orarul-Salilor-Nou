@@ -87,3 +87,4 @@ def test_anii_3_si_4_nu_au_tutoriate():
     assert [are_tutoriate(a) for a in (1, 2, 3, 4)] == [True, True, False, False]
     assert "anul 3 nu are tutoriate" in verifica_pozitia("INFO", 3, 1)
     assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)
+    assert verifica_pozitia("INFO-EN", 1, 2) is None and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)
