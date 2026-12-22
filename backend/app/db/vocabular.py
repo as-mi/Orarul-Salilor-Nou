@@ -173,8 +173,12 @@ DURATA_SLOT_TUTORIAT = 2
 SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX, DURATA_SLOT_TUTORIAT))
 #: Sala de care are nevoie un tutoriat (o cere tutorele, pe fiecare materie).
 TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
-#: Anii de studiu care au tutoriate (anii 3 și 4 nu au).
+#: Anii de studiu care au tutoriate: 1 și 2, iar la CTI (patru ani de licență) 1, 2 și 3.
 ANI_CU_TUTORIATE = (1, 2)
+ANI_CU_TUTORIATE_SPECIALIZARE = {"CTI": (1, 2, 3)}
+#: Specializările predate în engleză: cine mai poate ține tutoriat la ele (specializarea și anii
+#: tutorelui), doar dacă vrea să predea în engleză și a încărcat un certificat de nivel B2+.
+TUTORI_IN_ENGLEZA = {"INFO-EN": ("INFO", (2, 3))}
 #: Câte tutoriate are o materie pe semestru, după specializare (Informatică, și linia în engleză:
 #: două); restul (MATE, CTI, MATE-INFO, …) au unul.
 MAX_TUTORIATE_SPECIALIZARE = {"INFO": 2, "INFO-EN": 2}

@@ -8,6 +8,8 @@ from app.domain.tutoriate import (
     verifica_pozitii_acoperite,
 )
 
+from app.db.models import AplicatieMaterie, AplicatieTutoriat, User
+
 from .conftest import URL, ca
 from .test_aplicare import APLICA, _corp, _student, recrutare  # noqa: F401
 
@@ -38,10 +40,20 @@ def test_planificarea_cere_tutor_pe_fiecare_pozitie_sau_confirmare():
 
 
 def _aplicatie(client, db, fa_cookie, orar, r, grupa, materii):
-    _student(client, db, fa_cookie, orar, grupa=grupa, sub=grupa)
-    corp = _corp(r, materii=materii)
+    """O aplicație trimisă din Grupa 231 (eligibilă). Pentru altă grupă, contul trece după
+    trimitere în ea și materiile devin neeligibile, ca o aplicație veche cu derogare cerută."""
+    _student(client, db, fa_cookie, orar, grupa="Grupa 231", sub=grupa)
+    corp = _corp(r, materii=[{k: v for k, v in m.items() if k != "justificare_derogare"} for m in materii])
     a = client.post(APLICA, json=corp)
     assert a.status_code == 200, a.text
+    if grupa != "Grupa 231":
+        u = db.query(User).filter_by(sso_sub=grupa).one()
+        u.id_grupa = orar.grupe[grupa].id_grupa
+        ap = db.get(AplicatieTutoriat, a.json()["id"])
+        ap.eligibil, ap.derogare_ceruta = False, True
+        for m in db.query(AplicatieMaterie).filter_by(id_aplicatie=ap.id_aplicatie):
+            m.eligibil, m.stare_derogare, m.justificare = False, "ceruta", "Am 10."
+        db.commit()
     ca(client, fa_cookie(True, sub="admin"))
     return a.json()["id"]
 

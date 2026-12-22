@@ -79,7 +79,8 @@ class Ierarhie:
 
 def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
     """Materiile din orarul semestrului campaniei, pe specializare și an, cu seriile care le au.
-    Orele fără serie (masterul, pachetele nelegate) nu intră."""
+    Orele fără serie (masterul, pachetele nelegate) nu intră, iar opționalele (materiile ale căror
+    ore țin toate de un pachet opțional) nu au tutoriate."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
@@ -90,12 +91,15 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
     ):
         legaturi[id_ora].append(id_grupa)
     gasite: dict[tuple[int, str, int], MaterieDinOrar] = {}
+    obligatorii: set[tuple[int, str, int]] = set()
     randuri = db.execute(
         select(Ora.id_ora, Ora.id_grupa, Materie.id_materie, Materie.nume)
         .join(Materie, Materie.id_materie == Ora.id_materie)
         .where(Ora.id_perioada == p.id_perioada)
     )
     for id_ora, id_grupa, id_materie, nume in randuri:
+        proprietar = ier.grupe.get(id_grupa)
+        optional = proprietar is not None and proprietar.tip == "optional"
         for gid in (id_grupa, *legaturi.get(id_ora, ())):
             s = ier.serie(gid)
             if s is None:
@@ -103,7 +107,10 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
             cheie = (id_materie, s.specializare, s.an_studiu)
             m = gasite.setdefault(cheie, MaterieDinOrar(id_materie, nume, s.specializare, s.an_studiu))
             m.serii.add(s.numar)
-    return sorted(gasite.values(), key=lambda m: (m.specializare, m.an_studiu, m.materie.lower()))
+            if not optional:
+                obligatorii.add(cheie)
+    return sorted((m for k, m in gasite.items() if k in obligatorii),
+                  key=lambda m: (m.specializare, m.an_studiu, m.materie.lower()))
 
 
 def _fara_tutoriate(activitati: list[dict]) -> list[dict]:

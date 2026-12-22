@@ -20,9 +20,10 @@ from ..db.models import (
     PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import accepta_aplicatii, eligibilitate, prieteni_din_json
+from ..domain.tutoriate import accepta_aplicatii, cere_engleza, e_master, eligibilitate, prieteni_din_json
 from . import schema as s
 from .campanie import descrie_campanie
+from .certificat import certificatul, descrie
 from .deps import cont_conectat
 from .formular import descrie_intrebare, intrebari_campaniei
 from .orar import orarul_contului, perioada_campaniei, sloturi_ocupate
@@ -81,14 +82,15 @@ def prieteni(a: AplicatieTutoriat) -> list[str]:
     return prieteni_din_json(a.prieteni)
 
 
-def contact(a: AplicatieTutoriat) -> dict:
-    return dict(telefon=a.telefon, email_contact=a.email_contact, ore_practica=a.ore_practica, prieteni=prieteni(a))
+def contact(db: Session, a: AplicatieTutoriat) -> dict:
+    return dict(telefon=a.telefon, email_contact=a.email_contact, ore_practica=a.ore_practica, prieteni=prieteni(a),
+                preda_engleza=a.preda_engleza, certificat=descrie(certificatul(db, a.id_campanie, a.id_user)))
 
 
 def descrie_aplicatia_mea(db: Session, a: AplicatieTutoriat) -> s.AplicatieMea:
     return s.AplicatieMea(
         id=a.id_aplicatie, stare=a.stare, raspunsuri=raspunsuri(a), materii=_materii(db, a),
-        disponibilitate=disponibilitate(db, a), modificat_la=a.modificat_la, **contact(a),
+        disponibilitate=disponibilitate(db, a), modificat_la=a.modificat_la, **contact(db, a),
     )
 
 
@@ -117,7 +119,8 @@ def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDi
 
 
 def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[s.PozitiePublica]:
-    """Pozițiile campaniei, cu eligibilitatea contului (vezi `eligibilitate_pozitie`)."""
+    """Pozițiile campaniei la care contul poate ține tutoriat (vezi `eligibilitate_pozitie`):
+    anii strict mai mici, aceeași specializare, plus INFO-EN (în engleză) pentru INFO anii 2–3."""
     randuri = db.execute(
         select(PozitieTutoriat, Materie.nume).join(Materie, Materie.id_materie == PozitieTutoriat.id_materie)
         .where(PozitieTutoriat.id_campanie == c.id_campanie)
@@ -126,8 +129,9 @@ def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[
     rez = []
     for p, nume in randuri:
         eligibil, motiv = eligibilitate_pozitie(g, p)
-        rez.append(s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
-                                    eligibil=eligibil, motiv=motiv))
+        if eligibil:
+            rez.append(s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
+                                        eligibil=True, motiv=None, in_engleza=cere_engleza(g.specializare, p.specializare)))
     return rez
 
 
@@ -135,7 +139,7 @@ def eligibilitate_pozitie(g: Grupa | None, p: PozitieTutoriat) -> tuple[bool, st
     """Regula din `domain/tutoriate.py::eligibilitate`, pentru grupa contului."""
     if g is None:
         return False, "Nu ai o grupă salvată în „Orarul meu”."
-    return eligibilitate(g.an_studiu, g.specializare, p.an_studiu, p.specializare)
+    return eligibilitate(g.an_studiu, g.specializare, p.an_studiu, p.specializare, master=e_master(g.nume))
 
 
 def _motiv_inchis(c: CampanieTutoriate | None, u: User | None, g: Grupa | None) -> str | None:
@@ -147,6 +151,8 @@ def _motiv_inchis(c: CampanieTutoriate | None, u: User | None, g: Grupa | None) 
         return "Conectează-te ca să aplici."
     if g is None:
         return "Alege-ți grupa în „Orarul meu” înainte să aplici."
+    if e_master(g.nume):
+        return "Studenții de la master nu pot ține tutoriate."
     return None
 
 
@@ -163,6 +169,7 @@ def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
     return s.Formular(
         campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv,
         grupa=g.nume if g else None, email_cont=u.email if u else None,
+        certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii_publice(db, c, g) if c else [],
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
@@ -212,6 +219,7 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     alese = {m.id_pozitie: m for m in body.materii}
     if not alese or any(i not in pozitii for i in alese):
         raise HTTPException(422, "alege cel puțin o materie dintre pozițiile deschise")
+    verifica_engleza(db, c, u, g, [pozitii[i] for i in alese], body.preda_engleza)
     sloturi = {(d.zi, d.slot): d.stare for d in body.disponibilitate}
     if any(slot not in SLOTURI_TUTORIAT for _, slot in sloturi):
         raise HTTPException(422, "disponibilitatea conține un slot necunoscut")
@@ -223,7 +231,7 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
         db.add(a)
     a.raspunsuri, a.modificat_la = json.dumps(curate, ensure_ascii=False), acum
     a.telefon, a.email_contact = body.telefon.strip(), body.email_contact.strip().lower()
-    a.ore_practica = body.ore_practica
+    a.ore_practica, a.preda_engleza = body.ore_practica, body.preda_engleza
     a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact))
     db.flush()
     salveaza_materii(db, a, g, pozitii, alese)
@@ -233,11 +241,24 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     return descrie_aplicatia_mea(db, a)
 
 
+def verifica_engleza(
+    db: Session, c: CampanieTutoriate, u: User, g: Grupa, alese: list[PozitieTutoriat], preda_engleza: bool,
+) -> None:
+    """Tutoriatele în engleză (INFO-EN, ținute de cineva de la INFO) cer bifa „vreau să predau
+    în engleză” și certificatul B2+ încărcat; bifa singură cere și ea certificatul."""
+    in_engleza = [p for p in alese if cere_engleza(g.specializare, p.specializare)]
+    if in_engleza and not preda_engleza:
+        raise HTTPException(422, "materiile de la INFO-EN se țin în engleză: bifează că vrei să predai în engleză")
+    if preda_engleza and certificatul(db, c.id_campanie, u.id) is None:
+        raise HTTPException(422, "pentru tutoriatele în engleză încarcă un certificat de limbă engleză, nivel cel puțin B2")
+
+
 def salveaza_materii(
     db: Session, a: AplicatieTutoriat, g: Grupa, pozitii: dict[int, PozitieTutoriat], alese: dict[int, s.MaterieAleasa],
 ) -> None:
-    """Materiile alese, păstrând deciziile responsabililor pe cele care rămân. O materie
-    neeligibilă (și neforțată de un responsabil) cere o derogare, cu justificare; altfel 422."""
+    """Materiile alese, păstrând deciziile responsabililor pe cele care rămân. Un student ține
+    tutoriat doar la materiile eligibile; o materie neeligibilă o poate deschide doar un
+    responsabil (eligibilitate forțată), altfel 422."""
     existente = {m.id_pozitie: m for m in db.scalars(select(AplicatieMaterie).where(AplicatieMaterie.id_aplicatie == a.id_aplicatie))}
     for id_p, m in existente.items():
         if id_p not in alese:
@@ -248,18 +269,12 @@ def salveaza_materii(
         m = existente.get(id_p) or AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=id_p)
         m.eligibil, fortat = eligibil, bool(m.fortat)
         m.nota_obtinuta, m.tip_sala = round(aleasa.nota, 2), aleasa.tip_sala
-        justificare = (aleasa.justificare_derogare or "").strip()
-        if eligibil or fortat:
-            m.stare_derogare, m.justificare = None, None
-        elif not justificare:
+        if not (eligibil or fortat):
             materie = db.get(Materie, pozitii[id_p].id_materie)
-            raise HTTPException(422, f"{materie.nume if materie else 'materia'}: {motiv} Cere o derogare, cu justificare.")
-        else:
-            # o derogare deja decisă rămâne decisă, cât timp justificarea nu se schimbă
-            if m.stare_derogare is None or m.justificare != justificare:
-                m.stare_derogare = "ceruta"
-            m.justificare = justificare
-            derogari = True
+            raise HTTPException(422, f"{materie.nume if materie else 'materia'}: {motiv}")
+        if eligibil:
+            m.stare_derogare, m.justificare = None, None
+        derogari |= m.stare_derogare is not None
         toate_eligibile &= eligibil or fortat
         db.add(m)
     a.eligibil, a.derogare_ceruta = toate_eligibile, derogari

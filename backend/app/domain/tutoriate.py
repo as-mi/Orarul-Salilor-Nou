@@ -11,7 +11,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from ..db.vocabular import ANI_CU_TUTORIATE, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE
+from ..db.vocabular import (
+    ANI_CU_TUTORIATE, ANI_CU_TUTORIATE_SPECIALIZARE, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE, TUTORI_IN_ENGLEZA,
+)
 
 
 def prieteni_din_json(text: str | None) -> list[str]:
@@ -28,15 +30,31 @@ def max_tutoriate(specializare: str) -> int:
     return MAX_TUTORIATE_SPECIALIZARE.get(specializare, MAX_TUTORIATE_IMPLICIT)
 
 
-def are_tutoriate(an_studiu: int) -> bool:
-    """Anii 3 și 4 nu au tutoriate."""
-    return an_studiu in ANI_CU_TUTORIATE
+def ani_cu_tutoriate(specializare: str) -> tuple[int, ...]:
+    return ANI_CU_TUTORIATE_SPECIALIZARE.get(specializare, ANI_CU_TUTORIATE)
+
+
+def are_tutoriate(an_studiu: int, specializare: str) -> bool:
+    """Anii 1 și 2 au tutoriate; la CTI și anul 3."""
+    return an_studiu in ani_cu_tutoriate(specializare)
+
+
+def e_master(nume_grupa: str | None) -> bool:
+    """O grupă de master („Master 412 (NLP …)”); ca în `domain/transfer.py`, după primul cuvânt."""
+    return bool(nume_grupa) and nume_grupa.split(maxsplit=1)[0].lower() == "master"
+
+
+def cere_engleza(specializare_user: str | None, specializare_pozitie: str) -> bool:
+    """Tutoriatul se ține în engleză de cineva din altă specializare (INFO → INFO-EN): cere
+    acordul de a preda în engleză și un certificat de nivel B2+."""
+    return specializare_pozitie in TUTORI_IN_ENGLEZA and specializare_user != specializare_pozitie
 
 
 def verifica_pozitia(specializare: str, an_studiu: int, nr_tutoriate: int) -> str | None:
     """Motivul pentru care o poziție nu respectă regulile campaniei, sau None."""
-    if not are_tutoriate(an_studiu):
-        return f"anul {an_studiu} nu are tutoriate (doar anii {', '.join(map(str, ANI_CU_TUTORIATE))})"
+    if not are_tutoriate(an_studiu, specializare):
+        ani = ", ".join(map(str, ani_cu_tutoriate(specializare)))
+        return f"anul {an_studiu} nu are tutoriate la {specializare} (doar anii {ani})"
     n = max_tutoriate(specializare)
     if nr_tutoriate > n:
         return f"la {specializare} o materie are cel mult {n} {'tutoriat' if n == 1 else 'tutoriate'} pe semestru"
@@ -143,17 +161,23 @@ def serii_lista(text: str | None) -> list[str]:
 
 def eligibilitate(
     an_user: int | None, specializare_user: str | None, an_pozitie: int, specializare_pozitie: str,
+    *, master: bool = False,
 ) -> tuple[bool, str | None]:
-    """Poate un student ține tutoriatul unei poziții? Da, dacă e într-un an mai mare decât al
-    materiei și la aceeași specializare. Altfel, motivul (pentru formular și pentru responsabili);
-    o materie neeligibilă se poate cere doar cu derogare."""
+    """Poate un student ține tutoriatul unei poziții? Da, dacă e la licență, la aceeași
+    specializare și într-un an strict mai mare decât al materiei. Excepție: studenții de la INFO
+    din anii 2 și 3 pot ține și la INFO-EN, în engleză (vezi `cere_engleza`). Altfel, motivul."""
+    if master:
+        return False, "Studenții de la master nu pot ține tutoriate."
     if an_user is None or not specializare_user:
         return False, "Grupa ta nu are anul sau specializarea cunoscute."
-    if specializare_user != specializare_pozitie:
-        return False, f"Ești la {specializare_user}; materia e la {specializare_pozitie}."
     if an_user <= an_pozitie:
         return False, f"Ești în anul {an_user}; materia e în anul {an_pozitie}."
-    return True, None
+    if specializare_user == specializare_pozitie:
+        return True, None
+    din, ani = TUTORI_IN_ENGLEZA.get(specializare_pozitie, (None, ()))
+    if specializare_user == din and an_user in ani:
+        return True, None
+    return False, f"Ești la {specializare_user}; materia e la {specializare_pozitie}."
 
 
 #: Stările unei aplicații și unde poate trece fiecare. Orice decizie se poate revizui, dar o

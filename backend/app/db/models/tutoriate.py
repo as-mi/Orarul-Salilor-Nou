@@ -16,10 +16,10 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Time,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, Time,
     UniqueConstraint, false,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from ..base import Base, check_in
 from ..vocabular import (
@@ -159,8 +159,31 @@ class AplicatieTutoriat(Base):
     ore_practica: Mapped[int | None] = mapped_column("ORE_PRACTICA", Integer)
     #: Emailurile prietenilor cu care vrea să țină tutoriatul (JSON, cel mult doi).
     prieteni: Mapped[str] = mapped_column("PRIETENI", Text, nullable=False, default="[]", server_default="[]")
+    #: Vrea să țină tutoriat și în engleză (la INFO-EN); cere un certificat B2+ (CERTIFICAT_TUTOR).
+    preda_engleza: Mapped[bool] = mapped_column(
+        "PREDA_ENGLEZA", Boolean, nullable=False, default=False, server_default=false()
+    )
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
     modificat_la: Mapped[datetime] = mapped_column("MODIFICAT_LA", DateTime, nullable=False)
+
+
+class CertificatTutor(Base):
+    """Certificatul de limbă engleză (nivel cel puțin B2) încărcat de un aplicant, pentru
+    tutoriatele în engleză. Unul pe cont și campanie; se încarcă înainte de trimiterea aplicației."""
+
+    __tablename__ = "CERTIFICAT_TUTOR"
+    __table_args__ = (UniqueConstraint("ID_CAMPANIE", "ID_USER"), {"info": {"grup": GRUP}})
+
+    id: Mapped[int] = mapped_column("ID", Integer, primary_key=True)
+    id_campanie: Mapped[int] = mapped_column(
+        "ID_CAMPANIE", Integer, ForeignKey("CAMPANIE_TUTORIATE.ID_CAMPANIE", ondelete="CASCADE"), nullable=False,
+    )
+    id_user: Mapped[int] = mapped_column("ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), nullable=False)
+    nume: Mapped[str] = mapped_column("NUME", String(200), nullable=False)
+    tip_mime: Mapped[str] = mapped_column("TIP_MIME", String(40), nullable=False)
+    marime: Mapped[int] = mapped_column("MARIME", Integer, nullable=False)
+    date: Mapped[bytes] = deferred(mapped_column("DATE", LargeBinary, nullable=False))
+    incarcat_la: Mapped[datetime] = mapped_column("INCARCAT_LA", DateTime, nullable=False)
 
 
 class AplicatieMaterie(Base):

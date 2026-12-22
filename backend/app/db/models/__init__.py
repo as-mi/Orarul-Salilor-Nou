@@ -11,7 +11,7 @@ from .interfata import FisierInterfata, TemaInterfata
 from .orar import Ora, OraGrupa, OraProfesor
 from .sesizari import Sesizare
 from .tutoriate import (
-    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, FormularIntrebare,
+    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, CertificatTutor, FormularIntrebare,
     PozitieTutoriat, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie, TutoriatPlanificare,
 )
 from .abonamente import AbonamentCalendar
@@ -49,6 +49,7 @@ __all__ = [
     "AplicatieDisponibilitate",
     "AplicatieMaterie",
     "AplicatieTutoriat",
+    "CertificatTutor",
     "CampanieTutoriate",
     "FormularIntrebare",
     "PozitieTutoriat",

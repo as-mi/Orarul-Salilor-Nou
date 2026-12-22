@@ -81,10 +81,12 @@ def test_info_are_cel_mult_doua_tutoriate_iar_mate_unul(client, campanie, orar):
     assert r.status_code == 422 and "cel mult 1 tutoriat" in r.json()["detail"]
 
 
-def test_anii_3_si_4_nu_au_tutoriate():
+def test_tutoriate_doar_la_anii_1_2_si_la_cti_si_3():
     from app.domain.tutoriate import are_tutoriate, verifica_pozitia
 
-    assert [are_tutoriate(a) for a in (1, 2, 3, 4)] == [True, True, False, False]
-    assert "anul 3 nu are tutoriate" in verifica_pozitia("INFO", 3, 1)
+    assert [are_tutoriate(a, "INFO") for a in (1, 2, 3, 4)] == [True, True, False, False]
+    assert [are_tutoriate(a, "CTI") for a in (1, 2, 3, 4)] == [True, True, True, False]
+    assert "anul 3 nu are tutoriate la INFO" in verifica_pozitia("INFO", 3, 1)
+    assert verifica_pozitia("CTI", 3, 1) is None and "anul 4" in verifica_pozitia("CTI", 4, 1)
     assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)
     assert verifica_pozitia("INFO-EN", 1, 2) is None and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)

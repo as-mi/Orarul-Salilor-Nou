@@ -76,7 +76,18 @@ export type Intrebari = { intrebari: Intrebare[]; editabil: boolean; nr_aplicati
 
 /* ---------------------------------------------------------------- înscrierea */
 
-export type PozitiePublica = { id: number; materie: string; specializare: string; an_studiu: number; eligibil: boolean; motiv: string | null }
+/* in_engleza: tutoriatul se ține în engleză (INFO-EN, pentru un student de la INFO); cere certificat B2+ */
+export type PozitiePublica = {
+  id: number
+  materie: string
+  specializare: string
+  an_studiu: number
+  eligibil: boolean
+  motiv: string | null
+  in_engleza: boolean
+}
+
+export type Certificat = { nume: string; marime: number; incarcat_la: string }
 export type SlotDisponibilitate = { zi: Zi; slot: number; stare: StareSlot }
 export type MaterieAleasa = { id_pozitie: number; justificare_derogare?: string | null }
 export type Raspunsuri = Record<string, string | string[]>
@@ -103,6 +114,8 @@ export type ContactTutor = {
   email_contact: string | null
   ore_practica: number | null
   prieteni: string[]
+  preda_engleza: boolean
+  certificat: Certificat | null
 }
 
 export type AplicatieMea = ContactTutor & {
@@ -120,6 +133,7 @@ export type Formular = {
   motiv: string | null
   grupa: string | null
   email_cont: string | null
+  certificat: Certificat | null
   intrebari: Intrebare[]
   pozitii: PozitiePublica[]
   zile: Zi[]

@@ -102,6 +102,18 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
         <dd className="break-all text-ink">{[a.telefon, a.email_contact].filter(Boolean).join(' · ') || '—'}</dd>
         <dt className="text-ink-muted">Ore de practică necesare</dt>
         <dd className="text-ink">{a.ore_practica ?? '—'}</dd>
+        <dt className="text-ink-muted">Predă în engleză</dt>
+        <dd className="text-ink">
+          {a.preda_engleza ? 'da' : 'nu'}
+          {a.certificat && (
+            <>
+              {' · '}
+              <a href={`${URL_ADMIN}/aplicatii/${a.id}/certificat`} className="font-semibold text-accent underline">
+                certificat ({a.certificat.nume})
+              </a>
+            </>
+          )}
+        </dd>
         <dt className="text-ink-muted">Vrea să țină cu</dt>
         <dd className="break-all text-ink">{a.prieteni.length ? a.prieteni.join(', ') : '—'}</dd>
         <dt className="text-ink-muted">Grupa</dt>

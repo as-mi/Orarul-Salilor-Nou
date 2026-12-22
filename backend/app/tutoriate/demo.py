@@ -26,15 +26,18 @@ from sqlalchemy.orm import Session
 from .. import main as _aplicatia  # noqa: F401
 from ..db.engine import sesiune
 from ..db.models import (
-    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, FormularIntrebare, Grupa, Materie,
+    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, CertificatTutor, FormularIntrebare, Grupa,
+    Materie,
     PozitieTutoriat, User,
 )
 from ..db.vocabular import SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import are_tutoriate, eligibilitate, max_tutoriate, serii_text
+from ..domain.tutoriate import are_tutoriate, cere_engleza, e_master, eligibilitate, max_tutoriate, serii_text
 from .formular import adauga_intrebari_implicite
 from .orar import MaterieDinOrar, materii_din_orar, perioada_campaniei
 
 AN, SEMESTRU = "2026-2027", 1
+#: Un PDF minimal, drept certificat de engleză al tutorilor de test care predau la INFO-EN.
+CERTIFICAT_DEMO = b"%PDF-1.4\n% certificat de test (demo), nivel B2\n%%EOF\n"
 PREFIX = "demo-tutor-"
 #: Materiile fără tutoriate (după nume, fără diacritice): sportul, limbile, practica, modulul
 #: pedagogic, cursul de aducere la nivel, programarea competitivă și opționalele.
@@ -67,7 +70,7 @@ def _simplu(text: str) -> str:
 
 def cu_tutoriat(m: MaterieDinOrar) -> bool:
     nume = _simplu(m.materie)
-    return are_tutoriate(m.an_studiu) and not any(x in nume for x in FARA_TUTORIAT) and not nume.startswith(PREFIXE_OPTIONAL)
+    return are_tutoriate(m.an_studiu, m.specializare) and not any(x in nume for x in FARA_TUTORIAT) and not nume.startswith(PREFIXE_OPTIONAL)
 
 
 def reset(db: Session) -> None:
@@ -105,7 +108,8 @@ def _disponibilitate(r: random.Random, id_aplicatie: int) -> list[AplicatieDispo
 
 
 def _grupe_tutori(db: Session) -> list[Grupa]:
-    return list(db.scalars(select(Grupa).where(Grupa.an_universitar == AN, Grupa.tip == "grupa", Grupa.an_studiu >= 2)))
+    grupe = db.scalars(select(Grupa).where(Grupa.an_universitar == AN, Grupa.tip == "grupa", Grupa.an_studiu >= 2))
+    return [g for g in grupe if not e_master(g.nume)]  # masteranzii nu țin tutoriate
 
 
 def _alege(r: random.Random, pozitii: list[PozitieTutoriat], grupe: list[Grupa]) -> list[tuple[Grupa, list[PozitieTutoriat]]]:
@@ -146,9 +150,14 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
             eligibil=True, derogare_ceruta=False, creat_la=acum, modificat_la=acum,
             telefon=f"07{r.randint(20, 79)} {r.randint(100, 999)} {r.randint(100, 999)}", email_contact=u.email,
             ore_practica=r.choice((0, 10, 20, 40, 60, 80)), prieteni=json.dumps(prieteni),
+            preda_engleza=any(cere_engleza(g.specializare, p.specializare) for p in lista),
         )
         db.add(a)
         db.flush()
+        if a.preda_engleza:
+            db.add(CertificatTutor(id_campanie=c.id_campanie, id_user=u.id, nume="certificat-B2.pdf",
+                                   tip_mime="application/pdf", marime=len(CERTIFICAT_DEMO), date=CERTIFICAT_DEMO,
+                                   incarcat_la=acum))
         for p in lista:
             lab = any(x in _simplu(nume_materie.get(p.id_materie, "")) for x in CU_LABORATOR)
             db.add(AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=p.id_pozitie, eligibil=True, fortat=False,

@@ -6,7 +6,8 @@ import { GrilaDisponibilitate } from './GrilaDisponibilitate'
 import { IntrebariFormular, lipsa } from './IntrebariFormular'
 import { ContactTutor, lipsaContact, type Contact } from './ContactTutor'
 import { Materii, notaValida, type Alese } from './Materii'
-import { STARI_APLICATIE, URL_PUBLIC, type AplicatieMea, type Formular, type Raspunsuri, type SlotDisponibilitate } from './api'
+import { Engleza } from './Engleza'
+import { STARI_APLICATIE, URL_PUBLIC, type AplicatieMea, type Certificat, type Formular, type Raspunsuri, type SlotDisponibilitate } from './api'
 
 /* /tutoriate/aplica: înscrierea ca tutore. Cere cont și grupă salvată în „Orarul meu”; cât
    recrutarea e deschisă, aplicația se poate modifica (o nouă trimitere o actualizează). */
@@ -17,6 +18,7 @@ export function Aplica() {
   const [alese, setAlese] = useState<Alese>({})
   const [sloturi, setSloturi] = useState<SlotDisponibilitate[]>([])
   const [contact, setContact] = useState<Contact>({ telefon: '', email: '', ore: '', prieteni: ['', ''] })
+  const [predaEngleza, setPredaEngleza] = useState(false)
   const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
   const [trimite, setTrimite] = useState(false)
 
@@ -29,10 +31,11 @@ export function Aplica() {
     setRaspunsuri(a.raspunsuri)
     setAlese(
       Object.fromEntries(
-        a.materii.map((m) => [m.id_pozitie, { justificare: m.justificare ?? '', nota: m.nota_obtinuta?.toString() ?? '', tip_sala: m.tip_sala ?? '' }]),
+        a.materii.map((m) => [m.id_pozitie, { nota: m.nota_obtinuta?.toString() ?? '', tip_sala: m.tip_sala ?? '' }]),
       ),
     )
     setSloturi(a.disponibilitate)
+    setPredaEngleza(a.preda_engleza)
     setContact({
       telefon: a.telefon ?? '',
       email: a.email_contact ?? data?.email_cont ?? '',
@@ -45,12 +48,15 @@ export function Aplica() {
   if (!data) return <Pagina titlu="Aplică pentru tutoriat"><SeIncarca /></Pagina>
 
   const neCompletate = lipsa(data.intrebari, raspunsuri)
-  const ids = Object.keys(alese).map(Number)
-  const faraJustificare = data.pozitii.filter((p) => !p.eligibil && ids.includes(p.id) && !alese[p.id]?.justificare.trim())
-  const faraNotaSauSala = data.pozitii.filter((p) => ids.includes(p.id) && (!notaValida(alese[p.id].nota) || !alese[p.id].tip_sala))
+  const areEngleza = data.pozitii.some((p) => p.in_engleza)
+  const pozitii = data.pozitii.filter((p) => predaEngleza || !p.in_engleza)
+  const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
+  const faraNotaSauSala = pozitii.filter((p) => ids.includes(p.id) && (!notaValida(alese[p.id].nota) || !alese[p.id].tip_sala))
   const contactLipsa = lipsaContact(contact)
+  const faraCertificat = predaEngleza && !data.certificat
   const poateTrimite =
-    data.deschis && ids.length > 0 && neCompletate.length === 0 && faraJustificare.length === 0 && faraNotaSauSala.length === 0 && contactLipsa.length === 0
+    data.deschis && ids.length > 0 && neCompletate.length === 0 && faraNotaSauSala.length === 0 && contactLipsa.length === 0 && !faraCertificat
+  const peCertificat = (c: Certificat) => setData({ ...data, certificat: c })
 
   const trimiteAplicatia = async () => {
     setTrimite(true)
@@ -61,13 +67,13 @@ export function Aplica() {
           id_pozitie: id,
           nota: Number(alese[id].nota),
           tip_sala: alese[id].tip_sala,
-          justificare_derogare: alese[id].justificare.trim() || null,
         })),
         disponibilitate: sloturi,
         telefon: contact.telefon.trim(),
         email_contact: contact.email.trim(),
         ore_practica: Number(contact.ore),
         prieteni: contact.prieteni.map((p) => p.trim()).filter(Boolean),
+        preda_engleza: predaEngleza,
       })
       setData({ ...data, aplicatie: a })
       setMesaj({ ton: 'ok', text: data.aplicatie ? 'Aplicația ta a fost actualizată.' : 'Aplicația ta a fost trimisă. Mulțumim!' })
@@ -118,8 +124,13 @@ export function Aplica() {
           <Sectiune titlu="Date de contact și practică">
             <ContactTutor valoare={contact} onChange={setContact} dezactivat={!data.deschis} />
           </Sectiune>
+          {areEngleza && (
+            <Sectiune titlu="Tutoriate în engleză">
+              <Engleza preda={predaEngleza} onPreda={setPredaEngleza} certificat={data.certificat} onCertificat={peCertificat} dezactivat={!data.deschis} />
+            </Sectiune>
+          )}
           <Sectiune titlu="La ce materie/materii vrei să susții tutoriat?">
-            <Materii pozitii={data.pozitii} alese={alese} onChange={setAlese} dezactivat={!data.deschis} />
+            <Materii pozitii={pozitii} alese={alese} onChange={setAlese} dezactivat={!data.deschis} />
           </Sectiune>
           <Sectiune titlu="Disponibilitatea ta">
             <p className="mb-3 text-sm text-ink-muted">
@@ -137,9 +148,7 @@ export function Aplica() {
                 <p className="text-sm text-ink-muted">Scrie nota (1–10) și alege sala pentru {faraNotaSauSala.map((p) => p.materie).join(', ')}.</p>
               )}
               {contactLipsa.length > 0 && <p className="text-sm text-ink-muted">Completează corect: {contactLipsa.join(', ')}.</p>}
-              {faraJustificare.length > 0 && (
-                <p className="text-sm text-ink-muted">Scrie justificarea derogării pentru {faraJustificare.map((p) => p.materie).join(', ')}.</p>
-              )}
+              {faraCertificat && <p className="text-sm text-ink-muted">Încarcă certificatul de engleză (nivel cel puțin B2).</p>}
               {mesaj && <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>}
               <Buton varianta="primar" disabled={!poateTrimite || trimite} onClick={() => void trimiteAplicatia()}>
                 {data.aplicatie ? 'Actualizează aplicația' : 'Trimite aplicația'}

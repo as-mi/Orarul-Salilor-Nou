@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from ..domain.tutoriate import STARI_EVALUARE, TranzitieRefuzata, poate_fi_aloca
 from . import schema as s
 from .aplicare import _materii, contact, disponibilitate, raspunsuri
 from .campanie import campania
+from .certificat import certificatul, descarca
 from .formular import intrebari_campaniei
 
 router = APIRouter()
@@ -43,7 +44,7 @@ def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
         for q in intrebari_campaniei(db, a.id_campanie) if str(q.id_intrebare) in primite
     ]
     return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota,
-                              **contact(a))
+                              **contact(db, a))
 
 
 def aplicatia(db: Session, id_aplicatie: int) -> AplicatieTutoriat:
@@ -100,6 +101,16 @@ def aplicatiile(
 @router.get("/aplicatii/{id_aplicatie}", response_model=s.AplicatieDetaliu)
 def aplicatia_detaliu(id_aplicatie: int, db: Session = Depends(get_db)) -> s.AplicatieDetaliu:
     return descrie_detaliu(db, aplicatia(db, id_aplicatie))
+
+
+@router.get("/aplicatii/{id_aplicatie}/certificat")
+def certificatul_aplicatiei(id_aplicatie: int, db: Session = Depends(get_db)) -> Response:
+    """Certificatul de limbă engleză al aplicantului, ca atașament."""
+    a = aplicatia(db, id_aplicatie)
+    cert = certificatul(db, a.id_campanie, a.id_user)
+    if cert is None:
+        raise HTTPException(404, "aplicantul n-a încărcat un certificat")
+    return descarca(cert)
 
 
 def _evaluabila(db: Session, a: AplicatieTutoriat) -> None:
