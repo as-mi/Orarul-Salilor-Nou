@@ -298,3 +298,60 @@ def test_rolurile_cu_garzile_din_utilizatori(client, fa_cookie, db):
     # fără permisiune, panoul e închis
     client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="cami", email="cami@asmi.ro", realm=["student", "voluntar"]))
     assert client.get("/api/admin/voluntari").status_code == 403
+
+
+# ---------------------------------------------------------------- importul din CSV
+
+
+def _csv(client, text: str, **form):
+    return client.post("/api/admin/voluntari/import", files={"fisier": ("v.csv", text.encode("utf-8"), "text/csv")}, data=form)
+
+
+def test_modelul_de_import(client):
+    r = client.get("/api/admin/voluntari/import/model")
+    assert r.status_code == 200 and r.content.startswith(b"\xef\xbb\xbf")
+    assert r.content.decode("utf-8-sig").splitlines()[0] == "email_asmi,departament"
+
+
+def test_previzualizare_si_aplicare(client, fa_cookie, db):
+    deps = _populeaza(client, fa_cookie, db)  # ana, bogdan: Design; cami: Educațional; dan: fără
+    text = (
+        "email_asmi;departament\n"
+        "ANA@asmi.ro;Design & PR\n"          # la fel
+        "cami@asmi.ro;hr\n"                   # schimbă Educațional → HR (după inițiale)
+        "dan@asmi.ro;educational\n"           # nou
+        "nou@asmi.ro;Design-PR\n"             # fără cont: presetare
+        "rau;Design & PR\n"                   # email greșit
+        "ion@asmi.ro;Marketing\n"             # departament necunoscut
+        "dan@asmi.ro;Design & PR\n"           # dublură
+    )
+    r = _csv(client, text)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert [(x["email"], x["actiune"]) for x in j["randuri"]] == [
+        ("ana@asmi.ro", "la_fel"), ("cami@asmi.ro", "schimba"), ("dan@asmi.ro", "nou"), ("nou@asmi.ro", "presetat"),
+    ]
+    cami = j["randuri"][1]
+    assert (cami["de"], cami["departament"]) == (deps["educational"].id, deps["human-resources"].id)
+    assert [e["rand"] for e in j["erori"]] == [6, 7, 8]
+    assert j["aplicate"] == 0
+    assert db.scalar(select(User).where(User.sso_sub == "dan")).id_departament is None  # doar previzualizare
+
+    # se aplică doar rândurile bifate (3 = cami, 5 = nou); ana e „la fel”, dan rămâne neatins
+    j = _csv(client, text, aplica="true", alese="2,3,5").json()
+    assert j["aplicate"] == 2
+    db.expire_all()
+    assert db.scalar(select(User).where(User.sso_sub == "cami")).id_departament == deps["human-resources"].id
+    assert db.scalar(select(User).where(User.sso_sub == "dan")).id_departament is None
+    assert db.get(DepartamentPresetat, "nou@asmi.ro").id_departament == deps["design-pr"].id
+
+    # la prima conectare, „nou” primește departamentul
+    assert _intra(client, fa_cookie, db, "nou", "nou@asmi.ro").id_departament == deps["design-pr"].id
+
+
+def test_import_fara_cap_de_tabel_si_fisiere_rele(client, fa_cookie, db):
+    _populeaza(client, fa_cookie, db)
+    assert [x["actiune"] for x in _csv(client, "dan@asmi.ro,Educațional\n").json()["randuri"]] == ["nou"]
+    assert _csv(client, "nume,prenume\nx,y\n").status_code == 422
+    r = client.post("/api/admin/voluntari/import", files={"fisier": ("v.pdf", b"%PDF", "application/pdf")})
+    assert r.status_code == 422

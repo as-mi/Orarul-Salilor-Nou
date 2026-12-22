@@ -7,17 +7,22 @@ ce are el, niciodată `utilizatori`, și nu atinge conturile protejate."""
 from __future__ import annotations
 
 from collections import defaultdict
+from csv import Error as csv_Error
+from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..conturi import cont_existent
 from ..db.engine import get_db
-from ..db.models import Departament, User, VoluntarTraining
+from ..db.models import Departament, DepartamentPresetat, User, VoluntarTraining
 from ..db.vocabular import CHEI_PERMISIUNE
+from ..domain.import_calendar import EroareFisier
+from ..domain.import_voluntari import MODEL_CSV, citeste, potrivire, variante
 from ..permisiuni import ETICHETE, drepturi
 from .deps import utilizator_conectat
 from .utilizatori import PermisiuniIn, _tipar, descrie_toti, salveaza_permisiunile
@@ -159,3 +164,120 @@ def salveaza_rolurile(uid: int, body: PermisiuniIn, sesiune: Sesiune, db: Sessio
     """Rolurile din Orar (de ex. responsabil de tutoriate), cu gărzile din „Utilizatori”."""
     salveaza_permisiunile(uid, body, sesiune, db)
     return descrie(db, [_cont(db, uid)])[0]
+
+
+# ---------------------------------------------------------------- importul din CSV
+
+MARIME_MAX_IMPORT = 1024 * 1024
+MAX_RANDURI_IMPORT = 2000
+
+
+@router.get("/import/model")
+def model_import() -> Response:
+    """Modelul de completat: `email_asmi,departament` (BOM UTF-8, ca Excelul să păstreze diacriticele)."""
+    return Response(
+        MODEL_CSV.encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="model-voluntari-asmi.csv"'},
+    )
+
+
+def _alese(text: str) -> set[int] | None:
+    if not text.strip():
+        return None
+    try:
+        return {int(x) for x in text.split(",") if x.strip()}
+    except ValueError as e:
+        raise HTTPException(422, "alese: numerele rândurilor, despărțite prin virgulă") from e
+
+
+@router.post("/import")
+async def importa(
+    fisier: Annotated[UploadFile, File()],
+    sesiune: Sesiune,
+    aplica: Annotated[bool, Form()] = False,
+    alese: Annotated[str, Form(max_length=20_000)] = "",
+    db: Session = Depends(get_db),
+) -> dict:
+    """Citește CSV-ul și spune ce s-ar schimba la fiecare rând: un departament nou, unul schimbat
+    (de la X la Y), nimic (are deja departamentul) sau, pentru un email fără cont în Orar, o
+    presetare pusă la prima lui conectare. Cu `aplica`, face schimbările (doar pe rândurile din
+    `alese`, dacă e dat)."""
+    continut = await fisier.read(MARIME_MAX_IMPORT + 1)
+    if len(continut) > MARIME_MAX_IMPORT:
+        raise HTTPException(413, "fișierul e prea mare (cel mult 1 MB)")
+    try:
+        citit = citeste(fisier.filename or "", continut)
+    except EroareFisier as e:
+        raise HTTPException(422, str(e)) from e
+    except (csv_Error, ValueError) as e:
+        raise HTTPException(422, f"fișierul nu se poate citi: {e}") from e
+    if len(citit.randuri) > MAX_RANDURI_IMPORT:
+        raise HTTPException(422, f"prea multe rânduri ({len(citit.randuri)}; cel mult {MAX_RANDURI_IMPORT} odată)")
+
+    deps = list(db.scalars(select(Departament)))
+    dupa_text: dict[str, list[Departament]] = defaultdict(list)
+    for d in deps:
+        for v in variante(d.nume, d.cheie):
+            dupa_text[v].append(d)
+    emailuri = {r.email for r in citit.randuri}
+    conturi = {
+        (u.email or "").lower(): u
+        for u in db.scalars(select(User).where(func.lower(User.email).in_(emailuri or {""})))
+    }
+    presetate = {
+        p.email: p for p in db.scalars(select(DepartamentPresetat).where(DepartamentPresetat.email.in_(emailuri or {""})))
+    }
+
+    erori = [{"rand": n, "mesaj": m} for n, m in citit.erori]
+    randuri: list[dict] = []
+    vazute: dict[str, int] = {}
+    for r in citit.randuri:
+        gasite = {d.id: d for d in dupa_text.get(potrivire(r.departament), [])}
+        if len(gasite) != 1:
+            ce = "se potrivește cu mai multe departamente" if gasite else "nu e un departament"
+            erori.append({"rand": r.nr, "mesaj": f"„{r.departament}” {ce} (" + ", ".join(d.nume for d in deps if d.activ) + ")"})
+            continue
+        d = next(iter(gasite.values()))
+        if not d.activ:
+            erori.append({"rand": r.nr, "mesaj": f"departamentul „{d.nume}” e oprit"})
+            continue
+        if r.email in vazute:
+            erori.append({"rand": r.nr, "mesaj": f"{r.email} apare deja pe rândul {vazute[r.email]}"})
+            continue
+        vazute[r.email] = r.nr
+        u = conturi.get(r.email)
+        if u is None:
+            vechi = presetate.get(r.email)
+            actiune, de = "presetat", vechi.id_departament if vechi else None
+        else:
+            de = u.id_departament
+            actiune = "la_fel" if de == d.id else ("schimba" if de else "nou")
+        randuri.append({
+            "rand": r.nr, "email": r.email, "nume": u.nume if u else None, "id_user": u.id if u else None,
+            "departament": d.id, "de": de, "actiune": actiune,
+        })
+    erori.sort(key=lambda e: e["rand"])
+
+    aplicate = 0
+    if aplica:
+        doar = _alese(alese)
+        autor = (sesiune.get("nume") or sesiune.get("email") or "admin")[:120]
+        for x in randuri:
+            if x["actiune"] == "la_fel" or (doar is not None and x["rand"] not in doar):
+                continue
+            if x["id_user"] is None:
+                p = presetate.get(x["email"])
+                if p is None:
+                    db.add(DepartamentPresetat(email=x["email"], id_departament=x["departament"], creat_de=autor, creat_la=datetime.now()))
+                else:
+                    p.id_departament, p.creat_de, p.creat_la = x["departament"], autor, datetime.now()
+            else:
+                conturi[x["email"]].id_departament = x["departament"]
+                # la noul lui departament e membru: trainingul de acolo nu mai are rost
+                db.execute(delete(VoluntarTraining).where(
+                    VoluntarTraining.id_user == x["id_user"], VoluntarTraining.id_departament == x["departament"]
+                ))
+            aplicate += 1
+        db.commit()
+    return {"randuri": randuri, "erori": erori, "aplicate": aplicate}
