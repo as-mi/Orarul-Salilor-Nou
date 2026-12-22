@@ -47,6 +47,7 @@ CHEI_PERMISIUNE = (
     "tutoriate",
     "utilizatori",
     "interfata",
+    "voluntari",
 )
 
 FELURI_SURSA = ("csv", "web")

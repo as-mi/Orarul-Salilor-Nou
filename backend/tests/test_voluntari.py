@@ -206,3 +206,95 @@ def test_categoriile_pentru_voluntari(client):
     for c in ("sedinta", "iesire", "bootcamp"):
         r = client.post("/api/admin/calendar", json={"titlu": c, "inceput": f"{ZI}T18:00", "sfarsit": f"{ZI}T20:00", "categorie": c})
         assert r.status_code == 200 and r.json()["categorie"] == c, r.text
+
+
+# ---------------------------------------------------------------- panoul „Voluntari”
+
+
+def _admin(client, fa_cookie) -> None:
+    client.cookies.set(COOKIE_NAME, fa_cookie(True, sub="sef", email="sef@asmi.ro", realm=["cddd"]))
+
+
+def _populeaza(client, fa_cookie, db) -> dict[str, Departament]:
+    deps = _departamente(db)
+    for i, (sub, dep) in enumerate((("ana", "design-pr"), ("bogdan", "design-pr"), ("cami", "educational"), ("dan", None))):
+        u = _intra(client, fa_cookie, db, sub, f"{sub}@asmi.ro")
+        u.nume = f"{sub.title()} Pop {i}"
+        u.id_departament = deps[dep].id if dep else None
+        db.commit()
+    # un student oarecare nu apare
+    client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="stud", email="stud@s.unibuc.ro", realm=["student"]))
+    client.get("/api/eu/cont")
+    _admin(client, fa_cookie)
+    return deps
+
+
+def test_lista_voluntarilor_cu_cautare_si_filtre(client, fa_cookie, db):
+    deps = _populeaza(client, fa_cookie, db)
+    r = client.get("/api/admin/voluntari").json()
+    assert [v["email"] for v in r["voluntari"]] == ["ana@asmi.ro", "bogdan@asmi.ro", "cami@asmi.ro", "dan@asmi.ro"]
+    assert r["total"] == r["toti"] == 4
+    assert r["pe_departament"] == {str(deps["design-pr"].id): 2, str(deps["educational"].id): 1, "fara": 1}
+
+    r = client.get(f"/api/admin/voluntari?departament={deps['design-pr'].id}").json()
+    assert [v["email"] for v in r["voluntari"]] == ["ana@asmi.ro", "bogdan@asmi.ro"]
+    assert r["toti"] == 4  # numărătorile nu țin cont de filtrul pe departament
+    assert [v["email"] for v in client.get("/api/admin/voluntari?departament=fara").json()["voluntari"]] == ["dan@asmi.ro"]
+    assert [v["email"] for v in client.get("/api/admin/voluntari?q=CAMI").json()["voluntari"]] == ["cami@asmi.ro"]
+    assert client.get("/api/admin/voluntari?q=stud").json()["total"] == 0
+    assert client.get("/api/admin/voluntari?departament=x").status_code == 422
+
+
+def test_paginare(client, fa_cookie, db, monkeypatch):
+    import sys
+
+    panou = sys.modules["app.admin.voluntari"]
+
+    _populeaza(client, fa_cookie, db)
+    monkeypatch.setattr(panou, "PE_PAGINA", 3)
+    r = client.get("/api/admin/voluntari?pagina=2").json()
+    assert (r["pagina"], r["pagini"], len(r["voluntari"])) == (2, 2, 1)
+    assert client.get("/api/admin/voluntari?pagina=9").json()["pagina"] == 2
+
+
+def test_departament_si_traininguri(client, fa_cookie, db):
+    deps = _populeaza(client, fa_cookie, db)
+    dan = db.scalar(select(User).where(User.sso_sub == "dan"))
+    url = f"/api/admin/voluntari/{dan.id}"
+
+    r = client.put(f"{url}/traininguri", json={"ids": [deps["design-pr"].id, deps["educational"].id]})
+    assert r.status_code == 200 and r.json()["traininguri"] == sorted([deps["design-pr"].id, deps["educational"].id])
+    assert client.get(f"/api/admin/voluntari?training={deps['educational'].id}").json()["total"] == 1
+
+    # devine membru Educațional: trainingul acolo nu mai are rost
+    r = client.put(f"{url}/departament", json={"id_departament": deps["educational"].id}).json()
+    assert r["departament"] == deps["educational"].id and r["traininguri"] == [deps["design-pr"].id]
+    # trainingul la propriul departament se ignoră
+    assert client.put(f"{url}/traininguri", json={"ids": [deps["educational"].id]}).json()["traininguri"] == []
+    assert client.put(f"{url}/traininguri", json={"ids": [999]}).status_code == 422
+    assert client.put(f"{url}/departament", json={"id_departament": 999}).status_code == 422
+    assert client.put(f"{url}/departament", json={"id_departament": None}).json()["departament"] is None
+
+
+def test_rolurile_cu_garzile_din_utilizatori(client, fa_cookie, db):
+    _populeaza(client, fa_cookie, db)
+    ana = db.scalar(select(User).where(User.sso_sub == "ana"))
+    r = client.put(f"/api/admin/voluntari/{ana.id}/permisiuni", json={"chei": ["tutoriate"]})
+    assert r.status_code == 200 and r.json()["acordate"] == ["tutoriate"]
+
+    # un responsabil cu „voluntari” din panou: vede panoul, dar dă doar ce are, niciodată „utilizatori”
+    from app.db.models import PermisiuneModel
+
+    bogdan = db.scalar(select(User).where(User.sso_sub == "bogdan"))
+    db.add(PermisiuneModel(id_user=bogdan.id, cheie="voluntari", acordat_de="test", acordat_la=datetime.now()))
+    db.commit()
+    client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="bogdan", email="bogdan@asmi.ro", realm=["student", "voluntar"]))
+    r = client.get("/api/admin/voluntari")
+    assert r.status_code == 200 and r.json()["poate_da"] == ["voluntari"]
+    assert client.put(f"/api/admin/voluntari/{ana.id}/permisiuni", json={"chei": ["tutoriate", "evenimente"]}).status_code == 403
+    assert client.put(f"/api/admin/voluntari/{ana.id}/permisiuni", json={"chei": ["tutoriate", "utilizatori"]}).status_code == 403
+    assert client.put(f"/api/admin/voluntari/{bogdan.id}/permisiuni", json={"chei": []}).status_code == 403  # contul propriu
+
+    # fără permisiune, panoul e închis
+    client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="cami", email="cami@asmi.ro", realm=["student", "voluntar"]))
+    assert client.get("/api/admin/voluntari").status_code == 403
