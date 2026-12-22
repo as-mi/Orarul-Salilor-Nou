@@ -210,8 +210,8 @@ def overview(sesiune: Sesiune = Depends(utilizator_conectat), db: Session = Depe
         "sali": _sali(db, azi) if d.poate("evenimente") else None,
         "structura": {"termene": termene(db, azi)} if d.poate("structura") else None,
         "calendar": _calendar(db, acum) if d.poate("evenimente") else None,
-        "utilizatori": _utilizatori(db) if d.poate("utilizatori") else None,
         "voluntari": _voluntari(db) if d.poate("voluntari") else None,
+        "utilizatori": _utilizatori(db) if d.poate("utilizatori") else None,
         "interfata": _interfata(db, azi) if d.poate("interfata") else None,
         "incarcare": _incarcare(db) if d.poate("incarcare") else None,
     }
