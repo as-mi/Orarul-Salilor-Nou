@@ -355,3 +355,13 @@ def test_import_fara_cap_de_tabel_si_fisiere_rele(client, fa_cookie, db):
     assert _csv(client, "nume,prenume\nx,y\n").status_code == 422
     r = client.post("/api/admin/voluntari/import", files={"fisier": ("v.pdf", b"%PDF", "application/pdf")})
     assert r.status_code == 422
+
+
+def test_overview_voluntari(client, fa_cookie, db):
+    deps = _populeaza(client, fa_cookie, db)
+    _preseteaza(db, "viitor@asmi.ro", deps["educational"])
+    v = client.get("/api/admin/overview").json()["voluntari"]
+    assert (v["total"], v["fara"], v["presetate"]) == (4, 1, 1)
+    assert [(d["nume"], d["n"]) for d in v["departamente"]] == [("Design & PR", 2), ("Educațional", 1), ("Human Resources", 0)]
+    client.cookies.set(COOKIE_NAME, fa_cookie(False, sub="cami", email="cami@asmi.ro", realm=["student", "voluntar"], client=["evenimente"]))
+    assert client.get("/api/admin/overview").json()["voluntari"] is None
