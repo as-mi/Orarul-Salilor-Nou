@@ -207,6 +207,19 @@ body {
   50% { background-position-y: calc(var(--y) - 4px); }
 }
 .tema-traverseaza { animation: orar-traverseaza var(--durata) steps(var(--pasi)) infinite; }
+/* Desenul ca element (footerul cu link: doar desenul e clicabil), nu ca fundal al benzii. */
+@keyframes orar-traverseaza-element {
+  from { left: calc(var(--lat) * -1); }
+  to { left: 100%; }
+}
+@keyframes orar-balans-element {
+  0%, 100% { translate: -50% 0; }
+  50% { translate: -50% -4px; }
+}
+.tema-traverseaza-element { animation: orar-traverseaza-element var(--durata) steps(var(--pasi)) infinite; }
+.tema-centrat { left: 50%; translate: -50% 0; }
+.tema-balans-element { animation: orar-balans-element var(--durata) step-end infinite; }
+.tema-traverseaza-element:hover, .tema-traverseaza-element:focus-visible { animation-play-state: paused; }
 .tema-deriva { animation: orar-deriva var(--durata) steps(var(--pasi)) infinite; }
 .tema-cade { animation: orar-cade var(--durata) steps(var(--pasi)) infinite; }
 .tema-pluteste { animation: orar-pluteste var(--durata) steps(var(--pasi)) infinite; }
@@ -215,7 +228,9 @@ body {
 .tema-pixeli { image-rendering: pixelated; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tema-traverseaza, .tema-deriva, .tema-cade, .tema-pluteste, .tema-balans { animation: none; }
+  .tema-traverseaza, .tema-deriva, .tema-cade, .tema-pluteste, .tema-balans,
+  .tema-traverseaza-element, .tema-balans-element { animation: none; }
+  .tema-traverseaza-element { left: 50%; translate: -50% 0; }
   /* fără mișcare, desenul care traversează stă în mijloc, nu în afara cadrului */
   .tema-traverseaza { background-position-x: center; }
 }

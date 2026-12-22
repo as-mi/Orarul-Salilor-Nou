@@ -5,7 +5,10 @@ import { PLUTIRE, spritePredefinit } from './predefinite'
 /* Cum se desenează o temă: o imagine de fundal (desenul predefinit ca SVG sau imaginea
    încărcată) plus clasele de mișcare din index.css. Același strat merge pe banda footerului, pe
    fundalul paginii și în previzualizarea din panou. null = aspectul implicit (valuri / stele). */
-export function stratTema(t: TemaPublica | null, zona: Zona): { className: string; style: CSSProperties } | null {
+export function stratTema(
+  t: TemaPublica | null,
+  zona: Zona,
+): { className: string; style: CSSProperties; desen: { url: string; lat: number; h: number; pixeli: boolean } } | null {
   if (!t) return null
   const spreStanga = t.directie === 'stanga'
   let url: string
@@ -77,7 +80,7 @@ export function stratTema(t: TemaPublica | null, zona: Zona): { className: strin
     backgroundPositionY: straturi('0', y),
     ...(oglindaElement ? { transform: 'scaleX(-1)' } : {}),
   } as CSSProperties
-  return { className: clase.join(' '), style }
+  return { className: clase.join(' '), style, desen: { url, lat, h, pixeli: t.sursa === 'imagine' } }
 }
 
 /* trei rânduri de valuri pixel: mărimea pixelului, poziția și viteza diferă */
@@ -99,18 +102,53 @@ export function ScenaFooter({ tema }: { tema: TemaPublica | null }) {
       </div>
     )
   }
+  const t = tema!
+  const inaltime = { height: t.inaltime_px + 8 }
+  const link = linkSigur(t.link)
+  if (link && t.miscare !== 'model') {
+    /* Cu link, doar desenul e clicabil: în loc de un fundal animat pe toată banda, desenul e un
+       element care traversează banda (sau stă pe loc / se leagănă), iar elementul e linkul. */
+    const { url, lat, h, pixeli } = strat.desen
+    const s = strat.style as Record<string, unknown>
+    const misca =
+      t.miscare === 'traverseaza'
+        ? `tema-traverseaza-element${t.directie === 'stanga' && !s.transform ? ' tema-invers' : ''}`
+        : `tema-centrat${t.miscare === 'balans' ? ' tema-balans-element' : ''}`
+    const gazda = new URL(link).hostname
+    return (
+      <div className="relative overflow-hidden" style={{ ...inaltime, transform: s.transform as string | undefined }}>
+        <a
+          href={link}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${t.nume} · ${gazda}`}
+          aria-label={`${t.nume}: deschide ${gazda} într-o filă nouă`}
+          className={`absolute bottom-0 block cursor-pointer focus-visible:outline-2 focus-visible:outline-gold ${misca} ${pixeli ? 'tema-pixeli' : ''}`}
+          style={{
+            width: lat,
+            height: h,
+            backgroundImage: url,
+            backgroundSize: `${lat}px ${h}px`,
+            backgroundRepeat: 'no-repeat',
+            '--lat': `${lat}px`,
+            '--durata': s['--durata'],
+            '--pasi': s['--pasi'],
+            opacity: t.estompare > 0 ? 1 - t.estompare / 100 : undefined,
+          } as CSSProperties}
+        />
+      </div>
+    )
+  }
   const desen = <div className={`absolute inset-0 ${strat.className}`} style={{ ...strat.style, backgroundColor: 'transparent' }} />
-  const inaltime = { height: tema!.inaltime_px + 8 }
-  const link = linkSigur(tema!.link)
   if (link) {
-    // banda întreagă duce la link: desenul se mișcă (e un fundal animat), deci nu are un contur fix
+    // un model repetat pe toată banda: fiecare repetare e „desenul”, deci banda întreagă e linkul
     return (
       <a
         href={link}
         target="_blank"
         rel="noopener noreferrer"
-        title={`${tema!.nume} · ${new URL(link).hostname}`}
-        aria-label={`${tema!.nume}: deschide ${new URL(link).hostname} într-o filă nouă`}
+        title={`${t.nume} · ${new URL(link).hostname}`}
+        aria-label={`${t.nume}: deschide ${new URL(link).hostname} într-o filă nouă`}
         className="relative block cursor-pointer overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gold"
         style={inaltime}
       >
