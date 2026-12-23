@@ -3,7 +3,7 @@ import { TIPURI_SALA, type PozitiePublica, type TipSala } from './api'
 
 /* Alegerea materiilor din formularul de înscriere: la fiecare materie aleasă, nota obținută și
    sala de care are nevoie tutoriatul. Apar doar materiile la care studentul poate ține tutoriat
-   (anii mai mici, specializarea lui; INFO-EN, în engleză, pentru INFO anii 2–3). */
+   (anii mai mici, în domeniul lui; INFO-EN e la comun cu INFO). */
 
 export type MaterieAleasa = { nota: string; tip_sala: TipSala | '' }
 export type Alese = Record<number, MaterieAleasa>
@@ -45,7 +45,6 @@ export function Materii({
               <span className="min-w-0">
                 <span className="block">
                   {p.materie} <span className="text-ink-muted">· {p.specializare}, anul {p.an_studiu}</span>
-                  {p.in_engleza && <span className="text-xs text-gold"> · în engleză</span>}
                 </span>
               </span>
             </label>

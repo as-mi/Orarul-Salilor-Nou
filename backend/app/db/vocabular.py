@@ -173,12 +173,22 @@ TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
 #: Anii de studiu care au tutoriate: 1 și 2, iar la CTI (patru ani de licență) 1, 2 și 3.
 ANI_CU_TUTORIATE = (1, 2)
 ANI_CU_TUTORIATE_SPECIALIZARE = {"CTI": (1, 2, 3)}
-#: Specializările predate în engleză: cine mai poate ține tutoriat la ele (specializarea și anii
-#: tutorelui), doar dacă vrea să predea în engleză și a încărcat un certificat de nivel B2+.
-TUTORI_IN_ENGLEZA = {"INFO-EN": ("INFO", (2, 3))}
-#: Câte tutoriate are o materie pe semestru, după specializare (Informatică, și linia în engleză:
+#: Specializările ale căror tutoriate se țin împreună cu alta: INFO-EN merge la tutoriatele de
+#: la INFO (aceeași materie, sub numele în română), iar studenții lor sunt grupe țintă ale lor.
+SPECIALIZARI_COMUNE = {"INFO-EN": "INFO"}
+#: Numele în română ale materiilor de la INFO-EN, când diferă (cele identice se potrivesc singure).
+MATERII_IN_ROMANA = {
+    "AlgorithmProgr": "ProgAlgo",
+    "CompSystArchit": "ArhSistCalcul",
+    "Tools&TechnInCS": "Instr&TehBazaInfo",
+    "WebTechniques": "Tehnici web",
+}
+#: Cine e întrebat în formular dacă ar ține tutoriatul și în engleză (specializarea și anii);
+#: „da” cere un certificat de limbă engleză de nivel cel puțin B2.
+INTREBATI_DE_ENGLEZA = ("INFO", (2, 3))
+#: Câte tutoriate are o materie pe semestru, după specializare (Informatică, cu INFO-EN la comun:
 #: două); restul (MATE, CTI, MATE-INFO, …) au unul.
-MAX_TUTORIATE_SPECIALIZARE = {"INFO": 2, "INFO-EN": 2}
+MAX_TUTORIATE_SPECIALIZARE = {"INFO": 2}
 MAX_TUTORIATE_IMPLICIT = 1
 #: Câți tutori țin cel mult același tutoriat și cu câți prieteni poate cere un tutore să-l țină.
 MAX_TUTORI_PE_TUTORIAT = 3

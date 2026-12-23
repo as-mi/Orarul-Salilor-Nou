@@ -69,7 +69,6 @@ export type Intrebari = { intrebari: Intrebare[]; editabil: boolean; nr_aplicati
 
 /* ---------------------------------------------------------------- înscrierea */
 
-/* in_engleza: tutoriatul se ține în engleză (INFO-EN, pentru un student de la INFO); cere certificat B2+ */
 export type PozitiePublica = {
   id: number
   materie: string
@@ -77,7 +76,6 @@ export type PozitiePublica = {
   an_studiu: number
   eligibil: boolean
   motiv: string | null
-  in_engleza: boolean
 }
 
 export type Certificat = { nume: string; marime: number; incarcat_la: string }
@@ -127,6 +125,8 @@ export type Formular = {
   grupa: string | null
   email_cont: string | null
   certificat: Certificat | null
+  /* INFO, anii 2 și 3: „sunt dispus să țin tutoriatul și în engleză” */
+  intreaba_engleza: boolean
   intrebari: Intrebare[]
   pozitii: PozitiePublica[]
   zile: Zi[]

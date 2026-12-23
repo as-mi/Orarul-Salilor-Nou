@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models import AplicatieTutoriat, OraGrupa
-from app.domain.tutoriate import cere_engleza, e_master, eligibilitate
+from app.db.models import AplicatieTutoriat, Materie, OraGrupa
+from app.domain.tutoriate import domeniu, e_master, eligibilitate, intreaba_engleza
 
 from .conftest import URL, _grupa, ora, pozitie
 from .test_aplicare import APLICA, _corp, _student, recrutare  # noqa: F401
@@ -21,10 +21,8 @@ PDF = b"%PDF-1.4\n% certificat B2\n%%EOF\n"
     (2, "INFO", 2, "INFO", False, "Ești în anul 2; materia e în anul 2."),
     (1, "INFO", 1, "INFO", False, "Ești în anul 1; materia e în anul 1."),
     (2, "MATE", 1, "INFO", False, "Ești la MATE; materia e la INFO."),
-    (2, "INFO", 1, "INFO-EN", True, None),
-    (3, "INFO", 1, "INFO-EN", True, None),
-    (4, "INFO", 1, "INFO-EN", False, "Ești la INFO; materia e la INFO-EN."),
-    (2, "CTI", 1, "INFO-EN", False, "Ești la CTI; materia e la INFO-EN."),
+    (2, "INFO-EN", 1, "INFO", True, None),
+    (2, "CTI", 1, "INFO", False, "Ești la CTI; materia e la INFO."),
     (None, "INFO", 1, "INFO", False, "Grupa ta nu are anul sau specializarea cunoscute."),
     (2, None, 1, "INFO", False, "Grupa ta nu are anul sau specializarea cunoscute."),
 ])
@@ -37,8 +35,10 @@ def test_masterul_nu_tine_tutoriate():
     assert eligibilitate(2, "INFO", 1, "INFO", master=True) == (False, "Studenții de la master nu pot ține tutoriate.")
 
 
-def test_engleza_doar_din_alta_specializare():
-    assert cere_engleza("INFO", "INFO-EN") and not cere_engleza("INFO-EN", "INFO-EN") and not cere_engleza("INFO", "INFO")
+def test_info_en_e_la_comun_cu_info_si_engleza_se_intreaba_la_info_2_3():
+    assert domeniu("INFO-EN") == "INFO" and domeniu("CTI") == "CTI"
+    assert [intreaba_engleza("INFO", a) for a in (1, 2, 3, 4)] == [False, True, True, False]
+    assert not intreaba_engleza("CTI", 2)
 
 
 def test_formularul_arata_doar_materiile_eligibile(client, db, fa_cookie, orar, recrutare):  # noqa: F811
@@ -77,26 +77,40 @@ def test_optionalele_nu_au_tutoriate(client, db, orar, campanie):
 
 @pytest.fixture
 def engleza(client, db, orar, campanie):
-    """Ca `recrutare`, plus o poziție la INFO-EN anul 1 (ProgAlgo, Grupa 151): `pozitii[0]` e cea în engleză."""
+    """Ca `recrutare`, cu o serie INFO-EN în anul 1 care are „AlgorithmProgr” (ProgAlgo, în engleză)."""
     spec = _grupa(db, "INFO-EN", "specializare", specializare="INFO-EN", an_studiu=None)
-    s15 = _grupa(db, "Seria 15", "serie", spec, specializare="INFO-EN")
+    s15 = orar.grupe["Seria 15"] = _grupa(db, "Seria 15", "serie", spec, specializare="INFO-EN")
     orar.grupe["Grupa 151"] = _grupa(db, "Grupa 151", "grupa", s15, specializare="INFO-EN", nr=20)
-    ora(db, orar, "Grupa 151", "ProgAlgo", "Joi", 8, 10)
+    m = orar.materii["AlgorithmProgr"] = Materie(nume="AlgorithmProgr", slug="algorithmprogr")
+    db.add(m)
+    db.flush()
+    ora(db, orar, "Grupa 151", "AlgorithmProgr", "Joi", 8, 10)
     db.commit()
-    en = pozitie(client, campanie, orar, "ProgAlgo", specializare="INFO-EN")
-    ro = pozitie(client, campanie, orar, "ProgAlgo")
+    p = pozitie(client, campanie, orar, "ProgAlgo")
     q = client.post(f"{URL}/campanie/{campanie}/intrebari", json={"tip": "text", "text": "De ce?", "obligatorie": True})
     assert client.post(f"{URL}/campanie/{campanie}/stare", json={"stare": "recrutare_deschisa"}).status_code == 200
-    return {"pozitii": (en["id"], ro["id"]), "q": q.json()["intrebari"][0]["id"], "campanie": campanie}
+    return {"pozitii": (p["id"],), "q": q.json()["intrebari"][0]["id"], "campanie": campanie, "pozitie": p}
 
 
-def test_info_en_cere_bifa_si_certificat(client, db, fa_cookie, orar, engleza):
+def test_materiile_info_en_sunt_la_comun_cu_info_sub_numele_in_romana(client, engleza):
+    materii = client.get(f"{URL}/campanie/{engleza['campanie']}/materii").json()["materii"]
+    assert {m["specializare"] for m in materii} >= {"INFO"} and "INFO-EN" not in {m["specializare"] for m in materii}
+    assert "AlgorithmProgr" not in {m["materie"] for m in materii}
+    assert engleza["pozitie"]["serii"] == ["13", "14", "15"]
+
+
+def test_planificarea_are_grupele_info_en_ca_tinte(client, db, engleza):
+    from app.db.models import CampanieTutoriate
+    from app.tutoriate.date import incarca_instanta
+
+    inst = incarca_instanta(db, db.get(CampanieTutoriate, engleza["campanie"]))
+    assert "Grupa 151" in {g.nume for g in inst.pozitii[0].grupe}
+
+
+def test_engleza_se_intreaba_la_info_2_3_si_da_cere_certificat(client, db, fa_cookie, orar, engleza):
     _student(client, db, fa_cookie, orar, grupa="Grupa 231")
-    assert {(p["specializare"], p["in_engleza"]) for p in client.get(APLICA).json()["pozitii"]} == {
-        ("INFO-EN", True), ("INFO", False)}
+    assert client.get(APLICA).json()["intreaba_engleza"] is True
     corp = _corp(engleza)
-    r = client.post(APLICA, json=corp)
-    assert r.status_code == 422 and "predai în engleză" in r.json()["detail"]
     r = client.post(APLICA, json={**corp, "preda_engleza": True})
     assert r.status_code == 422 and "certificat" in r.json()["detail"]
     assert client.post(CERT, files={"fisier": ("b2.pdf", PDF, "application/pdf")}).status_code == 201
@@ -104,6 +118,12 @@ def test_info_en_cere_bifa_si_certificat(client, db, fa_cookie, orar, engleza):
     assert a.status_code == 200, a.text
     assert a.json()["preda_engleza"] is True and a.json()["certificat"]["nume"] == "b2.pdf"
     assert client.delete(CERT).status_code == 422  # aplicația îl cere
+    assert client.post(APLICA, json=corp).json()["preda_engleza"] is False  # „nu” nu cere nimic
+
+
+def test_engleza_nu_se_intreaba_in_afara_info_2_3(client, db, fa_cookie, orar, recrutare):  # noqa: F811
+    _student(client, db, fa_cookie, orar, grupa="Grupa 101")
+    assert client.get(APLICA).json()["intreaba_engleza"] is False
 
 
 def test_certificatul_accepta_doar_pdf_si_imagini(client, db, fa_cookie, orar, recrutare):  # noqa: F811

@@ -31,7 +31,7 @@ from ..db.models import (
     PozitieTutoriat, User,
 )
 from ..db.vocabular import SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import are_tutoriate, cere_engleza, e_master, eligibilitate, max_tutoriate, serii_text
+from ..domain.tutoriate import are_tutoriate, e_master, eligibilitate, intreaba_engleza, max_tutoriate, serii_text
 from .formular import adauga_intrebari_implicite
 from .orar import MaterieDinOrar, materii_din_orar, perioada_campaniei
 
@@ -150,7 +150,7 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
             eligibil=True, derogare_ceruta=False, creat_la=acum, modificat_la=acum,
             telefon=f"07{r.randint(20, 79)} {r.randint(100, 999)} {r.randint(100, 999)}", email_contact=u.email,
             ore_practica=r.choice((0, 10, 20, 40, 60, 80)), prieteni=json.dumps(prieteni),
-            preda_engleza=any(cere_engleza(g.specializare, p.specializare) for p in lista),
+            preda_engleza=intreaba_engleza(g.specializare, g.an_studiu) and i % 3 == 0,
         )
         db.add(a)
         db.flush()

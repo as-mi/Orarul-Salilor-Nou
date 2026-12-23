@@ -162,8 +162,6 @@ class PozitiePublica(BaseModel):
     eligibil: bool
     #: De ce nu e eligibil („Ești în anul 1; materia e în anul 1.”).
     motiv: str | None
-    #: Se predă în engleză (INFO-EN, pentru un student de la INFO): cere certificat B2+.
-    in_engleza: bool = False
 
 
 class Certificat(BaseModel):
@@ -208,7 +206,7 @@ class AplicatieTrimisa(BaseModel):
     ore_practica: int = Field(ge=0, le=1000)
     #: Emailurile prietenilor cu care ar vrea să țină tutoriatul (cel mult doi).
     prieteni: list[str] = Field(default_factory=list, max_length=2)
-    #: Vrea să țină tutoriat și în engleză; cere un certificat B2+ încărcat înainte.
+    #: „Sunt dispus să țin tutoriatul și în engleză” (INFO, anii 2–3); cere un certificat B2+.
     preda_engleza: bool = False
 
 
@@ -255,6 +253,8 @@ class Formular(BaseModel):
     email_cont: str | None = None
     #: Certificatul de engleză deja încărcat în această campanie.
     certificat: Certificat | None = None
+    #: Formularul întreabă dacă ar ține tutoriatul și în engleză (INFO, anii 2 și 3).
+    intreaba_engleza: bool = False
     intrebari: list[Intrebare]
     pozitii: list[PozitiePublica]
     zile: list[Zi]

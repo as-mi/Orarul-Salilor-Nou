@@ -12,7 +12,8 @@ import json
 from dataclasses import dataclass
 
 from ..db.vocabular import (
-    ANI_CU_TUTORIATE, ANI_CU_TUTORIATE_SPECIALIZARE, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE, TUTORI_IN_ENGLEZA,
+    ANI_CU_TUTORIATE, ANI_CU_TUTORIATE_SPECIALIZARE, INTREBATI_DE_ENGLEZA, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE,
+    SPECIALIZARI_COMUNE,
 )
 
 
@@ -44,14 +45,21 @@ def e_master(nume_grupa: str | None) -> bool:
     return bool(nume_grupa) and nume_grupa.split(maxsplit=1)[0].lower() == "master"
 
 
-def cere_engleza(specializare_user: str | None, specializare_pozitie: str) -> bool:
-    """Tutoriatul se ține în engleză de cineva din altă specializare (INFO → INFO-EN): cere
-    acordul de a preda în engleză și un certificat de nivel B2+."""
-    return specializare_pozitie in TUTORI_IN_ENGLEZA and specializare_user != specializare_pozitie
+def domeniu(specializare: str | None) -> str | None:
+    """Specializarea sub care se țin tutoriatele: INFO-EN e la comun cu INFO."""
+    return SPECIALIZARI_COMUNE.get(specializare, specializare) if specializare else specializare
+
+
+def intreaba_engleza(specializare: str | None, an_studiu: int | None) -> bool:
+    """Formularul îl întreabă dacă ar ține tutoriatul și în engleză (INFO, anii 2 și 3)."""
+    spec, ani = INTREBATI_DE_ENGLEZA
+    return specializare == spec and an_studiu in ani
 
 
 def verifica_pozitia(specializare: str, an_studiu: int, nr_tutoriate: int) -> str | None:
     """Motivul pentru care o poziție nu respectă regulile campaniei, sau None."""
+    if (comun := domeniu(specializare)) != specializare:
+        return f"{specializare} are tutoriatele la comun cu {comun}: deschide poziția la {comun}"
     if not are_tutoriate(an_studiu, specializare):
         ani = ", ".join(map(str, ani_cu_tutoriate(specializare)))
         return f"anul {an_studiu} nu are tutoriate la {specializare} (doar anii {ani})"
@@ -153,19 +161,15 @@ def eligibilitate(
     an_user: int | None, specializare_user: str | None, an_pozitie: int, specializare_pozitie: str,
     *, master: bool = False,
 ) -> tuple[bool, str | None]:
-    """Poate un student ține tutoriatul unei poziții? Da, dacă e la licență, la aceeași
-    specializare și într-un an strict mai mare decât al materiei. Excepție: studenții de la INFO
-    din anii 2 și 3 pot ține și la INFO-EN, în engleză (vezi `cere_engleza`). Altfel, motivul."""
+    """Poate un student ține tutoriatul unei poziții? Da, dacă e la licență, în același domeniu
+    (INFO-EN e la comun cu INFO) și într-un an strict mai mare decât al materiei. Altfel, motivul."""
     if master:
         return False, "Studenții de la master nu pot ține tutoriate."
     if an_user is None or not specializare_user:
         return False, "Grupa ta nu are anul sau specializarea cunoscute."
     if an_user <= an_pozitie:
         return False, f"Ești în anul {an_user}; materia e în anul {an_pozitie}."
-    if specializare_user == specializare_pozitie:
-        return True, None
-    din, ani = TUTORI_IN_ENGLEZA.get(specializare_pozitie, (None, ()))
-    if specializare_user == din and an_user in ani:
+    if domeniu(specializare_user) == domeniu(specializare_pozitie):
         return True, None
     return False, f"Ești la {specializare_user}; materia e la {specializare_pozitie}."
 

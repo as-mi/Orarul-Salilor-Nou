@@ -48,12 +48,12 @@ export function Aplica() {
   if (!data) return <Pagina titlu="Aplică pentru tutoriat"><SeIncarca /></Pagina>
 
   const neCompletate = lipsa(data.intrebari, raspunsuri)
-  const areEngleza = data.pozitii.some((p) => p.in_engleza)
-  const pozitii = data.pozitii.filter((p) => predaEngleza || !p.in_engleza)
+  const pozitii = data.pozitii
   const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
   const faraNotaSauSala = pozitii.filter((p) => ids.includes(p.id) && (!notaValida(alese[p.id].nota) || !alese[p.id].tip_sala))
   const contactLipsa = lipsaContact(contact)
-  const faraCertificat = predaEngleza && !data.certificat
+  const engleza = data.intreaba_engleza && predaEngleza
+  const faraCertificat = engleza && !data.certificat
   const poateTrimite =
     data.deschis && ids.length > 0 && neCompletate.length === 0 && faraNotaSauSala.length === 0 && contactLipsa.length === 0 && !faraCertificat
   const peCertificat = (c: Certificat) => setData({ ...data, certificat: c })
@@ -73,7 +73,7 @@ export function Aplica() {
         email_contact: contact.email.trim(),
         ore_practica: Number(contact.ore),
         prieteni: contact.prieteni.map((p) => p.trim()).filter(Boolean),
-        preda_engleza: predaEngleza,
+        preda_engleza: engleza,
       })
       setData({ ...data, aplicatie: a })
       setMesaj({ ton: 'ok', text: data.aplicatie ? 'Aplicația ta a fost actualizată.' : 'Aplicația ta a fost trimisă. Mulțumim!' })
@@ -124,7 +124,7 @@ export function Aplica() {
           <Sectiune titlu="Date de contact și practică">
             <ContactTutor valoare={contact} onChange={setContact} dezactivat={!data.deschis} />
           </Sectiune>
-          {areEngleza && (
+          {data.intreaba_engleza && (
             <Sectiune titlu="Tutoriate în engleză">
               <Engleza preda={predaEngleza} onPreda={setPredaEngleza} certificat={data.certificat} onCertificat={peCertificat} dezactivat={!data.deschis} />
             </Sectiune>

@@ -13,15 +13,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.interogari import perioada_efectiva
+from ..db.vocabular import MATERII_IN_ROMANA
+from ..domain.tutoriate import domeniu
 from ..db.models import CampanieTutoriate, Grupa, Materie, Ora, OraGrupa, Perioada, User
 
 
 @dataclass(frozen=True)
 class Serie:
     id_grupa: int
+    #: Specializarea tutoriatelor (INFO-EN → INFO: tutoriatele lor sunt la comun).
     specializare: str
     an_studiu: int
     numar: str
+    #: Specializarea din orar (INFO-EN rămâne INFO-EN).
+    din_orar: str = ""
 
 
 @dataclass
@@ -56,7 +61,7 @@ class Ierarhie:
             rez = None
             if g is not None:
                 if (nr := numar_serie(g)) and g.specializare and g.an_studiu:
-                    rez = Serie(g.id_grupa, g.specializare, g.an_studiu, nr)
+                    rez = Serie(g.id_grupa, domeniu(g.specializare), g.an_studiu, nr, g.specializare)
                 elif g.parinte is not None:
                     rez = self.serie(g.parinte)
             self._serie[id_grupa] = rez
@@ -80,7 +85,8 @@ class Ierarhie:
 def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
     """Materiile din orarul semestrului campaniei, pe specializare și an, cu seriile care le au.
     Orele fără serie (masterul, pachetele nelegate) nu intră, iar opționalele (materiile ale căror
-    ore țin toate de un pachet opțional) nu au tutoriate."""
+    ore țin toate de un pachet opțional) nu au tutoriate. Materiile de la INFO-EN intră la INFO,
+    sub numele în română (`MATERII_IN_ROMANA`), cu seriile INFO-EN printre seriile țintă."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
@@ -90,6 +96,7 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
         select(OraGrupa.id_ora, OraGrupa.id_grupa).join(Ora, Ora.id_ora == OraGrupa.id_ora).where(Ora.id_perioada == p.id_perioada)
     ):
         legaturi[id_ora].append(id_grupa)
+    dupa_nume = {nume: id_m for id_m, nume in db.execute(select(Materie.id_materie, Materie.nume))}
     gasite: dict[tuple[int, str, int], MaterieDinOrar] = {}
     obligatorii: set[tuple[int, str, int]] = set()
     randuri = db.execute(
@@ -104,8 +111,13 @@ def materii_din_orar(db: Session, c: CampanieTutoriate) -> list[MaterieDinOrar]:
             s = ier.serie(gid)
             if s is None:
                 continue
-            cheie = (id_materie, s.specializare, s.an_studiu)
-            m = gasite.setdefault(cheie, MaterieDinOrar(id_materie, nume, s.specializare, s.an_studiu))
+            id_m, nume_m = id_materie, nume
+            if s.din_orar != s.specializare:  # INFO-EN: materia corespunzătoare de la INFO
+                nume_m = MATERII_IN_ROMANA.get(nume, nume)
+                id_m = dupa_nume.get(nume_m, id_materie)
+                nume_m = nume_m if id_m != id_materie or nume_m == nume else nume
+            cheie = (id_m, s.specializare, s.an_studiu)
+            m = gasite.setdefault(cheie, MaterieDinOrar(id_m, nume_m, s.specializare, s.an_studiu))
             m.serii.add(s.numar)
             if not optional:
                 obligatorii.add(cheie)

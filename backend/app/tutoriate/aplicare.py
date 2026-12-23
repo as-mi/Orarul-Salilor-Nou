@@ -20,7 +20,7 @@ from ..db.models import (
     PozitieTutoriat, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
-from ..domain.tutoriate import accepta_aplicatii, cere_engleza, e_master, eligibilitate, prieteni_din_json
+from ..domain.tutoriate import accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json
 from . import schema as s
 from .campanie import descrie_campanie
 from .certificat import certificatul, descrie
@@ -120,7 +120,7 @@ def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDi
 
 def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[s.PozitiePublica]:
     """Pozițiile campaniei la care contul poate ține tutoriat (vezi `eligibilitate_pozitie`):
-    anii strict mai mici, aceeași specializare, plus INFO-EN (în engleză) pentru INFO anii 2–3."""
+    anii strict mai mici, în domeniul lui (INFO-EN e la comun cu INFO)."""
     randuri = db.execute(
         select(PozitieTutoriat, Materie.nume).join(Materie, Materie.id_materie == PozitieTutoriat.id_materie)
         .where(PozitieTutoriat.id_campanie == c.id_campanie)
@@ -131,7 +131,7 @@ def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[
         eligibil, motiv = eligibilitate_pozitie(g, p)
         if eligibil:
             rez.append(s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
-                                        eligibil=True, motiv=None, in_engleza=cere_engleza(g.specializare, p.specializare)))
+                                        eligibil=True, motiv=None))
     return rez
 
 
@@ -170,6 +170,7 @@ def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
         campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv,
         grupa=g.nume if g else None, email_cont=u.email if u else None,
         certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
+        intreaba_engleza=bool(g) and intreaba_engleza(g.specializare, g.an_studiu),
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii_publice(db, c, g) if c else [],
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
@@ -219,7 +220,7 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     alese = {m.id_pozitie: m for m in body.materii}
     if not alese or any(i not in pozitii for i in alese):
         raise HTTPException(422, "alege cel puțin o materie dintre pozițiile deschise")
-    verifica_engleza(db, c, u, g, [pozitii[i] for i in alese], body.preda_engleza)
+    verifica_engleza(db, c, u, g, body.preda_engleza)
     sloturi = {(d.zi, d.slot): d.stare for d in body.disponibilitate}
     if any(slot not in SLOTURI_TUTORIAT for _, slot in sloturi):
         raise HTTPException(422, "disponibilitatea conține un slot necunoscut")
@@ -241,14 +242,11 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     return descrie_aplicatia_mea(db, a)
 
 
-def verifica_engleza(
-    db: Session, c: CampanieTutoriate, u: User, g: Grupa, alese: list[PozitieTutoriat], preda_engleza: bool,
-) -> None:
-    """Tutoriatele în engleză (INFO-EN, ținute de cineva de la INFO) cer bifa „vreau să predau
-    în engleză” și certificatul B2+ încărcat; bifa singură cere și ea certificatul."""
-    in_engleza = [p for p in alese if cere_engleza(g.specializare, p.specializare)]
-    if in_engleza and not preda_engleza:
-        raise HTTPException(422, "materiile de la INFO-EN se țin în engleză: bifează că vrei să predai în engleză")
+def verifica_engleza(db: Session, c: CampanieTutoriate, u: User, g: Grupa, preda_engleza: bool) -> None:
+    """„Sunt dispus să țin tutoriatul și în engleză” se întreabă doar la INFO, anii 2 și 3, iar
+    „da” cere certificatul B2+ încărcat."""
+    if preda_engleza and not intreaba_engleza(g.specializare, g.an_studiu):
+        raise HTTPException(422, "doar studenții de la Informatică din anii 2 și 3 pot ține tutoriatul și în engleză")
     if preda_engleza and certificatul(db, c.id_campanie, u.id) is None:
         raise HTTPException(422, "pentru tutoriatele în engleză încarcă un certificat de limbă engleză, nivel cel puțin B2")
 

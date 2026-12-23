@@ -1,7 +1,7 @@
 """Certificatul de limbă engleză (nivel cel puțin B2) al unui aplicant: `/api/tutoriate/aplica/certificat`.
 
-Îl cer tutoriatele în engleză ținute de studenți din altă specializare (INFO → INFO-EN, vezi
-`domain/tutoriate.py::cere_engleza`). Se încarcă înainte de trimiterea aplicației, câte unul pe
+Îl cere răspunsul „da” la „sunt dispus să țin tutoriatul și în engleză” (INFO, anii 2–3, vezi
+`domain/tutoriate.py::intreaba_engleza`). Se încarcă înainte de trimiterea aplicației, câte unul pe
 cont și campanie; responsabilii îl descarcă din detaliul aplicației. Fișierul stă în baza de
 date (ca bannerele calendarului), deci nu ajunge niciodată pe disc sau servit ca pagină."""
 from __future__ import annotations

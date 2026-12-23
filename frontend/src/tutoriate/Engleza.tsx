@@ -3,9 +3,9 @@ import { api } from '../lib/http'
 import { Mesaj } from '../components/ui'
 import { URL_PUBLIC, type Certificat } from './api'
 
-/* Tutoriatele în engleză (INFO-EN, pentru studenții de la INFO din anii 2–3): bifa „vreau să
-   predau și în engleză” și certificatul de limbă engleză, nivel cel puțin B2 (PDF, JPEG sau PNG,
-   cel mult 5 MB). Certificatul se încarcă imediat; aplicația îl cere la trimitere. */
+/* Pentru studenții de la INFO din anii 2–3 (INFO-EN are tutoriatele la comun cu INFO):
+   „Sunt dispus să țin tutoriatul și în engleză”; „da” cere certificatul de limbă engleză, nivel
+   cel puțin B2 (PDF, JPEG sau PNG, cel mult 5 MB), încărcat imediat și cerut la trimitere. */
 
 const bifa = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
 const MARIME_MAX = 5 * 1024 * 1024
@@ -50,8 +50,8 @@ export function Engleza({
       <label className="flex min-h-9 items-start gap-2 text-sm text-ink">
         <input type="checkbox" className={bifa} disabled={dezactivat} checked={preda} onChange={(e) => onPreda(e.target.checked)} />
         <span>
-          Vreau să țin tutoriat și în engleză, la INFO-EN
-          <span className="block text-xs text-ink-muted">Materiile de la INFO-EN apar mai jos doar dacă bifezi.</span>
+          Sunt dispus să țin tutoriatul și în engleză
+          <span className="block text-xs text-ink-muted">Studenții de la Informatică în engleză vin la aceleași tutoriate. Dacă bifezi, încarcă un certificat de nivel cel puțin B2.</span>
         </span>
       </label>
       {preda && (

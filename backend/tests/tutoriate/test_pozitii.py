@@ -77,4 +77,4 @@ def test_tutoriate_doar_la_anii_1_2_si_la_cti_si_3():
     assert "anul 3 nu are tutoriate la INFO" in verifica_pozitia("INFO", 3, 1)
     assert verifica_pozitia("CTI", 3, 1) is None and "anul 4" in verifica_pozitia("CTI", 4, 1)
     assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)
-    assert verifica_pozitia("INFO-EN", 1, 2) is None and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)
+    assert "la comun cu INFO" in verifica_pozitia("INFO-EN", 1, 1) and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)
