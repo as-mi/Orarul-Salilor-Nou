@@ -3,7 +3,9 @@ import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { ChevronIcon, LockIcon, TrashIcon } from '../../components/icons'
 import { IntrebariFormular } from '../../tutoriate/IntrebariFormular'
-import { URL_ADMIN, type Intrebare, type IntrebareNoua, type Intrebari, type Raspunsuri, type TipIntrebare } from '../../tutoriate/api'
+import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
+import { URL_ADMIN, type Intrebare, type IntrebareNoua, type Intrebari, type Raspunsuri, type SlotDisponibilitate, type TipIntrebare } from '../../tutoriate/api'
+import { SLOTURI, ZILE } from './GrilaPlanificare'
 
 /* Form Builder: întrebările formularului de înscriere a tutorilor. Întrebările de sistem
    (materiile și disponibilitatea) sunt puse de pagină și nu se pot schimba de aici. */
@@ -70,6 +72,7 @@ export function Formular({ cid }: { cid: number }) {
   const [editata, setEditata] = useState<number | 'noua' | null>(null)
   const [previzualizare, setPrevizualizare] = useState(false)
   const [raspunsuri, setRaspunsuri] = useState<Raspunsuri>({})
+  const [sloturi, setSloturi] = useState<SlotDisponibilitate[]>([])
   const [greseala, setGreseala] = useState<string | null>(null)
 
   const trimite = async (cerere: Promise<Intrebari>) => {
@@ -117,11 +120,16 @@ export function Formular({ cid }: { cid: number }) {
             <div className="max-w-2xl space-y-5">
               <p className="text-sm text-ink-muted">Așa vede formularul un student (răspunsurile de aici nu se salvează).</p>
               <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} />
-              {SISTEM.map((x) => (
-                <div key={x.text} className="bg-canvas px-3 py-2 text-sm text-ink-muted">
-                  <span className="font-semibold text-ink">{x.text}</span> · {x.despre}
-                </div>
-              ))}
+              <div className="bg-canvas px-3 py-2 text-sm text-ink-muted">
+                <span className="font-semibold text-ink">{SISTEM[0].text}</span> · {SISTEM[0].despre}
+              </div>
+              <div className="space-y-2">
+                <div className="text-sm font-semibold text-ink">{SISTEM[1].text}</div>
+                <p className="text-sm text-ink-muted">
+                  Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
+                </p>
+                <GrilaDisponibilitate zile={ZILE} sloturi={SLOTURI} valoare={sloturi} onChange={setSloturi} />
+              </div>
             </div>
           ) : (
             <ol className="space-y-2">
@@ -135,20 +143,22 @@ export function Formular({ cid }: { cid: number }) {
                     />
                   </li>
                 ) : (
-                  <li key={q.id} className="flex flex-wrap items-center gap-2 bg-surface-2 px-3 py-2">
-                    <span className="w-6 font-mono text-base text-ink-muted">{i + 1}.</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm text-ink">
-                        {q.text}
-                        {q.obligatorie && <span className="text-gold"> *</span>}
-                      </span>
-                      <span className="block text-xs text-ink-muted">
-                        {TIPURI[q.tip]}
-                        {q.optiuni.length > 0 && ` · ${q.optiuni.join(', ')}`}
+                  <li key={q.id} className="flex flex-col gap-1 bg-surface-2 px-3 py-2 sm:flex-row sm:items-center sm:gap-2">
+                    <span className="flex min-w-0 flex-1 items-start gap-2">
+                      <span className="w-6 shrink-0 font-mono text-base text-ink-muted">{i + 1}.</span>
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="block text-sm text-ink">
+                          {q.text}
+                          {q.obligatorie && <span className="text-gold"> *</span>}
+                        </span>
+                        <span className="block text-xs text-ink-muted">
+                          {TIPURI[q.tip]}
+                          {q.optiuni.length > 0 && ` · ${q.optiuni.join(', ')}`}
+                        </span>
                       </span>
                     </span>
                     {data.editabil && (
-                      <span className="flex items-center">
+                      <span className="flex shrink-0 items-center justify-end">
                         <button type="button" disabled={i === 0} onClick={() => muta(i, -1)} aria-label={`Mută „${q.text}” mai sus`} className="flex h-11 w-11 items-center justify-center text-ink-muted hover:text-gold disabled:opacity-30">
                           <ChevronIcon className="h-3 w-3 -rotate-90" />
                         </button>
