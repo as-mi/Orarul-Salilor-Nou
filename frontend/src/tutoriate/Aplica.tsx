@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../lib/http'
 import { linkRuta } from '../lib/ruta'
-import { Buton, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
+import { Buton, Camp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
 import { GrilaDisponibilitate } from './GrilaDisponibilitate'
 import { IntrebariFormular, lipsa } from './IntrebariFormular'
 import { ContactTutor, lipsaContact, type Contact } from './ContactTutor'
-import { Materii, notaValida, type Alese } from './Materii'
+import { MESAJ_NOTA, Materii, completa, notaValida, type Alese } from './Materii'
 import { Engleza } from './Engleza'
 import { STARI_APLICATIE, URL_PUBLIC, type AplicatieMea, type Certificat, type Formular, type Raspunsuri, type SlotDisponibilitate } from './api'
 
-/* /tutoriate/aplica: înscrierea ca tutore. Cere cont și grupă salvată în „Orarul meu”; cât
-   recrutarea e deschisă, aplicația se poate modifica (o nouă trimitere o actualizează). */
+/* /tutoriate/aplica: înscrierea ca tutore. Cere cont și grupa (propusă cea din „Orarul meu”);
+   materiile eligibile și orele ocupate țin de grupa aleasă. Cât recrutarea e deschisă,
+   aplicația se poate modifica (o nouă trimitere o actualizează). */
 
 export function Aplica() {
-  const { data, setData, eroare } = useApi<Formular>(`${URL_PUBLIC}/aplica`)
+  const [idGrupa, setIdGrupa] = useState<number | null>(null)
+  const { data, setData, eroare } = useApi<Formular>(`${URL_PUBLIC}/aplica${idGrupa ? `?id_grupa=${idGrupa}` : ''}`)
+  const incarcat = useRef(false)
   const [raspunsuri, setRaspunsuri] = useState<Raspunsuri>({})
   const [alese, setAlese] = useState<Alese>({})
   const [sloturi, setSloturi] = useState<SlotDisponibilitate[]>([])
@@ -23,7 +26,11 @@ export function Aplica() {
   const [trimite, setTrimite] = useState(false)
 
   useEffect(() => {
-    const a = data?.aplicatie
+    // o singură dată: schimbarea grupei reîncarcă formularul, dar nu șterge ce ai completat
+    if (!data || incarcat.current) return
+    incarcat.current = true
+    if (data.id_grupa) setIdGrupa(data.id_grupa)
+    const a = data.aplicatie
     if (!a) {
       if (data?.email_cont) setContact((c) => (c.email ? c : { ...c, email: data.email_cont ?? '' }))
       return
@@ -31,7 +38,7 @@ export function Aplica() {
     setRaspunsuri(a.raspunsuri)
     setAlese(
       Object.fromEntries(
-        a.materii.map((m) => [m.id_pozitie, { nota: m.nota_obtinuta?.toString() ?? '', tip_sala: m.tip_sala ?? '' }]),
+        a.materii.map((m) => [m.id_pozitie, { nota: m.nota_obtinuta?.toString() ?? '', tip_sala: m.tip_sala ?? '', profesor: m.profesor ?? '' }]),
       ),
     )
     setSloturi(a.disponibilitate)
@@ -42,7 +49,7 @@ export function Aplica() {
       ore: a.ore_practica?.toString() ?? '',
       prieteni: [a.prieteni[0] ?? '', a.prieteni[1] ?? ''],
     })
-  }, [data?.aplicatie, data?.email_cont])
+  }, [data])
 
   if (eroare) return <Pagina titlu="Aplică pentru tutoriat"><Mesaj ton="eroare">{eroare}</Mesaj></Pagina>
   if (!data) return <Pagina titlu="Aplică pentru tutoriat"><SeIncarca /></Pagina>
@@ -50,12 +57,13 @@ export function Aplica() {
   const neCompletate = lipsa(data.intrebari, raspunsuri)
   const pozitii = data.pozitii
   const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
-  const faraNotaSauSala = pozitii.filter((p) => ids.includes(p.id) && (!notaValida(alese[p.id].nota) || !alese[p.id].tip_sala))
+  const noteGresite = pozitii.filter((p) => ids.includes(p.id) && alese[p.id].nota !== '' && !notaValida(alese[p.id].nota))
+  const incomplete = pozitii.filter((p) => ids.includes(p.id) && !completa(alese[p.id]))
   const contactLipsa = lipsaContact(contact)
   const engleza = data.intreaba_engleza && predaEngleza
   const faraCertificat = engleza && !data.certificat
   const poateTrimite =
-    data.deschis && ids.length > 0 && neCompletate.length === 0 && faraNotaSauSala.length === 0 && contactLipsa.length === 0 && !faraCertificat
+    data.deschis && !data.motiv_grupa && ids.length > 0 && neCompletate.length === 0 && incomplete.length === 0 && contactLipsa.length === 0 && !faraCertificat
   const peCertificat = (c: Certificat) => setData({ ...data, certificat: c })
 
   const trimiteAplicatia = async () => {
@@ -67,7 +75,9 @@ export function Aplica() {
           id_pozitie: id,
           nota: Number(alese[id].nota),
           tip_sala: alese[id].tip_sala,
+          profesor: alese[id].profesor.trim(),
         })),
+        id_grupa: data.id_grupa,
         disponibilitate: sloturi,
         telefon: contact.telefon.trim(),
         email_contact: contact.email.trim(),
@@ -101,11 +111,6 @@ export function Aplica() {
               Conectează-te
             </a>
           )}
-          {data.motiv?.includes('Orarul meu') && (
-            <a href={linkRuta('orarul-meu')} className="font-semibold text-accent underline">
-              Deschide „Orarul meu”
-            </a>
-          )}
         </Mesaj>
       )}
       {data.aplicatie && (
@@ -116,6 +121,27 @@ export function Aplica() {
       )}
       {data.campanie && (data.deschis || data.aplicatie) && (
         <>
+          <Sectiune titlu="Grupa ta">
+            <div className="max-w-xs">
+              <Camp eticheta="Grupa" ajutor="Materiile la care poți ține tutoriat și orele tale ocupate țin de grupa aleasă.">
+                <select
+                  className={INPUT}
+                  required
+                  disabled={!data.deschis}
+                  value={data.id_grupa ?? ''}
+                  onChange={(e) => setIdGrupa(Number(e.target.value) || null)}
+                >
+                  <option value="">alege…</option>
+                  {data.grupe.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.nume}
+                    </option>
+                  ))}
+                </select>
+              </Camp>
+            </div>
+            {data.motiv_grupa && <p className="mt-2 text-sm text-ink-muted">{data.motiv_grupa}</p>}
+          </Sectiune>
           {data.intrebari.length > 0 && (
             <Sectiune titlu="Despre tine">
               <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} dezactivat={!data.deschis} />
@@ -144,8 +170,15 @@ export function Aplica() {
                 <p className="text-sm text-ink-muted">Completează: {neCompletate.map((q) => `„${q.text}”`).join(', ')}.</p>
               )}
               {ids.length === 0 && <p className="text-sm text-ink-muted">Alege cel puțin o materie.</p>}
-              {faraNotaSauSala.length > 0 && (
-                <p className="text-sm text-ink-muted">Scrie nota (1–10) și alege sala pentru {faraNotaSauSala.map((p) => p.materie).join(', ')}.</p>
+              {noteGresite.length > 0 && (
+                <p className="text-sm text-coral">
+                  {MESAJ_NOTA} Verifică nota la {noteGresite.map((p) => p.materie).join(', ')}.
+                </p>
+              )}
+              {incomplete.length > noteGresite.length && (
+                <p className="text-sm text-ink-muted">
+                  Completează nota, sala și profesorul pentru {incomplete.filter((p) => !noteGresite.includes(p)).map((p) => p.materie).join(', ')}.
+                </p>
               )}
               {contactLipsa.length > 0 && <p className="text-sm text-ink-muted">Completează corect: {contactLipsa.join(', ')}.</p>}
               {faraCertificat && <p className="text-sm text-ink-muted">Încarcă certificatul de engleză (nivel cel puțin B2).</p>}

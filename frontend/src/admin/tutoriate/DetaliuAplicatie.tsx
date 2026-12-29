@@ -29,7 +29,7 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
         <Insigna ton={m.eligibil || m.fortat ? 'ok' : 'avertisment'}>{m.eligibil ? 'eligibil' : m.fortat ? 'eligibil (forțat)' : 'neeligibil'}</Insigna>
         {m.stare_derogare && <Insigna ton={m.stare_derogare === 'aprobata' ? 'ok' : m.stare_derogare === 'respinsa' ? 'eroare' : 'avertisment'}>{STARI_DEROGARE[m.stare_derogare]}</Insigna>}
         <span className="text-xs text-ink-muted">
-          nota {m.nota_obtinuta ?? '—'} · {m.tip_sala ? TIPURI_SALA[m.tip_sala].toLowerCase() : 'sală nespecificată'}
+          nota {m.nota_obtinuta ?? '—'}{m.profesor ? ` (la ${m.profesor})` : ''} · {m.tip_sala ? TIPURI_SALA[m.tip_sala].toLowerCase() : 'sală nespecificată'}
         </span>
         {a.stare === 'acceptat' && (
           <label className={`ml-auto flex min-h-11 items-center gap-2 ${alocabil(m) ? '' : 'opacity-50'}`}>

@@ -60,7 +60,8 @@ def test_masterandul_nu_poate_aplica(client, db, fa_cookie, orar, recrutare):  #
     db.commit()
     _student(client, db, fa_cookie, orar, grupa="Master 512")
     f = client.get(APLICA).json()
-    assert (f["deschis"], f["motiv"]) == (False, "Studenții de la master nu pot ține tutoriate.")
+    assert f["motiv_grupa"] == "Studenții de la master nu pot ține tutoriate." and f["pozitii"] == []
+    assert "Master 512 (NLP)" not in {g["nume"] for g in f["grupe"]}
     assert client.post(APLICA, json=_corp(recrutare)).status_code == 422
 
 

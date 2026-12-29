@@ -33,7 +33,8 @@ def _student(client, db, fa_cookie, orar, grupa: str | None = "Grupa 231", sub="
 
 def _corp(r, **v):
     """O aplicație completă; fiecare materie primește nota și sala, dacă testul nu le dă."""
-    materii = [{"nota": 9, "tip_sala": "seminar", **m} for m in v.pop("materii", [{"id_pozitie": r["pozitii"][0]}])]
+    materii = [{"nota": 9, "tip_sala": "seminar", "profesor": "Popescu M", **m}
+               for m in v.pop("materii", [{"id_pozitie": r["pozitii"][0]}])]
     return {"raspunsuri": {str(r["q"]): "Îmi place să explic."}, "materii": materii,
             "disponibilitate": [{"zi": "Luni", "slot": 8, "stare": "nu_pot"}],
             "telefon": "0722 123 456", "email_contact": "tutor@exemplu.ro", "ore_practica": 20, **v}
@@ -46,10 +47,10 @@ def test_fara_cont_formularul_e_inchis_si_nu_se_poate_trimite(client, recrutare)
     assert client.post(APLICA, json=_corp(recrutare)).status_code == 401
 
 
-def test_fara_grupa_formularul_nu_se_poate_trimite(client, db, fa_cookie, orar, recrutare):
+def test_fara_grupa_formularul_cere_grupa(client, db, fa_cookie, orar, recrutare):
     _student(client, db, fa_cookie, orar, grupa=None)
     f = client.get(APLICA).json()
-    assert f["deschis"] is False and "Orarul meu" in f["motiv"]
+    assert f["deschis"] and f["motiv_grupa"] == "Alege-ți grupa." and f["pozitii"] == [] and f["grupe"]
     assert client.post(APLICA, json=_corp(recrutare)).status_code == 422
 
 
@@ -129,3 +130,30 @@ def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar,
     del corp["telefon"]
     assert client.post(APLICA, json=corp).status_code == 422
     assert client.post(APLICA, json=_corp(recrutare, prieteni=["nu un email"])).status_code == 422
+
+
+def test_grupa_se_alege_in_formular_si_conteaza_la_eligibilitate(client, db, fa_cookie, orar, recrutare):
+    _student(client, db, fa_cookie, orar, grupa="Grupa 131")  # în „Orarul meu”: anul 1, nimic eligibil
+    assert client.get(APLICA).json()["pozitii"] == []
+    g231 = orar.grupe["Grupa 231"].id_grupa
+    f = client.get(APLICA, params={"id_grupa": g231}).json()
+    assert f["id_grupa"] == g231 and {p["materie"] for p in f["pozitii"]} == {"ProgAlgo", "Analiza"}
+    a = client.post(APLICA, json={**_corp(recrutare), "id_grupa": g231})
+    assert a.status_code == 200, a.text
+    assert db.get(AplicatieTutoriat, a.json()["id"]).id_grupa == g231
+    assert client.get(APLICA).json()["id_grupa"] == g231  # aplicația trimisă păstrează grupa aleasă
+
+
+def test_profesorul_e_cerut_si_propus_din_orar(client, db, fa_cookie, orar, recrutare):
+    _student(client, db, fa_cookie, orar)
+    corp = _corp(recrutare)
+    corp["materii"][0].pop("profesor")
+    assert client.post(APLICA, json=corp).status_code == 422
+    a = client.post(APLICA, json=_corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "profesor": "  Ionescu   A "}]))
+    assert a.json()["materii"][0]["profesor"] == "Ionescu A"
+
+
+def test_nota_in_afara_intervalului_are_mesaj_clar(client, db, fa_cookie, orar, recrutare):
+    _student(client, db, fa_cookie, orar)
+    r = client.post(APLICA, json=_corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "nota": 11}]))
+    assert r.status_code == 422 and "nota trebuie să fie între 1 și 10" in r.text

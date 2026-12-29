@@ -5,13 +5,16 @@ import { TIPURI_SALA, type PozitiePublica, type TipSala } from './api'
    sala de care are nevoie tutoriatul. Apar doar materiile la care studentul poate ține tutoriat
    (anii mai mici, în domeniul lui; INFO-EN e la comun cu INFO). */
 
-export type MaterieAleasa = { nota: string; tip_sala: TipSala | '' }
+export type MaterieAleasa = { nota: string; tip_sala: TipSala | ''; profesor: string }
 export type Alese = Record<number, MaterieAleasa>
 
-export const NOUA: MaterieAleasa = { nota: '', tip_sala: '' }
+export const NOUA: MaterieAleasa = { nota: '', tip_sala: '', profesor: '' }
 
 /* Nota e validă între 1 și 10 (cu zecimale). */
 export const notaValida = (n: string) => n.trim() !== '' && Number(n) >= 1 && Number(n) <= 10
+export const MESAJ_NOTA = 'Nota trebuie să fie un număr între 1 și 10.'
+/* O materie aleasă e completă: notă între 1 și 10, sala și profesorul. */
+export const completa = (m: MaterieAleasa) => notaValida(m.nota) && m.tip_sala !== '' && m.profesor.trim().length >= 2
 
 const bifa = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
 
@@ -63,9 +66,33 @@ export function Materii({
                       disabled={dezactivat}
                       value={alese[p.id].nota}
                       aria-invalid={alese[p.id].nota !== '' && !notaValida(alese[p.id].nota)}
+                      aria-describedby={`nota-${p.id}`}
                       onChange={(e) => schimba(p.id, { nota: e.target.value })}
                     />
                   </Camp>
+                  {alese[p.id].nota !== '' && !notaValida(alese[p.id].nota) && (
+                    <p id={`nota-${p.id}`} className="mt-1 text-xs text-coral">
+                      {MESAJ_NOTA}
+                    </p>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 basis-56">
+                  <Camp eticheta="Profesorul la care ai luat nota">
+                    <input
+                      required
+                      className={INPUT}
+                      maxLength={120}
+                      list={`profesori-${p.id}`}
+                      disabled={dezactivat}
+                      value={alese[p.id].profesor}
+                      onChange={(e) => schimba(p.id, { profesor: e.target.value })}
+                    />
+                  </Camp>
+                  <datalist id={`profesori-${p.id}`}>
+                    {p.profesori.map((n) => (
+                      <option key={n} value={n} />
+                    ))}
+                  </datalist>
                 </div>
                 <div className="w-52">
                   <Camp eticheta="Sala de care ai nevoie">

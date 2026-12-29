@@ -123,6 +123,9 @@ class AplicatieTutoriat(Base):
     id_user: Mapped[int] = mapped_column(
         "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: Grupa aleasă în formular (de ea țin eligibilitatea, seria și orele ocupate ale tutorelui);
+    #: NULL la aplicațiile vechi, care folosesc grupa din „Orarul meu”.
+    id_grupa: Mapped[int | None] = mapped_column("ID_GRUPA", Integer, ForeignKey("GRUPA.ID_GRUPA", ondelete="SET NULL"))
     #: Răspunsurile la întrebările formularului: JSON {id_intrebare: text | [opțiuni]}.
     raspunsuri: Mapped[str] = mapped_column("RASPUNSURI", Text, nullable=False, default="{}", server_default="{}")
     stare: Mapped[str] = mapped_column(
@@ -197,6 +200,8 @@ class AplicatieMaterie(Base):
     nota_obtinuta: Mapped[float | None] = mapped_column("NOTA_OBTINUTA", Numeric(4, 2, asdecimal=False))
     #: Sala de care are nevoie tutorele pentru această materie.
     tip_sala: Mapped[str | None] = mapped_column("TIP_SALA", String(10))
+    #: Profesorul la care a obținut nota.
+    profesor: Mapped[str | None] = mapped_column("PROFESOR", String(120))
 
 
 class AplicatieDisponibilitate(Base):

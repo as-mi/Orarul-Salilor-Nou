@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 StareCampanie = Literal["draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata"]
 TipIntrebare = Literal["text", "single", "multi"]
@@ -162,6 +162,13 @@ class PozitiePublica(BaseModel):
     eligibil: bool
     #: De ce nu e eligibil („Ești în anul 1; materia e în anul 1.”).
     motiv: str | None
+    #: Profesorii care predau materia în orar (sugestii pentru „profesorul la care ai luat nota”).
+    profesori: list[str] = Field(default_factory=list)
+
+
+class GrupaOptiune(BaseModel):
+    id: int
+    nume: str
 
 
 class Certificat(BaseModel):
@@ -187,12 +194,27 @@ RE_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 class MaterieAleasa(BaseModel):
     id_pozitie: int
-    #: Nota obținută la materie.
-    nota: float = Field(ge=1, le=10)
+    #: Nota obținută la materie, între 1 și 10.
+    nota: float
     #: Sala de care are nevoie pentru tutoriatul acestei materii.
     tip_sala: TipSala
-    #: Obligatorie pentru o materie neeligibilă: cererea de derogare.
-    justificare_derogare: str | None = Field(default=None, max_length=TEXT_LUNG)
+    #: Profesorul la care a obținut nota.
+    profesor: str = Field(min_length=2, max_length=120)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota_intre_1_si_10(cls, v: float) -> float:
+        if not 1 <= v <= 10:
+            raise ValueError(f"nota trebuie să fie între 1 și 10 (ai scris {v:g})")
+        return v
+
+    @field_validator("profesor")
+    @classmethod
+    def _profesor(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("scrie numele profesorului la care ai obținut nota")
+        return v
 
 
 class AplicatieTrimisa(BaseModel):
@@ -208,6 +230,8 @@ class AplicatieTrimisa(BaseModel):
     prieteni: list[str] = Field(default_factory=list, max_length=2)
     #: „Sunt dispus să țin tutoriatul și în engleză” (INFO, anii 2–3); cere un certificat B2+.
     preda_engleza: bool = False
+    #: Grupa în care e studentul (din anul campaniei); lipsă = cea din „Orarul meu”.
+    id_grupa: int | None = None
 
 
 class MaterieAplicatie(BaseModel):
@@ -220,6 +244,7 @@ class MaterieAplicatie(BaseModel):
     alocat: bool
     nota_obtinuta: float | None = None
     tip_sala: TipSala | None = None
+    profesor: str | None = None
 
 
 class ContactTutor(BaseModel):
@@ -246,8 +271,10 @@ class Formular(BaseModel):
     campanie: Campanie | None
     #: Recrutarea e deschisă și contul are grupă: formularul se poate trimite.
     deschis: bool
-    #: De ce nu se poate trimite (fără campanie, recrutare închisă, fără grupă).
+    #: De ce nu se poate trimite (fără campanie, recrutare închisă, neconectat).
     motiv: str | None
+    #: Ce nu e în regulă cu grupa aleasă („Alege-ți grupa.”, „… master …”); None = poate aplica.
+    motiv_grupa: str | None = None
     grupa: str | None
     #: Emailul contului, propus ca email de contact.
     email_cont: str | None = None
@@ -255,6 +282,9 @@ class Formular(BaseModel):
     certificat: Certificat | None = None
     #: Formularul întreabă dacă ar ține tutoriatul și în engleză (INFO, anii 2 și 3).
     intreaba_engleza: bool = False
+    #: Grupele din care se poate alege (licență, anul campaniei) și cea aleasă.
+    grupe: list[GrupaOptiune] = Field(default_factory=list)
+    id_grupa: int | None = None
     intrebari: list[Intrebare]
     pozitii: list[PozitiePublica]
     zile: list[Zi]

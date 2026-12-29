@@ -37,7 +37,8 @@ def _rezumat(db: Session, a: AplicatieTutoriat, u: User, g: Grupa | None) -> dic
 
 def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
     u = db.get(User, a.id_user)
-    g = db.get(Grupa, u.id_grupa) if u and u.id_grupa else None
+    id_grupa = a.id_grupa or (u.id_grupa if u else None)
+    g = db.get(Grupa, id_grupa) if id_grupa else None
     primite = raspunsuri(a)
     afisate = [
         s.RaspunsAfisat(intrebare=q.text, raspuns=primite[str(q.id_intrebare)])
@@ -69,7 +70,7 @@ def aplicatiile(
     cerere = (
         select(AplicatieTutoriat, User, Grupa)
         .join(User, User.id == AplicatieTutoriat.id_user)
-        .outerjoin(Grupa, Grupa.id_grupa == User.id_grupa)
+        .outerjoin(Grupa, Grupa.id_grupa == func.coalesce(AplicatieTutoriat.id_grupa, User.id_grupa))
         .where(AplicatieTutoriat.id_campanie == c.id_campanie)
     )
     if pozitie is not None:

@@ -85,10 +85,14 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
         nu_pot, nu_prefer = set(), set()
         for d in db.scalars(select(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == id_ap)):
             (nu_pot if d.stare == "nu_pot" else nu_prefer).add((d.zi, d.slot))
-        serie = ier.serie(u.id_grupa) if u.id_grupa else None
-        # orele obligatorii ale tutorelui: „Orarul meu” al lui, ca în aplicație
+        id_grupa = a.id_grupa or u.id_grupa
+        serie = ier.serie(id_grupa) if id_grupa else None
+        # orele obligatorii ale tutorelui: „Orarul meu” al lui, ca în aplicație; dacă a ales în
+        # formular altă grupă decât cea din „Orarul meu”, orarul acelei grupe
+        alta = a.id_grupa is not None and a.id_grupa != u.id_grupa and a.id_grupa in ier.grupe
+        ore = (orarul_grupei(db, p, ier.grupe[a.id_grupa]) if alta else orarul_contului(db, p, u)) if p else []
         tutori[id_user] = Tutor(id_user, f"{u.nume} ({serie.numar})" if serie else u.nume, frozenset(nu_pot),
-                                frozenset(nu_prefer), _sloturi(orarul_contului(db, p, u)) if p else frozenset(),
+                                frozenset(nu_prefer), _sloturi(ore) if p else frozenset(),
                                 serie=cheie_serie(serie), ore_practica=a.ore_practica or 0,
                                 prieteni=prieteni.get(id_user, frozenset()))
 

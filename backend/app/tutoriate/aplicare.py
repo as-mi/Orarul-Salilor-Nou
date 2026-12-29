@@ -1,14 +1,14 @@
 """Înscrierea tutorilor: `/api/tutoriate/aplica` (#24).
 
-Formularul cere cont și grupă salvată în „Orarul meu” (din anul campaniei); se trimite doar
-cât recrutarea e deschisă. A doua trimitere actualizează aplicația, nu creează una nouă."""
+Formularul cere cont și grupa studentului (din anul campaniei; propusă cea din „Orarul meu”);
+se trimite doar cât recrutarea e deschisă. A doua trimitere actualizează aplicația."""
 from __future__ import annotations
 
 import json
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -16,8 +16,8 @@ from ..auth import utilizator_curent
 from ..conturi import asigura_cont
 from ..db.engine import get_db
 from ..db.models import (
-    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie,
-    PozitieTutoriat, User,
+    AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, Ora, OraProfesor,
+    PozitieTutoriat, Profesor, User,
 )
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json
@@ -26,7 +26,7 @@ from .campanie import descrie_campanie
 from .certificat import certificatul, descrie
 from .deps import cont_conectat
 from .formular import descrie_intrebare, intrebari_campaniei
-from .orar import orarul_contului, perioada_campaniei, sloturi_ocupate
+from .orar import orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 
 router = APIRouter()
 
@@ -42,8 +42,39 @@ def campania_curenta(db: Session) -> CampanieTutoriate | None:
 
 def grupa_in_campanie(db: Session, u: User, c: CampanieTutoriate) -> Grupa | None:
     """Grupa salvată pe cont, dacă e din anul campaniei."""
-    g = db.get(Grupa, u.id_grupa) if u.id_grupa else None
-    return g if g is not None and g.an_universitar == c.an_univ else None
+    return grupa_valida(db, c, u.id_grupa)
+
+
+def grupa_valida(db: Session, c: CampanieTutoriate, id_grupa: int | None) -> Grupa | None:
+    """O grupă (nivelul `grupa`) din anul campaniei, sau None."""
+    g = db.get(Grupa, id_grupa) if id_grupa else None
+    return g if g is not None and g.an_universitar == c.an_univ and g.tip == "grupa" else None
+
+
+def grupa_aplicantului(db: Session, u: User, c: CampanieTutoriate, a: AplicatieTutoriat | None) -> Grupa | None:
+    """Grupa unui aplicant: cea aleasă în formular, altfel cea din „Orarul meu”."""
+    return (grupa_valida(db, c, a.id_grupa) if a and a.id_grupa else None) or grupa_in_campanie(db, u, c)
+
+
+def grupe_de_ales(db: Session, c: CampanieTutoriate) -> list[s.GrupaOptiune]:
+    """Grupele din care alege un student: licența, anul campaniei (masterul nu ține tutoriate)."""
+    grupe = db.scalars(select(Grupa).where(Grupa.an_universitar == c.an_univ, Grupa.tip == "grupa").order_by(Grupa.nume))
+    return [s.GrupaOptiune(id=g.id_grupa, nume=g.nume) for g in grupe if not e_master(g.nume)]
+
+
+def profesorii_materiilor(db: Session, c: CampanieTutoriate, id_materii: set[int]) -> dict[int, list[str]]:
+    """Cine predă fiecare materie în orarul semestrului (titularii și profesorii în plus)."""
+    p = perioada_campaniei(db, c)
+    if p is None or not id_materii:
+        return {}
+    rez: dict[int, set[str]] = {}
+    titulari = select(Ora.id_materie, Profesor.nume).join(Profesor, Profesor.id_profesor == Ora.id_profesor)
+    in_plus = (select(Ora.id_materie, Profesor.nume).join(OraProfesor, OraProfesor.id_ora == Ora.id_ora)
+               .join(Profesor, Profesor.id_profesor == OraProfesor.id_profesor))
+    for q in (titulari, in_plus):
+        for id_m, nume in db.execute(q.where(Ora.id_perioada == p.id_perioada, Ora.id_materie.in_(id_materii))):
+            rez.setdefault(id_m, set()).add(nume)
+    return {k: sorted(v) for k, v in rez.items()}
 
 
 def _materii(db: Session, a: AplicatieTutoriat) -> list[s.MaterieAplicatie]:
@@ -57,7 +88,7 @@ def _materii(db: Session, a: AplicatieTutoriat) -> list[s.MaterieAplicatie]:
     return [
         s.MaterieAplicatie(id_pozitie=m.id_pozitie, materie=nume, eligibil=m.eligibil, stare_derogare=m.stare_derogare,
                            justificare=m.justificare, fortat=m.fortat, alocat=m.alocat, nota_obtinuta=m.nota_obtinuta,
-                           tip_sala=m.tip_sala)
+                           tip_sala=m.tip_sala, profesor=m.profesor)
         for m, nume in randuri
     ]
 
@@ -108,12 +139,13 @@ def prietenii_curati(primiti: list[str], u: User, email_contact: str) -> list[st
     return rez[:MAX_PRIETENI_TUTOR]
 
 
-def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User) -> list[s.SlotDisponibilitate]:
-    """Sloturile ocupate de „Orarul meu” al contului (ce vede pe pagina lui)."""
+def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User, g: Grupa) -> list[s.SlotDisponibilitate]:
+    """Sloturile ocupate: „Orarul meu” al contului dacă grupa aleasă e a lui, altfel orarul grupei."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
-    ocupate = sloturi_ocupate(orarul_contului(db, p, u), ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
+    ore = orarul_contului(db, p, u) if g.id_grupa == u.id_grupa else orarul_grupei(db, p, g)
+    ocupate = sloturi_ocupate(ore, ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
     return [s.SlotDisponibilitate(zi=zi, slot=slot, stare="nu_pot")
             for zi, slot in sorted(ocupate, key=lambda x: (ZILE_GENERATOR.index(x[0]), x[1]))]
 
@@ -126,55 +158,64 @@ def pozitii_publice(db: Session, c: CampanieTutoriate, g: Grupa | None) -> list[
         .where(PozitieTutoriat.id_campanie == c.id_campanie)
         .order_by(PozitieTutoriat.specializare, PozitieTutoriat.an_studiu, Materie.nume)
     )
-    rez = []
-    for p, nume in randuri:
-        eligibil, motiv = eligibilitate_pozitie(g, p)
-        if eligibil:
-            rez.append(s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
-                                        eligibil=True, motiv=None))
-    return rez
+    eligibile = [(p, nume) for p, nume in randuri if eligibilitate_pozitie(g, p)[0]]
+    profesori = profesorii_materiilor(db, c, {p.id_materie for p, _ in eligibile})
+    return [s.PozitiePublica(id=p.id_pozitie, materie=nume, specializare=p.specializare, an_studiu=p.an_studiu,
+                             eligibil=True, motiv=None, profesori=profesori.get(p.id_materie, []))
+            for p, nume in eligibile]
 
 
 def eligibilitate_pozitie(g: Grupa | None, p: PozitieTutoriat) -> tuple[bool, str | None]:
-    """Regula din `domain/tutoriate.py::eligibilitate`, pentru grupa contului."""
+    """Regula din `domain/tutoriate.py::eligibilitate`, pentru grupa aleasă."""
     if g is None:
-        return False, "Nu ai o grupă salvată în „Orarul meu”."
+        return False, "Alege-ți grupa."
     return eligibilitate(g.an_studiu, g.specializare, p.an_studiu, p.specializare, master=e_master(g.nume))
 
 
-def _motiv_inchis(c: CampanieTutoriate | None, u: User | None, g: Grupa | None) -> str | None:
+def _motiv_inchis(c: CampanieTutoriate | None, u: User | None) -> str | None:
     if c is None:
         return "Nu există o campanie de tutoriate în acest semestru."
     if not accepta_aplicatii(c.stare):
         return "Recrutarea tutorilor nu e deschisă acum."
     if u is None:
         return "Conectează-te ca să aplici."
+    return None
+
+
+def _motiv_grupa(g: Grupa | None) -> str | None:
     if g is None:
-        return "Alege-ți grupa în „Orarul meu” înainte să aplici."
+        return "Alege-ți grupa."
     if e_master(g.nume):
         return "Studenții de la master nu pot ține tutoriate."
     return None
 
 
 @router.get("/aplica", response_model=s.Formular)
-def formularul(request: Request, db: Session = Depends(get_db)) -> s.Formular:
+def formularul(
+    request: Request, id_grupa: int | None = Query(default=None), db: Session = Depends(get_db),
+) -> s.Formular:
+    """Formularul. `id_grupa` = grupa aleasă acum în formular (pozițiile eligibile și orele
+    ocupate țin de ea); lipsă = grupa din aplicația trimisă, altfel cea din „Orarul meu”."""
     c = campania_curenta(db)
     sesiune = utilizator_curent(request)
     u = asigura_cont(db, sesiune) if sesiune and sesiune.get("sub") else None
-    g = grupa_in_campanie(db, u, c) if u and c else None
-    motiv = _motiv_inchis(c, u, g)
     a = db.scalar(select(AplicatieTutoriat).where(
         AplicatieTutoriat.id_campanie == c.id_campanie, AplicatieTutoriat.id_user == u.id,
     )) if u and c else None
+    g = (grupa_valida(db, c, id_grupa) if id_grupa else grupa_aplicantului(db, u, c, a)) if u and c else None
+    motiv = _motiv_inchis(c, u)
+    motiv_grupa = _motiv_grupa(g) if c and u else None
+    g_ok = g if motiv_grupa is None else None  # grupa de la care se pot ține tutoriate
     return s.Formular(
-        campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv,
+        campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv, motiv_grupa=motiv_grupa,
         grupa=g.nume if g else None, email_cont=u.email if u else None,
+        grupe=grupe_de_ales(db, c) if c and u else [], id_grupa=g.id_grupa if g else None,
         certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
-        intreaba_engleza=bool(g) and intreaba_engleza(g.specializare, g.an_studiu),
+        intreaba_engleza=bool(g_ok) and intreaba_engleza(g_ok.specializare, g_ok.an_studiu),
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
-        pozitii=pozitii_publice(db, c, g) if c else [],
+        pozitii=pozitii_publice(db, c, g_ok) if c and g_ok else [],
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
-        ocupate=ocupate_de_orar(db, c, u) if c and g and u else [],
+        ocupate=ocupate_de_orar(db, c, u, g_ok) if c and g_ok and u else [],
         aplicatie=descrie_aplicatia_mea(db, a) if a else None,
     )
 
@@ -211,10 +252,10 @@ def valideaza_raspunsuri(db: Session, c: CampanieTutoriate, primite: dict[str, s
 @router.post("/aplica", response_model=s.AplicatieMea)
 def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Session = Depends(get_db)) -> s.AplicatieMea:
     c = campania_curenta(db)
-    g = grupa_in_campanie(db, u, c) if c else None
-    motiv = _motiv_inchis(c, u, g)
+    g = (grupa_valida(db, c, body.id_grupa) if body.id_grupa else grupa_in_campanie(db, u, c)) if c else None
+    motiv = _motiv_inchis(c, u) or _motiv_grupa(g)
     if motiv:
-        raise HTTPException(422, motiv)
+        raise HTTPException(422, motiv if g is not None or c is None else "alege o grupă din anul campaniei")
     curate = valideaza_raspunsuri(db, c, body.raspunsuri)
     pozitii = {p.id_pozitie: p for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie))}
     alese = {m.id_pozitie: m for m in body.materii}
@@ -230,7 +271,7 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     if a is None:
         a = AplicatieTutoriat(id_campanie=c.id_campanie, id_user=u.id, creat_la=acum)
         db.add(a)
-    a.raspunsuri, a.modificat_la = json.dumps(curate, ensure_ascii=False), acum
+    a.raspunsuri, a.modificat_la, a.id_grupa = json.dumps(curate, ensure_ascii=False), acum, g.id_grupa
     a.telefon, a.email_contact = body.telefon.strip(), body.email_contact.strip().lower()
     a.ore_practica, a.preda_engleza = body.ore_practica, body.preda_engleza
     a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact))
@@ -266,7 +307,7 @@ def salveaza_materii(
         eligibil, motiv = eligibilitate_pozitie(g, pozitii[id_p])
         m = existente.get(id_p) or AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=id_p)
         m.eligibil, fortat = eligibil, bool(m.fortat)
-        m.nota_obtinuta, m.tip_sala = round(aleasa.nota, 2), aleasa.tip_sala
+        m.nota_obtinuta, m.tip_sala, m.profesor = round(aleasa.nota, 2), aleasa.tip_sala, aleasa.profesor
         if not (eligibil or fortat):
             materie = db.get(Materie, pozitii[id_p].id_materie)
             raise HTTPException(422, f"{materie.nume if materie else 'materia'}: {motiv}")

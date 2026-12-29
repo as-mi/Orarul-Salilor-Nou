@@ -76,7 +76,11 @@ export type PozitiePublica = {
   an_studiu: number
   eligibil: boolean
   motiv: string | null
+  /* cine predă materia în orar: sugestii pentru profesorul la care ai luat nota */
+  profesori: string[]
 }
+
+export type GrupaOptiune = { id: number; nume: string }
 
 export type Certificat = { nume: string; marime: number; incarcat_la: string }
 export type SlotDisponibilitate = { zi: Zi; slot: number; stare: StareSlot }
@@ -94,6 +98,7 @@ export type MaterieAplicatie = {
   alocat: boolean
   nota_obtinuta: number | null
   tip_sala: TipSala | null
+  profesor: string | null
 }
 
 export type TipSala = 'seminar' | 'laborator'
@@ -122,7 +127,11 @@ export type Formular = {
   campanie: Campanie | null
   deschis: boolean
   motiv: string | null
+  /* ce nu e în regulă cu grupa aleasă (lipsește, master); null = poate aplica */
+  motiv_grupa: string | null
   grupa: string | null
+  grupe: GrupaOptiune[]
+  id_grupa: number | null
   email_cont: string | null
   certificat: Certificat | null
   /* INFO, anii 2 și 3: „sunt dispus să țin tutoriatul și în engleză” */

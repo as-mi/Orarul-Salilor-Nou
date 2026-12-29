@@ -32,6 +32,7 @@ from ..db.models import (
 )
 from ..db.vocabular import SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import are_tutoriate, e_master, eligibilitate, intreaba_engleza, max_tutoriate, serii_text
+from .aplicare import profesorii_materiilor
 from .formular import adauga_intrebari_implicite
 from .orar import MaterieDinOrar, materii_din_orar, perioada_campaniei
 
@@ -134,6 +135,7 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
                                 .order_by(FormularIntrebare.ordine)))
     nume_materie = {m.id_materie: m.nume for m in db.scalars(select(Materie))}
     alese = _alege(r, pozitii, _grupe_tutori(db))
+    profesori = profesorii_materiilor(db, c, {p.id_materie for p in pozitii})
     acum = datetime.now()
     emailuri = [f"tutor{i:03d}@demo.invalid" for i in range(1, len(alese) + 1)]
     for i, (g, lista) in enumerate(alese, start=1):
@@ -147,7 +149,7 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
         raspunsuri = {str(intrebari[0].id_intrebare): r.choice(MOTIVATII), str(intrebari[1].id_intrebare): r.choice(RECOMANDARI)}
         a = AplicatieTutoriat(
             id_campanie=c.id_campanie, id_user=u.id, raspunsuri=json.dumps(raspunsuri, ensure_ascii=False), stare=stare,
-            eligibil=True, derogare_ceruta=False, creat_la=acum, modificat_la=acum,
+            eligibil=True, derogare_ceruta=False, creat_la=acum, modificat_la=acum, id_grupa=g.id_grupa,
             telefon=f"07{r.randint(20, 79)} {r.randint(100, 999)} {r.randint(100, 999)}", email_contact=u.email,
             ore_practica=r.choice((0, 10, 20, 40, 60, 80)), prieteni=json.dumps(prieteni),
             preda_engleza=intreaba_engleza(g.specializare, g.an_studiu) and i % 3 == 0,
@@ -162,7 +164,8 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
             lab = any(x in _simplu(nume_materie.get(p.id_materie, "")) for x in CU_LABORATOR)
             db.add(AplicatieMaterie(id_aplicatie=a.id_aplicatie, id_pozitie=p.id_pozitie, eligibil=True, fortat=False,
                                     alocat=False, nota_obtinuta=r.choice((8, 8.5, 9, 9.5, 10)),
-                                    tip_sala="laborator" if lab else "seminar"))
+                                    tip_sala="laborator" if lab else "seminar",
+                                    profesor=r.choice(profesori.get(p.id_materie) or ["Profesorul de curs"])))
         db.add_all(_disponibilitate(r, a.id_aplicatie))
     return len(alese)
 
