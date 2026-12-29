@@ -71,7 +71,7 @@ def test_publicarea_scrie_tutoriatele_si_activeaza_campania(client, db, selectie
     assert db.get(Tutoriat, ocr.id_tutoriat) is not None
 
 
-def test_grupele_fara_tutoriat_nu_blocheaza_publicarea(client, db, selectie):  # noqa: F811
+def test_grupele_fara_tutoriat_se_publica_doar_cu_confirmare(client, db, selectie):  # noqa: F811
     cid = selectie["campanie"]
     sedinte = _fixate(_ruleaza(client, cid))
     # toate grupele țintă au oră în slotul ședinței ProgAlgo → 0% acoperire
@@ -85,15 +85,35 @@ def test_grupele_fara_tutoriat_nu_blocheaza_publicarea(client, db, selectie):  #
         db.add(Ora(id_grupa=g.id_grupa, id_materie=m.id_materie, id_perioada=p.id_perioada, zi_saptamana=zi,
                    ora_inceput=time(h), ora_sfarsit=time(h + 2)))
     db.commit()
-    # verificarea le arată „de gestionat manual”, dar publicarea nu e blocată: le rezolvă responsabilii
+    # verificarea le arată „de gestionat manual”; publicarea cere confirmarea lor explicită (#52)
     v = client.post(f"{URL}/campanie/{cid}/verifica", json={"sedinte": sedinte}).json()
     a = next(x for x in v["acoperire"] if x["id_pozitie"] == progalgo["id_pozitie"])
-    assert a["de_gestionat"] and a["grupe_neacoperite"]
-    assert client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte}).status_code == 200
+    assert a["de_gestionat"] and a["grupe_neacoperite"] and len(v["de_confirmat"]) == 1
+    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte})
+    assert r.status_code == 422 and "Confirmă explicit" in r.json()["detail"]
+    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte, "confirm_de_gestionat": True})
+    assert r.status_code == 200, r.text
+    conf = r.json()["campanie"]["confirmare_publicare"]
+    assert conf["de"] and conf["la"] and "fără tutoriat" in conf["materii"][0]
+
+
+def test_materia_fara_tutoriate_se_publica_cu_confirmare(client, selectie):  # noqa: F811
+    cid = selectie["campanie"]
+    sedinte = _fixate(_ruleaza(client, cid))
+    doar_una = [x for x in sedinte if x["id_pozitie"] == sedinte[0]["id_pozitie"]]
+    v = client.post(f"{URL}/campanie/{cid}/verifica", json={"sedinte": doar_una}).json()
+    assert v["conflicte"] == [] and any("0 tutoriate din 1" in m for m in v["de_confirmat"])
+    assert client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": doar_una}).status_code == 422
+    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": doar_una, "confirm_de_gestionat": True})
+    assert r.status_code == 200 and r.json()["publicate"] == 1
+    # re-publicat complet: confirmarea veche dispare
+    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte})
+    assert r.status_code == 200 and r.json()["campanie"]["confirmare_publicare"] is None
 
 
 def test_publicarea_cu_conflicte_e_refuzata(client, selectie):  # noqa: F811
     cid = selectie["campanie"]
     sedinte = _fixate(_ruleaza(client, cid))
-    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": sedinte[:1]})
+    mutate = [{**sedinte[0], "zi": "Luni", "slot": 8}, *sedinte[1:]]
+    r = client.post(f"{URL}/campanie/{cid}/publica", json={"sedinte": mutate, "confirm_de_gestionat": True})
     assert r.status_code == 422 and "conflicte" in r.json()["detail"]

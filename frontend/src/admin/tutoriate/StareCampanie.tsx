@@ -82,6 +82,12 @@ export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: ()
           ) : (
             c.stare !== 'sesiune_incheiata' && <p className="text-sm text-ink-muted">Completează pașii de mai sus ca să treci mai departe.</p>
           )}
+          {c.confirmare_publicare && (
+            <Mesaj ton="avertisment">
+              Publicată cu {c.confirmare_publicare.materii.length} materii de gestionat manual, confirmat de {c.confirmare_publicare.de},{' '}
+              {dataOraRo(c.confirmare_publicare.la)}: {c.confirmare_publicare.materii.join('; ')}.
+            </Mesaj>
+          )}
           <p className="text-xs text-ink-muted">
             Creată de {c.creat_de}, {dataOraRo(c.creat_la)}.
           </p>

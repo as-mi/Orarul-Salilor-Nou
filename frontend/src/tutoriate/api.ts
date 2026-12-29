@@ -22,6 +22,8 @@ export type Campanie = {
   nr_pozitii: number
   nr_aplicatii: number
   nr_aplicatii_noi: number
+  /** Ultima publicare, cu materiile de gestionat manual confirmate explicit (null = nimic de confirmat). */
+  confirmare_publicare: { materii: string[]; de: string; la: string } | null
 }
 
 export type CampanieNoua = { an_univ: string; semestru: number }
@@ -250,8 +252,8 @@ export type Rulare = {
 
 export type VerificareMutare = { sedinte: SedintaFixata[] }
 export type Conflict = { id_pozitie: number; id_tutor: number; zi: Zi; slot: number; motiv: string }
-export type RezultatVerificare = { conflicte: Conflict[]; acoperire: AcoperireMaterie[]; tutoriate: TutoriatPropus[] }
-export type Publicare = { sedinte: SedintaFixata[] }
+export type RezultatVerificare = { conflicte: Conflict[]; acoperire: AcoperireMaterie[]; tutoriate: TutoriatPropus[]; de_confirmat: string[] }
+export type Publicare = { sedinte: SedintaFixata[]; confirm_de_gestionat?: boolean }
 export type RezultatPublicare = { publicate: number; campanie: Campanie }
 
 /* ---------------------------------------------------------------- tutoriatele publicate */

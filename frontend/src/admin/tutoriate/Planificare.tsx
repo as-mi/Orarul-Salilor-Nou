@@ -3,7 +3,7 @@ import { api, ApiError, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { interval } from '../../tutoriate/GrilaDisponibilitate'
 import {
-  URL_ADMIN, type AcoperireMaterie, type RezultatPublicare, type RezultatVerificare, type Rulare, type Sedinta,
+  URL_ADMIN, type AcoperireMaterie, type Publicare, type RezultatPublicare, type RezultatVerificare, type Rulare, type Sedinta,
   type SedintaFixata, type StareCampanieDetaliu, type Zi,
 } from '../../tutoriate/api'
 import { GrilaPlanificare, NUME_ZI, SLOTURI, ZILE, cheieTutoriat, grupeaza } from './GrilaPlanificare'
@@ -61,6 +61,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   const [sedinte, setSedinte] = useState<Sedinta[]>([])
   const [verificare, setVerificare] = useState<RezultatVerificare | null>(null)
   const [aleasa, setAleasa] = useState<string | null>(null)
+  const [confirmGestionat, setConfirmGestionat] = useState(false)
   const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare' | 'avertisment'; text: string } | null>(null)
   const rulare = ultima ?? null
   const ruleaza = !!rulare && IN_LUCRU.includes(rulare.stare)
@@ -81,14 +82,16 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   // ședințele de lucru pornesc de la rezultatul ultimei rulări
   useEffect(() => {
     if (rulare?.rezultat) {
-      setSedinte(rulare.rezultat.sedinte)
-      setVerificare({ conflicte: [], acoperire: rulare.rezultat.acoperire, tutoriate: rulare.rezultat.tutoriate ?? [] })
+      setVerificare({ conflicte: [], acoperire: rulare.rezultat.acoperire, tutoriate: rulare.rezultat.tutoriate ?? [], de_confirmat: [] })
       setAleasa(null)
+      // verificarea completă: conflictele și ce trebuie confirmat la publicare
+      void verifica(rulare.rezultat.sedinte)
     }
   }, [rulare?.id, rulare?.rezultat])
 
   const verifica = async (lista: Sedinta[]) => {
     setSedinte(lista)
+    setConfirmGestionat(false)
     try {
       setVerificare(await api.post<RezultatVerificare>(`${URL_ADMIN}/campanie/${cid}/verifica`, { sedinte: lista.map(simpla) }))
     } catch (e) {
@@ -122,7 +125,8 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   const publica = async () => {
     if (!confirm('Publici planificarea? Tutoriatele campaniei sunt înlocuite, iar campania devine activă.')) return
     try {
-      const r = await api.post<RezultatPublicare>(`${URL_ADMIN}/campanie/${cid}/publica`, { sedinte: sedinte.map(simpla) })
+      const corp: Publicare = { sedinte: sedinte.map(simpla), confirm_de_gestionat: confirmGestionat }
+      const r = await api.post<RezultatPublicare>(`${URL_ADMIN}/campanie/${cid}/publica`, corp)
       setMesaj({ ton: 'ok', text: `Au fost publicate ${r.publicate} tutoriate.` })
       reincarcaDetaliu()
       onSchimbat()
@@ -141,6 +145,7 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
   const t = tutoriate.find((x) => x.cheie === aleasa) ?? null
   const conflicte = verificare?.conflicte ?? []
   const deGestionat = (verificare?.acoperire ?? []).filter((a) => a.de_gestionat)
+  const deConfirmat = verificare?.de_confirmat ?? []
   // tot tutoriatul se mută: toate ședințele lui (toți tutorii)
   const muta = (zi: Zi, slot: number) =>
     t && void verifica(sedinte.map((x) => (cheieTutoriat(x) === t.cheie ? { ...x, zi, slot } : x))).then(() => setAleasa(cheieTutoriat({ ...t, zi, slot })))
@@ -269,8 +274,26 @@ export function Planificare({ cid, onSchimbat }: { cid: number; onSchimbat: () =
           <Sectiune titlu="Acoperirea pe materie">
             <div className="space-y-4">
               <Acoperire lista={verificare?.acoperire ?? []} />
+              {deConfirmat.length > 0 && (
+                <Mesaj ton="avertisment">
+                  <span className="block">Materii care nu ating ținta (rămân de gestionat manual):</span>
+                  <ul className="list-inside list-disc">
+                    {deConfirmat.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                  <label className="mt-2 flex min-h-11 items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" className={bifa} checked={confirmGestionat} onChange={(e) => setConfirmGestionat(e.target.checked)} />
+                    Confirm că e în regulă așa: public și materiile de mai sus (confirmarea rămâne înregistrată)
+                  </label>
+                </Mesaj>
+              )}
               <div className="flex flex-wrap gap-3">
-                <Buton varianta="primar" disabled={!poatePublica || ruleaza || conflicte.length > 0} onClick={() => void publica()}>
+                <Buton
+                  varianta="primar"
+                  disabled={!poatePublica || ruleaza || conflicte.length > 0 || (deConfirmat.length > 0 && !confirmGestionat)}
+                  onClick={() => void publica()}
+                >
                   Publică tutoriatele
                 </Buton>
                 <Buton varianta="secundar" onClick={() => void exporta()}>

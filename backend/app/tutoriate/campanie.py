@@ -1,6 +1,7 @@
 """Campania de tutoriate: crearea și tranzițiile de stare (#20)."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -38,7 +39,14 @@ def descrie_campanie(db: Session, c: CampanieTutoriate) -> s.Campanie:
         nr_pozitii=_numara(db, PozitieTutoriat, PozitieTutoriat.id_campanie == c.id_campanie),
         nr_aplicatii=_numara(db, AplicatieTutoriat, aplicatii),
         nr_aplicatii_noi=_numara(db, AplicatieTutoriat, aplicatii, AplicatieTutoriat.stare == "in_asteptare"),
+        confirmare_publicare=_confirmare(c),
     )
+
+
+def _confirmare(c: CampanieTutoriate) -> s.ConfirmarePublicare | None:
+    if c.confirmare_publicare is None or c.confirmat_la is None:
+        return None
+    return s.ConfirmarePublicare(materii=json.loads(c.confirmare_publicare), de=c.confirmat_de or "?", la=c.confirmat_la)
 
 
 def context(db: Session, c: CampanieTutoriate) -> ContextCampanie:

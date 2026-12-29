@@ -25,6 +25,14 @@ TEXT_LUNG = 4000
 # ---------------------------------------------------------------- campania
 
 
+class ConfirmarePublicare(BaseModel):
+    """Publicarea cu materii de gestionat manual, confirmată explicit de responsabil."""
+
+    materii: list[str]
+    de: str
+    la: datetime
+
+
 class Campanie(BaseModel):
     id: int
     an_univ: str
@@ -36,6 +44,7 @@ class Campanie(BaseModel):
     nr_aplicatii: int
     #: Aplicațiile încă neevaluate (`in_asteptare`).
     nr_aplicatii_noi: int
+    confirmare_publicare: ConfirmarePublicare | None = None
 
 
 class CampanieNoua(BaseModel):
@@ -449,10 +458,14 @@ class RezultatVerificare(BaseModel):
     conflicte: list[Conflict]
     acoperire: list[AcoperireMaterie]
     tutoriate: list[TutoriatPropus] = Field(default_factory=list)
+    #: Materiile de gestionat manual: publicarea cere confirmarea lor explicită.
+    de_confirmat: list[str] = Field(default_factory=list)
 
 
 class Publicare(BaseModel):
     sedinte: list[SedintaFixata] = Field(max_length=200)
+    #: Confirmarea explicită că materiile de gestionat manual (sub țintă, fără tutoriate) rămân așa.
+    confirm_de_gestionat: bool = False
 
 
 class RezultatPublicare(BaseModel):

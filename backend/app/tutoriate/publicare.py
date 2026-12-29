@@ -7,7 +7,9 @@ tutoriatele campaniei (cele din OCR ale semestrului rămân) și le actualizeaz�
 poziție și un tutor comun (linkuri, anunțuri, excepții rămân)."""
 from __future__ import annotations
 
+import json
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,9 +20,9 @@ from ..db.engine import get_db
 from ..db.models import CampanieTutoriate, PozitieTutoriat, Tutor, Tutoriat, TutoriatExceptie
 from ..db.vocabular import DURATA_SLOT_TUTORIAT
 from . import schema as s
-from .campanie import campania, descrie_campanie, schimba_starea_campaniei
+from .campanie import Sesiune, campania, descrie_campanie, schimba_starea_campaniei
 from .date import ca_acoperire, ca_tutoriate, incarca_instanta
-from .planificare import Instanta, Sedinta, acoperire_pozitie, tip_sala, tutoriate
+from .planificare import Acoperire, Instanta, Sedinta, acoperire_pozitie, tip_sala, tutoriate
 from .rezerve import sloturi_fara_sala
 
 router = APIRouter()
@@ -60,9 +62,37 @@ def conflicte(inst: Instanta, sedinte: list[Sedinta]) -> list[s.Conflict]:
         rez.append(s.Conflict(id_pozitie=0, id_tutor=0, zi=zi, slot=slot, motiv=f"{zi} {slot}:00: {motiv}"))
     numar = Counter(pid for (pid, _, _) in grupuri)
     for p in inst.pozitii:
-        if numar[p.id] != p.nr_tutoriate and p.tutori:
+        if numar[p.id] > p.nr_tutoriate:
             rez.append(s.Conflict(id_pozitie=p.id, id_tutor=0, zi="Luni", slot=0,
                                   motiv=f"{p.materie}: {numar[p.id]} tutoriate din {p.nr_tutoriate}"))
+    return rez
+
+
+def acoperirile(inst: Instanta, sedinte: list[Sedinta]) -> list[Acoperire]:
+    """Acoperirea pe materie; o materie fără candidați sau cu mai puține tutoriate decât s-au
+    deschis rămâne de gestionat manual (se publică doar cu confirmare)."""
+    numar = Counter(pid for (pid, _, _) in tutoriate(sedinte))
+    rez = []
+    for p in inst.pozitii:
+        a = acoperire_pozitie(p, sedinte)
+        if not p.tutori:
+            a = replace(a, motiv="fără candidați")
+        elif numar[p.id] < p.nr_tutoriate:
+            a = replace(a, motiv=f"{numar[p.id]} tutoriate din {p.nr_tutoriate}")
+        rez.append(a)
+    return rez
+
+
+def de_confirmat(acoperiri: list[Acoperire]) -> list[str]:
+    """Ce trebuie confirmat la publicare: câte un rând pe materie de gestionat manual."""
+    rez = []
+    for a in acoperiri:
+        if not a.de_gestionat:
+            continue
+        detalii = [a.motiv] if a.motiv else []
+        if a.grupe_neacoperite:
+            detalii.append("fără tutoriat: " + ", ".join(a.grupe_neacoperite))
+        rez.append(f"{a.materie} ({'; '.join(detalii)})")
     return rez
 
 
@@ -74,14 +104,15 @@ def _sedinte(lista: list[s.SedintaFixata]) -> list[Sedinta]:
 def verifica(id_campanie: int, body: s.VerificareMutare, db: Session = Depends(get_db)) -> s.RezultatVerificare:
     inst = incarca_instanta(db, campania(db, id_campanie))
     sedinte = _sedinte(body.sedinte)
+    acoperiri = acoperirile(inst, sedinte)
     return s.RezultatVerificare(
-        conflicte=conflicte(inst, sedinte), acoperire=[ca_acoperire(acoperire_pozitie(p, sedinte)) for p in inst.pozitii],
-        tutoriate=ca_tutoriate(inst, sedinte),
+        conflicte=conflicte(inst, sedinte), acoperire=[ca_acoperire(a) for a in acoperiri],
+        tutoriate=ca_tutoriate(inst, sedinte), de_confirmat=de_confirmat(acoperiri),
     )
 
 
 @router.post("/campanie/{id_campanie}/publica", response_model=s.RezultatPublicare)
-def publica(id_campanie: int, body: s.Publicare, db: Session = Depends(get_db)) -> s.RezultatPublicare:
+def publica(id_campanie: int, body: s.Publicare, sesiune: Sesiune, db: Session = Depends(get_db)) -> s.RezultatPublicare:
     c = campania(db, id_campanie)
     if c.stare not in STARI_PUBLICARE:
         raise HTTPException(422, "publicarea se face din etapa de selecție și planificare")
@@ -91,6 +122,13 @@ def publica(id_campanie: int, body: s.Publicare, db: Session = Depends(get_db)) 
         raise HTTPException(422, "nicio ședință de publicat")
     if probleme := conflicte(inst, sedinte):
         raise HTTPException(422, "planificarea are conflicte: " + "; ".join(sorted({p.motiv for p in probleme})))
+    ramase = de_confirmat(acoperirile(inst, sedinte))
+    if ramase and not body.confirm_de_gestionat:
+        raise HTTPException(422, f"{len(ramase)} materii rămân de gestionat manual: {'; '.join(ramase)}. "
+                                 "Confirmă explicit publicarea așa.")
+    c.confirmare_publicare = json.dumps(ramase, ensure_ascii=False) if ramase else None
+    c.confirmat_de = (sesiune.get("nume") or sesiune.get("email") or "responsabil")[:120] if ramase else None
+    c.confirmat_la = datetime.now() if ramase else None
     n = _scrie_tutoriate(db, c, inst, sedinte)
     if c.stare != "activ":
         schimba_starea_campaniei(db, c, "activ")

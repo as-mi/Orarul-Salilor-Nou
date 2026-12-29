@@ -53,6 +53,11 @@ class CampanieTutoriate(Base):
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
     #: Ordinea criteriilor de selecție a tutorilor (JSON, chei din `domain/criterii.py`); NULL = implicită.
     criterii: Mapped[str | None] = mapped_column("CRITERII", String(200))
+    #: La ultima publicare: materiile rămase de gestionat manual (JSON, listă de texte), confirmate
+    #: explicit de responsabil; NULL = publicată fără nimic de confirmat.
+    confirmare_publicare: Mapped[str | None] = mapped_column("CONFIRMARE_PUBLICARE", Text)
+    confirmat_de: Mapped[str | None] = mapped_column("CONFIRMAT_DE", String(120))
+    confirmat_la: Mapped[datetime | None] = mapped_column("CONFIRMAT_LA", DateTime)
 
 
 class PozitieTutoriat(Base):
