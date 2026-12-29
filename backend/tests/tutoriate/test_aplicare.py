@@ -63,6 +63,8 @@ def test_formularul_are_intrebarile_pozitiile_si_orele_ocupate(client, db, fa_co
     # BD, joi 14-16, la grupa 231: orele 14–15 și 15–16 (grila e din oră în oră, #46)
     assert f["ocupate"] == [{"zi": "Joi", "slot": 14, "stare": "nu_pot"}, {"zi": "Joi", "slot": 15, "stare": "nu_pot"}]
     assert f["sloturi"] == list(range(8, 21))
+    # „Vezi orarul meu” (#47): orarul propriu, cu numele materiilor
+    assert [(a["zi"], a["inceput"], a["materie"]) for a in f["orar"]] == [("Joi", "14:00", "BD")]
 
 
 def test_a_doua_trimitere_actualizeaza_aplicatia(client, db, fa_cookie, orar, recrutare):

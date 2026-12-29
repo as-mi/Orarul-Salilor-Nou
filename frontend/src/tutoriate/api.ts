@@ -1,6 +1,8 @@
 /* Contractul API al tutoriatelor: oglinda tipurilor din backend/app/tutoriate/schema.py.
    O schimbare acolo se face și aici. */
 
+import type { Activitate } from '../orar/api'
+
 export type StareCampanie = 'draft' | 'recrutare_deschisa' | 'selectie_si_planificare' | 'activ' | 'sesiune_incheiata'
 export type TipIntrebare = 'text' | 'single' | 'multi'
 export type StareAplicatie = 'in_asteptare' | 'acceptat' | 'asteptare' | 'respins'
@@ -148,6 +150,8 @@ export type Formular = {
   zile: Zi[]
   sloturi: number[]
   ocupate: SlotDisponibilitate[]
+  /** Orarul propriu, pentru „Vezi orarul meu” (#47). */
+  orar: Activitate[]
   aplicatie: AplicatieMea | null
 }
 

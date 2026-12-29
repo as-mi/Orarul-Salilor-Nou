@@ -139,12 +139,18 @@ def prietenii_curati(primiti: list[str], u: User, email_contact: str) -> list[st
     return rez[:MAX_PRIETENI_TUTOR]
 
 
-def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User, g: Grupa) -> list[s.SlotDisponibilitate]:
-    """Orele ocupate: „Orarul meu” al contului dacă grupa aleasă e a lui, altfel orarul grupei."""
+def orarul_aplicantului(db: Session, c: CampanieTutoriate, u: User, g: Grupa) -> list[dict]:
+    """Orarul din semestrul campaniei: „Orarul meu” al contului dacă grupa aleasă e a lui, altfel
+    orarul grupei (activitățile, ca în API-ul public)."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
-    ore = orarul_contului(db, p, u) if g.id_grupa == u.id_grupa else orarul_grupei(db, p, g)
+    return orarul_contului(db, p, u) if g.id_grupa == u.id_grupa else orarul_grupei(db, p, g)
+
+
+def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User, g: Grupa, ore: list[dict] | None = None) -> list[s.SlotDisponibilitate]:
+    """Orele ocupate de orarul aplicantului (vezi `orarul_aplicantului`)."""
+    ore = orarul_aplicantului(db, c, u, g) if ore is None else ore
     ocupate = sloturi_ocupate(ore, ZILE_GENERATOR, ORE_DISPONIBILITATE, 1)
     return [s.SlotDisponibilitate(zi=zi, slot=slot, stare="nu_pot")
             for zi, slot in sorted(ocupate, key=lambda x: (ZILE_GENERATOR.index(x[0]), x[1]))]
@@ -217,6 +223,7 @@ def formularul(
     pozitii = pozitii_publice(db, c, g_ok) if c and g_ok else []
     if g_ok and not pozitii:
         motiv_grupa, g_ok = _motiv_fara_pozitii(g_ok), None
+    orar = orarul_aplicantului(db, c, u, g_ok) if c and g_ok and u else []
     return s.Formular(
         campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv, motiv_grupa=motiv_grupa,
         grupa=g.nume if g else None, email_cont=u.email if u else None,
@@ -226,7 +233,7 @@ def formularul(
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii,
         zile=list(ZILE_GENERATOR), sloturi=list(ORE_DISPONIBILITATE),
-        ocupate=ocupate_de_orar(db, c, u, g_ok) if c and g_ok and u else [],
+        ocupate=ocupate_de_orar(db, c, u, g_ok, orar) if c and g_ok and u else [], orar=orar,
         aplicatie=descrie_aplicatia_mea(db, a) if a else None,
     )
 

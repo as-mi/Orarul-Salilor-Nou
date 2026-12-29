@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -336,6 +336,8 @@ class Formular(BaseModel):
     sloturi: list[int]
     #: Orele ocupate de orarul grupei proprii (punct de plecare pentru grilă).
     ocupate: list[SlotDisponibilitate]
+    #: Orarul propriu (activitățile, ca în API-ul public), pentru „Vezi orarul meu” (#47).
+    orar: list[dict[str, Any]] = Field(default_factory=list)
     aplicatie: AplicatieMea | None
 
 

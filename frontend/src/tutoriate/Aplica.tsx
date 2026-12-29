@@ -213,7 +213,7 @@ export function Aplica() {
                 <p className="mb-3 text-sm text-ink-muted">
                   Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
                 </p>
-                <GrilaDisponibilitate zile={data.zile} sloturi={data.sloturi} valoare={sloturi} onChange={setSloturi} ocupate={data.ocupate} dezactivat={!data.deschis} />
+                <GrilaDisponibilitate zile={data.zile} sloturi={data.sloturi} valoare={sloturi} onChange={setSloturi} ocupate={data.ocupate} orar={data.orar} dezactivat={!data.deschis} />
               </Sectiune>
               {data.deschis && (
                 <div className="space-y-3">

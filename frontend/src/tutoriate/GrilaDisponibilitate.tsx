@@ -1,5 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Buton } from '../components/ui'
+import { Grila } from '../orar/Grila'
+import type { Activitate } from '../orar/api'
 import type { SlotDisponibilitate, StareSlot, Zi } from './api'
 
 /* Grila de disponibilitate a unui tutore: zile × ore (8–9 … 20–21), cu trei stări. Un click (sau
@@ -34,6 +36,7 @@ export function GrilaDisponibilitate({
   valoare,
   onChange,
   ocupate,
+  orar,
   dezactivat,
 }: {
   zile: Zi[]
@@ -42,8 +45,11 @@ export function GrilaDisponibilitate({
   onChange: (v: SlotDisponibilitate[]) => void
   /* sloturile ocupate de orarul propriu: punct de plecare („Nu pot”) */
   ocupate?: SlotDisponibilitate[]
+  /* orarul propriu, pentru „Vezi orarul meu” (ce materie ar tăia un tutoriat ținut atunci) */
+  orar?: Activitate[]
   dezactivat?: boolean
 }) {
+  const [veziOrar, setVeziOrar] = useState(false)
   const [activ, setActiv] = useState<[number, number]>([0, 0])
   const celule = useRef(new Map<string, HTMLButtonElement>())
   const stare = (zi: Zi, slot: number): Stare => valoare.find((v) => v.zi === zi && v.slot === slot)?.stare ?? 'liber'
@@ -157,8 +163,19 @@ export function GrilaDisponibilitate({
             Marchează orele din orarul meu
           </Buton>
         )}
+        {orar && orar.length > 0 && (
+          <Buton aria-expanded={veziOrar} onClick={() => setVeziOrar((v) => !v)}>
+            {veziOrar ? 'Ascunde orarul meu' : 'Vezi orarul meu'}
+          </Buton>
+        )}
         {!dezactivat && valoare.length > 0 && <Buton onClick={() => onChange([])}>Golește</Buton>}
       </div>
+      {veziOrar && orar && (
+        <div className="space-y-2">
+          <p className="text-xs text-ink-muted">Orarul tău din semestrul campaniei: vezi ce materie ar tăia un tutoriat ținut într-o anumită oră.</p>
+          <Grila activitati={orar} context="grupa" estompeaza={() => false} />
+        </div>
+      )}
     </div>
   )
 }
