@@ -142,7 +142,9 @@ def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar,
 
 def test_grupa_se_alege_in_formular_si_conteaza_la_eligibilitate(client, db, fa_cookie, orar, recrutare):
     _student(client, db, fa_cookie, orar, grupa="Grupa 131")  # în „Orarul meu”: anul 1, nimic eligibil
-    assert client.get(APLICA).json()["pozitii"] == []
+    f = client.get(APLICA).json()
+    # anul 1 află de la început că nu poate aplica (#49), nu abia la trimitere
+    assert f["pozitii"] == [] and "anul 1" in f["motiv_grupa"]
     g231 = orar.grupe["Grupa 231"].id_grupa
     f = client.get(APLICA, params={"id_grupa": g231}).json()
     assert f["id_grupa"] == g231 and {p["materie"] for p in f["pozitii"]} == {"ProgAlgo", "Analiza"}

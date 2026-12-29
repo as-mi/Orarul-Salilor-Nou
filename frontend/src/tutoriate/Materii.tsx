@@ -52,8 +52,8 @@ export function Materii({
               </span>
             </label>
             {ales && (
-              <div className="mt-2 flex flex-wrap gap-3 pl-6">
-                <div className="w-36">
+              <div className="mt-2 grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_13rem] sm:pl-6">
+                <div className="min-w-0">
                   <Camp eticheta="Nota obținută">
                     <input
                       type="number"
@@ -76,7 +76,7 @@ export function Materii({
                     </p>
                   )}
                 </div>
-                <div className="min-w-0 flex-1 basis-56">
+                <div className="min-w-0">
                   <Camp eticheta="Profesorul la care ai luat nota">
                     <input
                       required
@@ -94,7 +94,7 @@ export function Materii({
                     ))}
                   </datalist>
                 </div>
-                <div className="w-52">
+                <div className="min-w-0">
                   <Camp eticheta="Sala de care ai nevoie">
                     <select
                       className={INPUT}

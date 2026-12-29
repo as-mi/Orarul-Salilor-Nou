@@ -190,6 +190,14 @@ def _motiv_grupa(g: Grupa | None) -> str | None:
     return None
 
 
+def _motiv_fara_pozitii(g: Grupa) -> str:
+    """De ce nu poate aplica din grupa aleasă, spus înainte de completarea formularului (#49)."""
+    if g.an_studiu == 1:
+        return ("Din anul 1 nu poți ține tutoriate încă: tutorii țin doar la anii mai mici din domeniul lor. "
+                "Te așteptăm de anul viitor!")
+    return "Nu e deschisă nicio materie la care să poți ține tutoriat (anii mai mici din domeniul tău)."
+
+
 @router.get("/aplica", response_model=s.Formular)
 def formularul(
     request: Request, id_grupa: int | None = Query(default=None), db: Session = Depends(get_db),
@@ -206,6 +214,9 @@ def formularul(
     motiv = _motiv_inchis(c, u)
     motiv_grupa = _motiv_grupa(g) if c and u else None
     g_ok = g if motiv_grupa is None else None  # grupa de la care se pot ține tutoriate
+    pozitii = pozitii_publice(db, c, g_ok) if c and g_ok else []
+    if g_ok and not pozitii:
+        motiv_grupa, g_ok = _motiv_fara_pozitii(g_ok), None
     return s.Formular(
         campanie=descrie_campanie(db, c) if c else None, deschis=motiv is None, motiv=motiv, motiv_grupa=motiv_grupa,
         grupa=g.nume if g else None, email_cont=u.email if u else None,
@@ -213,7 +224,7 @@ def formularul(
         certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
         intreaba_engleza=bool(g_ok) and intreaba_engleza(g_ok.specializare, g_ok.an_studiu),
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
-        pozitii=pozitii_publice(db, c, g_ok) if c and g_ok else [],
+        pozitii=pozitii,
         zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
         ocupate=ocupate_de_orar(db, c, u, g_ok) if c and g_ok and u else [],
         aplicatie=descrie_aplicatia_mea(db, a) if a else None,
