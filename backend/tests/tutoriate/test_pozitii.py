@@ -13,6 +13,8 @@ def test_materiile_vin_din_orarul_real_al_semestrului(client, campanie):
         ("BD", "INFO", 2): ["23"],
         ("Algebra", "MATE", 1): ["10"],
     }
+    # limita incrementatorului din lista materiilor (#42)
+    assert {m["specializare"]: m["max_tutoriate"] for m in materii} == {"INFO": 2, "MATE": 1}
 
 
 def test_pozitia_primeste_implicit_toate_seriile(client, campanie, orar):

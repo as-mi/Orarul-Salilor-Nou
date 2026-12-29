@@ -1,90 +1,92 @@
 import { useMemo, useState } from 'react'
 import { api, useApi } from '../api'
-import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
-import { TrashIcon } from '../../components/icons'
+import { Buton, Camp, INPUT, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { URL_ADMIN, type MateriiOrar, type Pozitie, type Pozitii as PozitiiRaspuns } from '../../tutoriate/api'
 
-/* Pozițiile deschise ale campaniei: materiile din orarul semestrului pentru care se caută tutori,
-   cu numărul de tutoriate și seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat). */
+/* Pozițiile campaniei, direct în lista materiilor din orarul semestrului (#42): pe fiecare materie,
+   un incrementator cu numărul de tutoriate (0 = poziție închisă). O poziție deschisă arată, compact,
+   seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat) și candidații. */
+
+type MaterieRand = MateriiOrar['materii'][number]
 
 const fara = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const bifa = 'h-4 w-4 accent-[var(--color-accent)]'
 
-function CardPozitie({ p, seriiPosibile, onSchimbat }: { p: Pozitie; seriiPosibile: string[]; onSchimbat: () => void }) {
-  const [eroare, setEroare] = useState<string | null>(null)
+function Incrementator({ n, max, eticheta, onSchimba }: { n: number; max: number; eticheta: string; onSchimba: (n: number) => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Tutoriate la ${eticheta}`}>
+      <Buton className="w-11 px-0" disabled={n === 0} onClick={() => onSchimba(n - 1)} aria-label={`Mai puține tutoriate la ${eticheta}`}>
+        −
+      </Buton>
+      <span className="w-8 text-center text-sm font-semibold text-ink" aria-live="polite">
+        {n}
+      </span>
+      <Buton className="w-11 px-0" disabled={n >= max} onClick={() => onSchimba(n + 1)} aria-label={`Mai multe tutoriate la ${eticheta}`}>
+        +
+      </Buton>
+    </div>
+  )
+}
 
-  const salveaza = async (corp: Record<string, unknown>) => {
+function RandMaterie({ m, p, onSchimbat, cid }: { m: MaterieRand; p: Pozitie | undefined; onSchimbat: () => void; cid: number }) {
+  const [eroare, setEroare] = useState<string | null>(null)
+  const ruleaza = async (fn: () => Promise<unknown>) => {
     try {
-      await api.put<Pozitie>(`${URL_ADMIN}/pozitii/${p.id}`, corp)
+      await fn()
       setEroare(null)
       onSchimbat()
     } catch (e) {
       setEroare((e as Error).message)
     }
   }
-  const sterge = async () => {
-    if (!confirm(`Ștergi poziția ${p.materie} (${p.specializare}, anul ${p.an_studiu})?`)) return
-    try {
-      await api.del(`${URL_ADMIN}/pozitii/${p.id}`)
-      onSchimbat()
-    } catch (e) {
-      setEroare((e as Error).message)
+  const n = p?.nr_tutoriate ?? 0
+  const schimba = (nou: number) => {
+    if (!p) {
+      return void ruleaza(() =>
+        api.post(`${URL_ADMIN}/campanie/${cid}/pozitii`, { id_materie: m.id_materie, specializare: m.specializare, an_studiu: m.an_studiu, nr_tutoriate: nou }),
+      )
     }
+    if (nou === 0) {
+      if (!confirm(`Închizi poziția ${m.materie} (${m.specializare}, anul ${m.an_studiu})?`)) return
+      return void ruleaza(() => api.del(`${URL_ADMIN}/pozitii/${p.id}`))
+    }
+    void ruleaza(() => api.put(`${URL_ADMIN}/pozitii/${p.id}`, { nr_tutoriate: nou }))
   }
   const comutaSeria = (serie: string) => {
+    if (!p) return
     const nou = p.serii.includes(serie) ? p.serii.filter((x) => x !== serie) : [...p.serii, serie]
-    void salveaza({ serii: nou })
+    void ruleaza(() => api.put(`${URL_ADMIN}/pozitii/${p.id}`, { serii: nou }))
   }
 
   return (
-    <li className="space-y-3 bg-surface-2 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold text-ink">{p.materie}</div>
-          <div className="text-xs text-ink-muted">
-            {p.specializare}, anul {p.an_studiu} ·{' '}
-            {p.nr_tutoriate} {p.nr_tutoriate === 1 ? 'tutoriat' : 'tutoriate'} ·{' '}
-            <span className={p.nr_tutori === 0 ? 'text-coral' : ''}>
-              {p.nr_tutori} {p.nr_tutori === 1 ? 'candidat' : 'candidați'}
-            </span>
-          </div>
-          {p.nr_tutori === 0 && <div className="text-xs text-coral">Niciun tutor acceptat nu poate ține materia încă.</div>}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void sterge()}
-            className="flex h-11 w-11 items-center justify-center text-ink-muted hover:text-coral"
-            aria-label={`Șterge poziția ${p.materie}`}
-          >
-            <TrashIcon className="h-4 w-4" />
-          </button>
-        </div>
+    <li className={`space-y-2 px-3 py-1.5 ${p ? 'bg-surface-2' : 'bg-canvas'}`}>
+      <div className="flex min-h-11 items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm text-ink">{m.materie}</span>
+          <span className="block text-xs text-ink-muted">
+            {p ? (
+              <span className={p.nr_tutori === 0 ? 'text-coral' : ''}>
+                {p.nr_tutori} {p.nr_tutori === 1 ? 'candidat' : 'candidați'}
+              </span>
+            ) : (
+              `seriile ${m.serii.join(', ')}`
+            )}
+          </span>
+        </span>
+        <Incrementator n={n} max={p?.max_tutoriate ?? m.max_tutoriate} eticheta={m.materie} onSchimba={schimba} />
       </div>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div className="w-32">
-          <Camp eticheta="Tutoriate">
-            <select className={INPUT} value={p.nr_tutoriate} onChange={(e) => void salveaza({ nr_tutoriate: Number(e.target.value) })}>
-              {Array.from({ length: Math.max(p.max_tutoriate, p.nr_tutoriate) }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </Camp>
-        </div>
-        <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-xs font-semibold text-ink">Seriile țintă</legend>
-          <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink">
-            {seriiPosibile.map((serie) => (
-              <label key={serie} className="flex items-center gap-2">
-                <input type="checkbox" className={bifa} checked={p.serii.includes(serie)} onChange={() => comutaSeria(serie)} />
-                Seria {serie}
-              </label>
-            ))}
-          </div>
+      {p && (
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-sm text-ink">
+          <legend className="sr-only">Seriile țintă la {m.materie}</legend>
+          <span className="text-xs text-ink-muted">Seriile țintă:</span>
+          {m.serii.map((serie) => (
+            <label key={serie} className="flex min-h-8 items-center gap-2">
+              <input type="checkbox" className={bifa} checked={p.serii.includes(serie)} onChange={() => comutaSeria(serie)} />
+              {serie}
+            </label>
+          ))}
         </fieldset>
-      </div>
+      )}
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
     </li>
   )
@@ -94,7 +96,7 @@ export function Pozitii({ cid, onSchimbat }: { cid: number; onSchimbat: () => vo
   const pozitii = useApi<PozitiiRaspuns>(`${URL_ADMIN}/campanie/${cid}/pozitii`)
   const materii = useApi<MateriiOrar>(`${URL_ADMIN}/campanie/${cid}/materii`)
   const [filtru, setFiltru] = useState('')
-  const [eroare, setEroare] = useState<string | null>(null)
+  const [doarDeschise, setDoarDeschise] = useState(false)
 
   const reincarca = () => {
     pozitii.reincarca()
@@ -102,85 +104,68 @@ export function Pozitii({ cid, onSchimbat }: { cid: number; onSchimbat: () => vo
     onSchimbat()
   }
 
+  const dupaId = useMemo(() => new Map((pozitii.data?.pozitii ?? []).map((p) => [p.id, p])), [pozitii.data])
+
   const grupuri = useMemo(() => {
     const q = fara(filtru.trim())
-    const m = new Map<string, MateriiOrar['materii']>()
+    const g = new Map<string, MaterieRand[]>()
     for (const x of materii.data?.materii ?? []) {
       if (q && !fara(`${x.materie} ${x.specializare}`).includes(q)) continue
+      if (doarDeschise && x.id_pozitie === null) continue
       const cheie = `${x.specializare} · anul ${x.an_studiu}`
-      m.set(cheie, [...(m.get(cheie) ?? []), x])
+      g.set(cheie, [...(g.get(cheie) ?? []), x])
     }
-    return [...m.entries()]
-  }, [materii.data, filtru])
+    return [...g.entries()]
+  }, [materii.data, filtru, doarDeschise])
 
-  const seriiDin = (p: Pozitie) =>
-    materii.data?.materii.find((m) => m.id_pozitie === p.id)?.serii ?? p.serii
-
-  const deschide = async (m: MateriiOrar['materii'][number]) => {
-    try {
-      await api.post(`${URL_ADMIN}/campanie/${cid}/pozitii`, { id_materie: m.id_materie, specializare: m.specializare, an_studiu: m.an_studiu })
-      setEroare(null)
-      reincarca()
-    } catch (e) {
-      setEroare((e as Error).message)
-    }
-  }
+  const deschise = pozitii.data?.pozitii ?? []
+  const faraCandidati = deschise.filter((p) => p.nr_tutori === 0).length
 
   return (
-    <>
-      <Sectiune titlu={`Poziții deschise${pozitii.data ? ` · ${pozitii.data.pozitii.length}` : ''}`}>
-        {pozitii.eroare && <Mesaj ton="eroare">{pozitii.eroare}</Mesaj>}
-        {!pozitii.data ? (
-          <SeIncarca />
-        ) : pozitii.data.pozitii.length === 0 ? (
-          <p className="text-sm text-ink-muted">Nicio poziție deschisă. Alege materiile din orarul semestrului, mai jos.</p>
-        ) : (
-          <ul className="space-y-3">
-            {pozitii.data.pozitii.map((p) => (
-              <CardPozitie key={p.id} p={p} seriiPosibile={seriiDin(p)} onSchimbat={reincarca} />
-            ))}
-          </ul>
-        )}
-      </Sectiune>
-
-      <Sectiune titlu="Materii din orarul semestrului">
-        <div className="space-y-4">
-          <label className="block max-w-sm">
-            <span className="sr-only">Caută o materie</span>
-            <input className={INPUT} placeholder="caută o materie…" value={filtru} onChange={(e) => setFiltru(e.target.value)} />
+    <Sectiune titlu={`Pozițiile campaniei${pozitii.data ? ` · ${deschise.length} deschise` : ''}`}>
+      <div className="space-y-4">
+        <p className="text-sm text-ink-muted">
+          Alege câte tutoriate are fiecare materie cu − / +; la 0 poziția e închisă. La o poziție deschisă bifezi seriile țintă.
+          {faraCandidati > 0 && <span className="text-coral"> {faraCandidati} poziții n-au încă niciun tutor acceptat.</span>}
+        </p>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="w-full max-w-sm">
+            <Camp eticheta="Caută o materie">
+              <input className={INPUT} placeholder="caută…" value={filtru} onChange={(e) => setFiltru(e.target.value)} />
+            </Camp>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+            <input type="checkbox" className={bifa} checked={doarDeschise} onChange={(e) => setDoarDeschise(e.target.checked)} />
+            Doar pozițiile deschise
           </label>
-          {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
-          {materii.eroare && <Mesaj ton="eroare">{materii.eroare}</Mesaj>}
-          {!materii.data ? (
-            <SeIncarca />
-          ) : materii.data.materii.length === 0 ? (
-            <p className="text-sm text-ink-muted">Semestrul campaniei nu are încă un orar încărcat.</p>
-          ) : grupuri.length === 0 ? (
-            <p className="text-sm text-ink-muted">Nimic nu se potrivește căutării.</p>
-          ) : (
-            grupuri.map(([titlu, lista]) => (
-              <div key={titlu}>
-                <h3 className="hud mb-2 text-gold">{titlu}</h3>
-                <ul className="grid gap-1 md:grid-cols-2">
-                  {lista.map((m) => (
-                    <li key={`${m.id_materie}-${m.specializare}-${m.an_studiu}`} className="flex min-h-11 items-center gap-3 bg-canvas px-3 py-1.5">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">{m.materie}</span>
-                        <span className="block text-xs text-ink-muted">seriile {m.serii.join(', ')}</span>
-                      </span>
-                      {m.id_pozitie !== null ? (
-                        <Insigna ton="ok">deschisă</Insigna>
-                      ) : (
-                        <Buton onClick={() => void deschide(m)}>Deschide</Buton>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
-          )}
         </div>
-      </Sectiune>
-    </>
+        {pozitii.eroare && <Mesaj ton="eroare">{pozitii.eroare}</Mesaj>}
+        {materii.eroare && <Mesaj ton="eroare">{materii.eroare}</Mesaj>}
+        {!materii.data || !pozitii.data ? (
+          <SeIncarca />
+        ) : materii.data.materii.length === 0 ? (
+          <p className="text-sm text-ink-muted">Semestrul campaniei nu are încă un orar încărcat.</p>
+        ) : grupuri.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nimic nu se potrivește.</p>
+        ) : (
+          grupuri.map(([titlu, lista]) => (
+            <div key={titlu}>
+              <h3 className="hud mb-2 text-gold">{titlu}</h3>
+              <ul className="grid gap-1 md:grid-cols-2">
+                {lista.map((m) => (
+                  <RandMaterie
+                    key={`${m.id_materie}-${m.specializare}-${m.an_studiu}`}
+                    m={m}
+                    p={m.id_pozitie !== null ? dupaId.get(m.id_pozitie) : undefined}
+                    cid={cid}
+                    onSchimbat={reincarca}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </div>
+    </Sectiune>
   )
 }

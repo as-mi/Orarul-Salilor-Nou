@@ -117,6 +117,8 @@ class MaterieOrar(BaseModel):
     serii: list[str]
     #: Poziția deja deschisă pentru materie, dacă există.
     id_pozitie: int | None
+    #: Câte tutoriate poate avea materia (2 la INFO, 1 la MATE și CTI).
+    max_tutoriate: int = 1
 
 
 class Pozitii(BaseModel):

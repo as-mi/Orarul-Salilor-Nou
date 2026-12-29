@@ -63,6 +63,7 @@ def materiile_din_orar(id_campanie: int, db: Session = Depends(get_db)) -> s.Mat
             id_materie=m.id_materie, materie=m.materie, specializare=m.specializare, an_studiu=m.an_studiu,
             serii=serii_lista(serii_text(list(m.serii))),
             id_pozitie=deschise.get((m.id_materie, m.specializare, m.an_studiu)),
+            max_tutoriate=max_tutoriate(m.specializare),
         )
         for m in materii_din_orar(db, c) if are_tutoriate(m.an_studiu, m.specializare)
     ])

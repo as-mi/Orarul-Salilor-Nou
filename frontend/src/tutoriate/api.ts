@@ -57,6 +57,7 @@ export type MaterieOrar = {
   an_studiu: number
   serii: string[]
   id_pozitie: number | null
+  max_tutoriate: number
 }
 
 export type Pozitii = { pozitii: Pozitie[] }
