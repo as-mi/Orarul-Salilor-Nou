@@ -272,9 +272,9 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
         a = AplicatieTutoriat(id_campanie=c.id_campanie, id_user=u.id, creat_la=acum)
         db.add(a)
     a.raspunsuri, a.modificat_la, a.id_grupa = json.dumps(curate, ensure_ascii=False), acum, g.id_grupa
-    a.telefon, a.email_contact = body.telefon.strip(), body.email_contact.strip().lower()
+    a.telefon, a.email_contact = body.telefon, body.email_contact
     a.ore_practica, a.preda_engleza = body.ore_practica, body.preda_engleza
-    a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact))
+    a.prieteni = json.dumps(prietenii_curati(body.prieteni, u, a.email_contact or ""))
     db.flush()
     salveaza_materii(db, a, g, pozitii, alese)
     db.execute(delete(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == a.id_aplicatie))

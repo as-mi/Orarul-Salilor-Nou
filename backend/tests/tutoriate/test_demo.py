@@ -27,7 +27,7 @@ def test_demo_foloseste_materiile_reale_si_se_poate_planifica(db, orar):
     assert set(pozitii) == {"ProgAlgo", "Analiza", "BD", "Algebra"}
     assert (pozitii["ProgAlgo"].nr_tutoriate, pozitii["Algebra"].nr_tutoriate) == (2, 1)
     aplicatii = list(db.scalars(select(AplicatieTutoriat)))
-    assert all(a.telefon and a.email_contact and a.ore_practica is not None for a in aplicatii)
+    assert all(a.telefon and a.ore_practica is not None for a in aplicatii)
     assert any(json.loads(a.prieteni) for a in aplicatii)
     assert all(m.nota_obtinuta and m.tip_sala for m in db.scalars(select(AplicatieMaterie)))
     assert {"acceptat", "respins"} <= {a.stare for a in aplicatii} or len(aplicatii) < 7

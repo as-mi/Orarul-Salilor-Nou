@@ -1,37 +1,84 @@
 import { Camp, INPUT } from '../components/ui'
 
-/* Datele de contact (telefon și email), orele de practică de care mai are nevoie și, opțional,
-   unul sau doi prieteni cu care ar vrea să țină tutoriatul. */
+/* Datele de contact (telefon; emailul contului, care nu se schimbă, și opțional cel instituțional),
+   orele de practică de care mai are nevoie și, opțional, unul sau doi prieteni cu care ar vrea să
+   țină tutoriatul. Aceleași validări ca în API (#48). */
 
 export type Contact = { telefon: string; email: string; ore: string; prieteni: [string, string] }
 
-export const RE_TELEFON = /^\+?[0-9][0-9 .-]{7,18}[0-9]$/
 export const RE_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+/** Românesc (07xx…, 02x…/03x…, cu 0, +40 sau 0040) sau internațional (+ și prefixul țării). */
+const RE_TELEFON = /^(?:(?:\+40|0040|0)[237]\d{8}|\+(?!40)[1-9]\d{7,13})$/
+export const telefonValid = (t: string) => RE_TELEFON.test(t.replace(/[ .\-()]/g, ''))
+export const DOMENIU_INSTITUTIONAL = 's.unibuc.ro'
+const RE_INSTITUTIONAL = /^[^@\s]+@s\.unibuc\.ro$/i
 
 /* Câmpurile obligatorii necompletate sau greșite, pentru mesajul de sub formular. */
-export function lipsaContact(c: Contact): string[] {
+export function lipsaContact(c: Contact, oreNecesare: number): string[] {
   const lipsa: string[] = []
-  if (!RE_TELEFON.test(c.telefon.trim())) lipsa.push('telefonul')
-  if (!RE_EMAIL.test(c.email.trim())) lipsa.push('emailul de contact')
-  if (c.ore.trim() === '' || !Number.isInteger(Number(c.ore)) || Number(c.ore) < 0) lipsa.push('orele de practică')
+  if (!telefonValid(c.telefon.trim())) lipsa.push('telefonul')
+  if (c.email.trim() !== '' && !RE_INSTITUTIONAL.test(c.email.trim())) lipsa.push(`emailul instituțional (@${DOMENIU_INSTITUTIONAL})`)
+  const ore = Number(c.ore)
+  if (c.ore.trim() === '' || !Number.isInteger(ore) || ore < 0 || ore > oreNecesare) lipsa.push(`orele de practică (0–${oreNecesare})`)
   if (c.prieteni.some((p) => p.trim() !== '' && !RE_EMAIL.test(p.trim()))) lipsa.push('emailurile prietenilor')
   return lipsa
 }
 
-export function ContactTutor({ valoare, onChange, dezactivat }: { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean }) {
+type Props = { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean; emailCont: string | null; oreNecesare: number }
+
+export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreNecesare }: Props) {
   const schimba = (v: Partial<Contact>) => onChange({ ...valoare, ...v })
   const prieten = (i: 0 | 1, e: string) => schimba({ prieteni: i === 0 ? [e, valoare.prieteni[1]] : [valoare.prieteni[0], e] })
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-3">
-        <Camp eticheta="Telefon">
-          <input type="tel" autoComplete="tel" required className={INPUT} placeholder="07xx xxx xxx" maxLength={20} disabled={dezactivat} value={valoare.telefon} onChange={(e) => schimba({ telefon: e.target.value })} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <Camp eticheta="Email de contact" ajutor="Emailul contului cu care ești conectat; nu se schimbă de aici.">
+          <div className="flex min-h-11 items-center break-all px-1 text-sm text-ink" aria-readonly="true">
+            {emailCont ?? '—'}
+          </div>
         </Camp>
-        <Camp eticheta="Email de contact">
-          <input type="email" autoComplete="email" required className={INPUT} maxLength={180} disabled={dezactivat} value={valoare.email} onChange={(e) => schimba({ email: e.target.value })} />
+        <Camp eticheta="Email instituțional (opțional)" ajutor={`Doar adrese @${DOMENIU_INSTITUTIONAL}.`}>
+          <input
+            type="email"
+            className={INPUT}
+            placeholder={`prenume.nume@${DOMENIU_INSTITUTIONAL}`}
+            maxLength={180}
+            disabled={dezactivat}
+            value={valoare.email}
+            aria-invalid={valoare.email.trim() !== '' && !RE_INSTITUTIONAL.test(valoare.email.trim())}
+            onChange={(e) => schimba({ email: e.target.value })}
+          />
         </Camp>
-        <Camp eticheta="Ore de practică de care mai ai nevoie" ajutor="0 dacă nu mai ai nevoie.">
-          <input type="number" inputMode="numeric" min={0} max={1000} step={1} required className={INPUT} disabled={dezactivat} value={valoare.ore} onChange={(e) => schimba({ ore: e.target.value })} />
+        <Camp eticheta="Telefon" ajutor="07xx xxx xxx sau cu prefixul țării (+40 …).">
+          <input
+            type="tel"
+            autoComplete="tel"
+            required
+            className={INPUT}
+            placeholder="07xx xxx xxx"
+            maxLength={20}
+            disabled={dezactivat}
+            value={valoare.telefon}
+            aria-invalid={valoare.telefon.trim() !== '' && !telefonValid(valoare.telefon.trim())}
+            onChange={(e) => schimba({ telefon: e.target.value })}
+          />
+        </Camp>
+        <Camp
+          eticheta="Ore de practică de care mai ai nevoie"
+          ajutor={`Stagiul de practică are ${oreNecesare} de ore: scrie câte îți mai lipsesc (0 dacă l-ai terminat). Contează la repartizare.`}
+        >
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={oreNecesare}
+            step={1}
+            required
+            className={INPUT}
+            disabled={dezactivat}
+            value={valoare.ore}
+            onChange={(e) => schimba({ ore: e.target.value })}
+          />
         </Camp>
       </div>
       <fieldset className="space-y-2">

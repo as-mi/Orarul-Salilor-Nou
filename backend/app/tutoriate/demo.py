@@ -151,7 +151,7 @@ def tutorii(db: Session, c: CampanieTutoriate, r: random.Random) -> int:
             id_campanie=c.id_campanie, id_user=u.id, raspunsuri=json.dumps(raspunsuri, ensure_ascii=False), stare=stare,
             eligibil=True, derogare_ceruta=False, creat_la=acum, modificat_la=acum, id_grupa=g.id_grupa,
             punctaj=None if i % 5 == 0 else 5 + i % 6,
-            telefon=f"07{r.randint(20, 79)} {r.randint(100, 999)} {r.randint(100, 999)}", email_contact=u.email,
+            telefon=f"07{r.randint(20, 79)} {r.randint(100, 999)} {r.randint(100, 999)}", email_contact=None,
             ore_practica=r.choice((0, 10, 20, 40, 60, 80)), prieteni=json.dumps(prieteni),
             preda_engleza=intreaba_engleza(g.specializare, g.an_studiu) and i % 3 == 0,
         )

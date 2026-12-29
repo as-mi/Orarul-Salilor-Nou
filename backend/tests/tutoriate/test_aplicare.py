@@ -37,7 +37,7 @@ def _corp(r, **v):
                for m in v.pop("materii", [{"id_pozitie": r["pozitii"][0]}])]
     return {"raspunsuri": {str(r["q"]): "Îmi place să explic."}, "materii": materii,
             "disponibilitate": [{"zi": "Luni", "slot": 8, "stare": "nu_pot"}],
-            "telefon": "0722 123 456", "email_contact": "tutor@exemplu.ro", "ore_practica": 20, **v}
+            "telefon": "0722 123 456", "email_contact": "tutor@s.unibuc.ro", "ore_practica": 20, **v}
 
 
 def test_fara_cont_formularul_e_inchis_si_nu_se_poate_trimite(client, recrutare):
@@ -98,12 +98,12 @@ def test_dupa_recrutare_aplicatiile_sunt_refuzate(client, db, fa_cookie, orar, r
 def test_nota_sala_contactul_orele_si_prietenii_se_salveaza(client, db, fa_cookie, orar, recrutare):
     _student(client, db, fa_cookie, orar)
     corp = _corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "nota": 9.5, "tip_sala": "laborator"}],
-                 prieteni=[" Prieten@Unibuc.ro ", "tutor@exemplu.ro"])
+                 prieteni=[" Prieten@Unibuc.ro ", "tutor@s.unibuc.ro"])
     a = client.post(APLICA, json=corp)
     assert a.status_code == 200, a.text
     a = a.json()
     assert (a["materii"][0]["nota_obtinuta"], a["materii"][0]["tip_sala"]) == (9.5, "laborator")
-    assert (a["telefon"], a["email_contact"], a["ore_practica"]) == ("0722 123 456", "tutor@exemplu.ro", 20)
+    assert (a["telefon"], a["email_contact"], a["ore_practica"]) == ("0722 123 456", "tutor@s.unibuc.ro", 20)
     # fără spații, cu litere mici, fără emailul propriu
     assert a["prieteni"] == ["prieten@unibuc.ro"]
     assert client.get(APLICA).json()["aplicatie"]["prieteni"] == ["prieten@unibuc.ro"]
@@ -119,8 +119,12 @@ def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar,
         {"materii": [{"id_pozitie": p, "nota": 11, "tip_sala": "seminar"}]},
         {"materii": [{"id_pozitie": p, "nota": 9, "tip_sala": "amfiteatru"}]},
         {"telefon": "abc"},
+        {"telefon": "6767676767"},  # #48: fără prefix valid
+        {"telefon": "0722 123"},
         {"email_contact": "nu-e-email"},
+        {"email_contact": "tutor@gmail.com"},  # doar @s.unibuc.ro
         {"ore_practica": -1},
+        {"ore_practica": 700},
         {"prieteni": ["a@b.ro", "c@d.ro", "e@f.ro"]},
     ):
         corp = _corp(recrutare)
@@ -129,6 +133,10 @@ def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar,
     corp = _corp(recrutare)
     del corp["telefon"]
     assert client.post(APLICA, json=corp).status_code == 422
+    # emailul instituțional e opțional; telefoanele străine și cu prefix trec
+    for bun in ({"email_contact": None}, {"telefon": "+40 722-123-456"}, {"telefon": "+33 6 12 34 56 78"},
+                {"telefon": "021 312 3456"}):
+        assert client.post(APLICA, json=_corp(recrutare, **bun)).status_code == 200, bun
     assert client.post(APLICA, json=_corp(recrutare, prieteni=["nu un email"])).status_code == 422
 
 

@@ -16,8 +16,8 @@ from .test_aplicare import APLICA, _corp, _student, recrutare  # noqa: F401
 def test_prietenii_laboratorul_si_orele_ajung_in_instanta(client, db, fa_cookie, orar, recrutare):  # noqa: F811
     p1, _ = recrutare["pozitii"]
     ids = []
-    for sub, email, prieteni, sala in (("ana", "ana@unibuc.ro", ["bogdan@unibuc.ro"], "laborator"),
-                                       ("bogdan", "bogdan@unibuc.ro", [], "seminar")):
+    for sub, email, prieteni, sala in (("ana", "ana@s.unibuc.ro", ["bogdan@s.unibuc.ro"], "laborator"),
+                                       ("bogdan", "bogdan@s.unibuc.ro", [], "seminar")):
         u = _student(client, db, fa_cookie, orar, sub=sub)
         a = client.post(APLICA, json=_corp(recrutare, materii=[{"id_pozitie": p1, "tip_sala": sala}],
                                            email_contact=email, prieteni=prieteni, ore_practica=60))

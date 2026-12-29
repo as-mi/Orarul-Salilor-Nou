@@ -4,10 +4,13 @@ Tipurile TypeScript din `frontend/src/tutoriate/api.ts` le oglindesc unu la unu;
 aici se face și acolo. Valorile permise vin din vocabular (`app/db/vocabular.py`)."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
+
+from ..db.vocabular import DOMENIU_EMAIL_STUDENT, ORE_PRACTICA_NECESARE
 
 StareCampanie = Literal["draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata"]
 TipIntrebare = Literal["text", "single", "multi"]
@@ -202,9 +205,14 @@ class SlotDisponibilitate(BaseModel):
 
 
 TipSala = Literal["seminar", "laborator"]
-#: Un telefon: cifre, cu + în față și spații, puncte sau cratime între ele (07xx xxx xxx, +40 …).
-RE_TELEFON = r"^\+?[0-9][0-9 .\-]{7,18}[0-9]$"
 RE_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+#: Un telefon, fără spații, puncte, cratime și paranteze: românesc (07xx…, 02x…/03x…, cu 0, +40
+#: sau 0040 în față) sau internațional (+ și prefixul țării).
+RE_TELEFON_CURAT = re.compile(r"^(?:(?:\+40|0040|0)[237]\d{8}|\+(?!40)[1-9]\d{7,13})$")
+
+
+def telefon_valid(v: str) -> bool:
+    return bool(RE_TELEFON_CURAT.match(re.sub(r"[ .\-()]", "", v)))
 
 
 class MaterieAleasa(BaseModel):
@@ -237,16 +245,35 @@ class AplicatieTrimisa(BaseModel):
     raspunsuri: dict[str, str | list[str]] = Field(default_factory=dict)
     materii: list[MaterieAleasa] = Field(min_length=1, max_length=20)
     disponibilitate: list[SlotDisponibilitate] = Field(default_factory=list, max_length=60)
-    telefon: str = Field(pattern=RE_TELEFON, max_length=20)
-    email_contact: str = Field(pattern=RE_EMAIL, max_length=180)
-    #: De câte ore de practică mai are nevoie.
-    ore_practica: int = Field(ge=0, le=1000)
+    telefon: str = Field(max_length=20)
+    #: Emailul instituțional, opțional (emailul contului rămâne cel de contact și nu se schimbă).
+    email_contact: str | None = Field(default=None, max_length=180)
+    #: De câte ore de practică mai are nevoie (cel mult cât are stagiul).
+    ore_practica: int = Field(ge=0, le=ORE_PRACTICA_NECESARE)
     #: Emailurile prietenilor cu care ar vrea să țină tutoriatul (cel mult doi).
     prieteni: list[str] = Field(default_factory=list, max_length=2)
     #: „Sunt dispus să țin tutoriatul și în engleză” (INFO, anii 2–3); cere un certificat B2+.
     preda_engleza: bool = False
     #: Grupa în care e studentul (din anul campaniei); lipsă = cea din „Orarul meu”.
     id_grupa: int | None = None
+
+    @field_validator("telefon")
+    @classmethod
+    def _telefon(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not telefon_valid(v):
+            raise ValueError("numărul de telefon nu e valid (de exemplu 07xx xxx xxx sau +40 7xx xxx xxx)")
+        return v
+
+    @field_validator("email_contact")
+    @classmethod
+    def _email_institutional(cls, v: str | None) -> str | None:
+        v = (v or "").strip().lower()
+        if not v:
+            return None
+        if not re.fullmatch(rf"[^@\s]+@{re.escape(DOMENIU_EMAIL_STUDENT)}", v):
+            raise ValueError(f"emailul instituțional se termină în @{DOMENIU_EMAIL_STUDENT}")
+        return v
 
 
 class MaterieAplicatie(BaseModel):
@@ -291,8 +318,10 @@ class Formular(BaseModel):
     #: Ce nu e în regulă cu grupa aleasă („Alege-ți grupa.”, „… master …”); None = poate aplica.
     motiv_grupa: str | None = None
     grupa: str | None
-    #: Emailul contului, propus ca email de contact.
+    #: Emailul contului: e emailul de contact și nu se schimbă din formular.
     email_cont: str | None = None
+    #: Orele stagiului de practică (limita câmpului „de câte mai ai nevoie”).
+    ore_practica_necesare: int = ORE_PRACTICA_NECESARE
     #: Certificatul de engleză deja încărcat în această campanie.
     certificat: Certificat | None = None
     #: Formularul întreabă dacă ar ține tutoriatul și în engleză (INFO, anii 2 și 3).

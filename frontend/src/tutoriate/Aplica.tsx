@@ -31,10 +31,7 @@ export function Aplica() {
     incarcat.current = true
     if (data.id_grupa) setIdGrupa(data.id_grupa)
     const a = data.aplicatie
-    if (!a) {
-      if (data?.email_cont) setContact((c) => (c.email ? c : { ...c, email: data.email_cont ?? '' }))
-      return
-    }
+    if (!a) return
     setRaspunsuri(a.raspunsuri)
     setAlese(
       Object.fromEntries(
@@ -45,7 +42,7 @@ export function Aplica() {
     setPredaEngleza(a.preda_engleza)
     setContact({
       telefon: a.telefon ?? '',
-      email: a.email_contact ?? data?.email_cont ?? '',
+      email: a.email_contact ?? '',
       ore: a.ore_practica?.toString() ?? '',
       prieteni: [a.prieteni[0] ?? '', a.prieteni[1] ?? ''],
     })
@@ -59,7 +56,7 @@ export function Aplica() {
   const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
   const noteGresite = pozitii.filter((p) => ids.includes(p.id) && alese[p.id].nota !== '' && !notaValida(alese[p.id].nota))
   const incomplete = pozitii.filter((p) => ids.includes(p.id) && !completa(alese[p.id]))
-  const contactLipsa = lipsaContact(contact)
+  const contactLipsa = lipsaContact(contact, data?.ore_practica_necesare ?? 90)
   const engleza = data.intreaba_engleza && predaEngleza
   const faraCertificat = engleza && !data.certificat
   const poateTrimite =
@@ -80,7 +77,7 @@ export function Aplica() {
         id_grupa: data.id_grupa,
         disponibilitate: sloturi,
         telefon: contact.telefon.trim(),
-        email_contact: contact.email.trim(),
+        email_contact: contact.email.trim() || null,
         ore_practica: Number(contact.ore),
         prieteni: contact.prieteni.map((p) => p.trim()).filter(Boolean),
         preda_engleza: engleza,
@@ -148,7 +145,13 @@ export function Aplica() {
             </Sectiune>
           )}
           <Sectiune titlu="Date de contact și practică">
-            <ContactTutor valoare={contact} onChange={setContact} dezactivat={!data.deschis} />
+            <ContactTutor
+              valoare={contact}
+              onChange={setContact}
+              dezactivat={!data.deschis}
+              emailCont={data.email_cont}
+              oreNecesare={data.ore_practica_necesare}
+            />
           </Sectiune>
           {data.intreaba_engleza && (
             <Sectiune titlu="Tutoriate în engleză">

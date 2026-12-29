@@ -193,3 +193,7 @@ MAX_TUTORIATE_IMPLICIT = 1
 #: Câți tutori țin cel mult același tutoriat și cu câți prieteni poate cere un tutore să-l țină.
 MAX_TUTORI_PE_TUTORIAT = 3
 MAX_PRIETENI_TUTOR = 2
+#: Orele stagiului de practică de licență: în formular, „de câte mai ai nevoie” e între 0 și atât.
+ORE_PRACTICA_NECESARE = 90
+#: Domeniul emailului instituțional al studenților (opțional în formularul tutorilor).
+DOMENIU_EMAIL_STUDENT = "s.unibuc.ro"
