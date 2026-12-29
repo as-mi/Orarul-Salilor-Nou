@@ -45,6 +45,7 @@ def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
         for q in intrebari_campaniei(db, a.id_campanie) if str(q.id_intrebare) in primite
     ]
     return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota,
+                              punctaj=a.punctaj,
                               **contact(db, a))
 
 

@@ -51,6 +51,8 @@ class CampanieTutoriate(Base):
     stare: Mapped[str] = mapped_column("STARE", String(24), nullable=False, default="draft", server_default="draft")
     creat_de: Mapped[str] = mapped_column("CREAT_DE", String(120), nullable=False)
     creat_la: Mapped[datetime] = mapped_column("CREAT_LA", DateTime, nullable=False)
+    #: Ordinea criteriilor de selecție a tutorilor (JSON, chei din `domain/criterii.py`); NULL = implicită.
+    criterii: Mapped[str | None] = mapped_column("CRITERII", String(200))
 
 
 class PozitieTutoriat(Base):
@@ -112,6 +114,7 @@ class AplicatieTutoriat(Base):
     __table_args__ = (
         UniqueConstraint("ID_CAMPANIE", "ID_USER"),
         check_in("STARE", STARI_APLICATIE, "stare"),
+        CheckConstraint('"PUNCTAJ" IS NULL OR "PUNCTAJ" BETWEEN 1 AND 10', name="punctaj"),
         {"info": {"grup": GRUP}},
     )
 
@@ -123,6 +126,8 @@ class AplicatieTutoriat(Base):
     id_user: Mapped[int] = mapped_column(
         "ID_USER", Integer, ForeignKey("USER.ID", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: Punctajul dat de responsabili motivației și recomandării (1–10); criteriu de selecție.
+    punctaj: Mapped[int | None] = mapped_column("PUNCTAJ", Integer)
     #: Grupa aleasă în formular (de ea țin eligibilitatea, seria și orele ocupate ale tutorelui);
     #: NULL la aplicațiile vechi, care folosesc grupa din „Orarul meu”.
     id_grupa: Mapped[int | None] = mapped_column("ID_GRUPA", Integer, ForeignKey("GRUPA.ID_GRUPA", ondelete="SET NULL"))

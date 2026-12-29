@@ -321,6 +321,8 @@ class AplicatieDetaliu(AplicatieRezumat, ContactTutor):
     raspunsuri: list[RaspunsAfisat]
     disponibilitate: list[SlotDisponibilitate]
     nota: str | None
+    #: Punctajul responsabililor pentru motivație și recomandare (1–10).
+    punctaj: int | None = None
 
 
 class PaginaAplicatii(BaseModel):
@@ -551,3 +553,53 @@ class TutoriatModificare(BaseModel):
     link_whatsapp: str | None = Field(default=None, max_length=255)
     link_github: str | None = Field(default=None, max_length=255)
     descriere: str | None = Field(default=None, max_length=TEXT_LUNG)
+
+
+# ---------------------------------------------------------------- criteriile de selecție
+
+
+class Criteriu(BaseModel):
+    cheie: str
+    eticheta: str
+
+
+class Criterii(BaseModel):
+    """Criteriile de selecție, în ordinea de prioritate (primul decide, apoi următorul)."""
+
+    criterii: list[Criteriu]
+
+
+class CriteriiNoi(BaseModel):
+    criterii: list[str] = Field(min_length=1, max_length=10)
+
+
+class Punctaj(BaseModel):
+    """Punctajul responsabililor pentru motivație și recomandare; null = șters."""
+
+    punctaj: int | None = Field(default=None, ge=1, le=10)
+
+
+class CandidatPozitie(BaseModel):
+    rang: int
+    id_aplicatie: int
+    nume: str
+    grupa: str | None
+    stare: StareAplicatie
+    nota: float | None
+    profesor: str | None
+    ore_practica: int | None
+    nr_materii: int
+    punctaj: int | None
+    #: Eligibil (sau forțat / cu derogare aprobată): poate fi repartizat pe materie.
+    poate_fi_alocat: bool
+    alocat: bool
+
+
+class CandidatiPozitie(BaseModel):
+    id_pozitie: int
+    materie: str
+    specializare: str
+    an_studiu: int
+    nr_tutoriate: int
+    criterii: list[Criteriu]
+    candidati: list[CandidatPozitie]

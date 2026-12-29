@@ -59,6 +59,8 @@ class Ponderi:
     ore_pe_punct: int = 10
     #: Pe pereche de prieteni (cerută în formular) care nu țin niciun tutoriat împreună.
     prieteni_separati: int = 12
+    #: Pe loc în clasamentul candidaților materiei (criteriile de selecție): primul nu costă nimic.
+    rang: int = 3
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,12 @@ class Pozitie:
     obligatorii: tuple[int, ...] = ()
     #: Tutorii care au nevoie de laborator pentru această materie (restul: sală de seminar).
     laborator: frozenset[int] = frozenset()
+    #: Candidații în ordinea criteriilor de selecție (cel mai potrivit primul); gol = fără preferință.
+    ordine: tuple[int, ...] = ()
+
+    def rang(self, id_tutor: int) -> int:
+        """Locul tutorului în clasamentul materiei (0 = primul; cei neclasați după toți)."""
+        return self.ordine.index(id_tutor) if id_tutor in self.ordine else len(self.ordine)
 
 
 @dataclass(frozen=True)
@@ -220,6 +228,7 @@ def evalueaza(inst: Instanta, sedinte: list[Sedinta]) -> int:
     pozitii, w = {p.id: p for p in inst.pozitii}, inst.ponderi
     total = sum(cost_tutoriat(inst, pozitii[pid], z, s) for (pid, z, s) in tutoriate(sedinte) if pid in pozitii)
     total += sum(w.nu_prefer for x in sedinte if (t := inst.tutori.get(x.id_tutor)) and (x.zi, x.slot) in t.nu_prefer)
+    total += sum(w.rang * pozitii[x.id_pozitie].rang(x.id_tutor) for x in sedinte if x.id_pozitie in pozitii)
     pe_zi: dict[tuple[int, str], int] = defaultdict(int)
     pe_tutor: dict[int, int] = defaultdict(int)
     for x in sedinte:
@@ -306,14 +315,17 @@ def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool
 
 
 def _termeni_tutori(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
-    """Un tutor într-un singur loc; „Nu prefer”, ziua aglomerată, ședințele în plus și tutorii
-    nefolosiți."""
+    """Un tutor într-un singur loc; „Nu prefer”, locul în clasamentul materiei, ziua aglomerată,
+    ședințele în plus și tutorii nefolosiți."""
     w = inst.ponderi
+    pozitii = {p.id: p for p in inst.pozitii}
     pe_tutor_slot: dict[tuple[int, str, int], list] = defaultdict(list)
     pe_tutor_zi: dict[tuple[int, str], list] = defaultdict(list)
     pe_tutor: dict[int, list] = defaultdict(list)
     termeni = []
-    for (_, tid, z, s), v in x.items():
+    for (pid, tid, z, s), v in x.items():
+        if rang := pozitii[pid].rang(tid):
+            termeni.append(w.rang * rang * v)
         pe_tutor_slot[(tid, z, s)].append(v)
         pe_tutor_zi[(tid, z)].append(v)
         pe_tutor[tid].append(v)

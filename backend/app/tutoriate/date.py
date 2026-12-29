@@ -18,6 +18,7 @@ from ..db.models import (
 from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
 from ..domain.tutoriate import poate_fi_alocat, prieteni_din_json, serii_lista
 from . import schema as s
+from .clasament import ordinea_candidatilor
 from .orar import Ierarhie, Serie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
 from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
 from .rezerve import propune
@@ -77,6 +78,7 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
     p = perioada_campaniei(db, c)
     ier = Ierarhie(db, c.an_univ)
     cand, obligatorii, aplicatii, laborator = candidati(db, c.id_campanie)
+    clasament = ordinea_candidatilor(db, c)
     prieteni = _prieteni(db, aplicatii)
 
     tutori: dict[int, Tutor] = {}
@@ -114,6 +116,7 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
                   for g, serie in grupe),
             obligatorii=tuple(sorted(set(obligatorii.get(poz.id_pozitie, [])))),
             laborator=frozenset(laborator.get(poz.id_pozitie, set())),
+            ordine=tuple(t for t in clasament.get(poz.id_pozitie, []) if t in set(cand.get(poz.id_pozitie, []))),
         ))
     return Instanta(ZILE_GENERATOR, SLOTURI_TUTORIAT, pozitii, tutori, fixate=list(fixate or []),
                     sali=sali_libere(db, p, c), max_tutori=MAX_TUTORI_PE_TUTORIAT)

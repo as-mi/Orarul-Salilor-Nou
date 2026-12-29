@@ -78,6 +78,22 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
   const { data: a, setData, eroare } = useApi<AplicatieDetaliu>(`${URL_ADMIN}/aplicatii/${id}`)
   const [nota, setNota] = useState<string | null>(null)
   const [greseala, setGreseala] = useState<string | null>(null)
+  const [punctaj, setPunctaj] = useState<string | null>(null)
+
+  const puncteaza = async (v: string) => {
+    if (!a) return
+    const nou = v.trim() === '' ? null : Number(v)
+    if (nou !== null && (!Number.isInteger(nou) || nou < 1 || nou > 10)) return setGreseala('Punctajul e un număr întreg între 1 și 10.')
+    try {
+      const r = await api.put<{ punctaj: number | null }>(`${URL_ADMIN}/aplicatii/${a.id}/punctaj`, { punctaj: nou })
+      setData({ ...a, punctaj: r.punctaj })
+      setPunctaj(null)
+      setGreseala(null)
+      onSchimbat()
+    } catch (e) {
+      setGreseala((e as Error).message)
+    }
+  }
 
   const trimite = async (url: string, corp: unknown) => {
     try {
@@ -131,6 +147,20 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
               {STARI_APLICATIE[st]}
             </Buton>
           ))}
+        </div>
+        <div className="w-56">
+          <Camp eticheta="Punctaj motivație și recomandare" ajutor="1–10; criteriu de selecție (tab-ul Selecție).">
+            <input
+              type="number"
+              min={1}
+              max={10}
+              step={1}
+              className={INPUT}
+              value={punctaj ?? a.punctaj?.toString() ?? ''}
+              onChange={(e) => setPunctaj(e.target.value)}
+              onBlur={() => punctaj !== null && void puncteaza(punctaj)}
+            />
+          </Camp>
         </div>
         <Camp eticheta="Notă internă" ajutor="Aplicantul nu o vede.">
           <textarea className={`${INPUT} min-h-20`} maxLength={4000} value={notaCurenta} onChange={(e) => setNota(e.target.value)} />

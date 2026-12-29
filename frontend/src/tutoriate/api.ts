@@ -162,7 +162,37 @@ export type AplicatieRezumat = {
 }
 
 export type RaspunsAfisat = { intrebare: string; raspuns: string | string[] }
-export type AplicatieDetaliu = AplicatieRezumat & ContactTutor & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null }
+export type AplicatieDetaliu = AplicatieRezumat &
+  ContactTutor & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null; punctaj: number | null }
+
+/* ---------------------------------------------------------------- criteriile de selecție */
+
+export type CheieCriteriu = 'nota' | 'ore_practica' | 'nr_materii' | 'motivatie'
+export type Criteriu = { cheie: CheieCriteriu; eticheta: string }
+export type Criterii = { criterii: Criteriu[] }
+export type CandidatPozitie = {
+  rang: number
+  id_aplicatie: number
+  nume: string
+  grupa: string | null
+  stare: StareAplicatie
+  nota: number | null
+  profesor: string | null
+  ore_practica: number | null
+  nr_materii: number
+  punctaj: number | null
+  poate_fi_alocat: boolean
+  alocat: boolean
+}
+export type CandidatiPozitie = {
+  id_pozitie: number
+  materie: string
+  specializare: string
+  an_studiu: number
+  nr_tutoriate: number
+  criterii: Criteriu[]
+  candidati: CandidatPozitie[]
+}
 export type PaginaAplicatii = { aplicatii: AplicatieRezumat[]; total: number; pagina: number; pe_pagina: number }
 export type Evaluare = { stare?: StareAplicatie | null; nota?: string | null }
 export type DecizieDerogare = { stare?: 'aprobata' | 'respinsa' | null; fortat?: boolean | null; nota?: string | null }

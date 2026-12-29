@@ -1,0 +1,54 @@
+"""Clasamentul candidaților unei materii după criteriile de selecție ale campaniei. Doar citiri,
+fără rute: îl folosesc și selecția (`criterii.py`), și planificarea (`date.py`)."""
+from __future__ import annotations
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, PozitieTutoriat, User
+from ..domain.criterii import Candidat, din_json, ordoneaza
+from ..domain.tutoriate import poate_fi_alocat
+from . import schema as s
+
+
+def candidatii_pozitiei(db: Session, p: PozitieTutoriat, criterii: tuple[str, ...]) -> list[s.CandidatPozitie]:
+    """Toți aplicanții care au ales materia (orice stare), de la cel mai potrivit."""
+    nr_materii = dict(db.execute(
+        select(AplicatieMaterie.id_aplicatie, func.count()).group_by(AplicatieMaterie.id_aplicatie)
+        .where(AplicatieMaterie.id_aplicatie.in_(
+            select(AplicatieMaterie.id_aplicatie).where(AplicatieMaterie.id_pozitie == p.id_pozitie)))
+    ).all())
+    randuri = db.execute(
+        select(AplicatieMaterie, AplicatieTutoriat, User, Grupa)
+        .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
+        .join(User, User.id == AplicatieTutoriat.id_user)
+        .outerjoin(Grupa, Grupa.id_grupa == func.coalesce(AplicatieTutoriat.id_grupa, User.id_grupa))
+        .where(AplicatieMaterie.id_pozitie == p.id_pozitie)
+    ).all()
+    dupa_id = {a.id_aplicatie: (m, a, u, g) for m, a, u, g in randuri}
+    ordonati = ordoneaza([Candidat(a.id_aplicatie, m.nota_obtinuta, a.ore_practica, nr_materii.get(a.id_aplicatie, 1),
+                                   a.punctaj) for m, a, _u, _g in randuri], criterii)
+    rez = []
+    for rang, c in enumerate(ordonati, start=1):
+        m, a, u, g = dupa_id[c.id_aplicatie]
+        rez.append(s.CandidatPozitie(
+            rang=rang, id_aplicatie=a.id_aplicatie, nume=u.nume, grupa=g.nume if g else None, stare=a.stare,
+            nota=m.nota_obtinuta, profesor=m.profesor, ore_practica=a.ore_practica, nr_materii=c.nr_materii,
+            punctaj=a.punctaj, poate_fi_alocat=poate_fi_alocat(bool(m.eligibil), bool(m.fortat), m.stare_derogare),
+            alocat=m.alocat,
+        ))
+    return rez
+
+
+def ordinea_candidatilor(db: Session, c: CampanieTutoriate) -> dict[int, list[int]]:
+    """Pe fiecare poziție, conturile candidaților (id_user) în ordinea criteriilor, pentru planificare."""
+    criterii = din_json(c.criterii)
+    rez: dict[int, list[int]] = {}
+    for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie)):
+        utilizatori = dict(db.execute(
+            select(AplicatieTutoriat.id_aplicatie, AplicatieTutoriat.id_user)
+            .join(AplicatieMaterie, AplicatieMaterie.id_aplicatie == AplicatieTutoriat.id_aplicatie)
+            .where(AplicatieMaterie.id_pozitie == p.id_pozitie)
+        ).all())
+        rez[p.id_pozitie] = [utilizatori[x.id_aplicatie] for x in candidatii_pozitiei(db, p, criterii)]
+    return rez

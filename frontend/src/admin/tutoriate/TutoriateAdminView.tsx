@@ -3,6 +3,7 @@ import { anUniversitarAl, api, useApi } from '../api'
 import { AdminPage, Buton, Camp, INPUT, Mesaj, SeIncarca } from '../ui'
 import { STARI_CAMPANIE, URL_ADMIN, type Campanie, type Campanii } from '../../tutoriate/api'
 import { Aplicatii } from './Aplicatii'
+import { Selectie } from './Selectie'
 import { Formular } from './Formular'
 import { Planificare } from './Planificare'
 import { Pozitii } from './Pozitii'
@@ -10,13 +11,14 @@ import { StareCampanie } from './StareCampanie'
 
 /* Tutoriatele ASMI (permisiunea `tutoriate`): campania semestrului, de la recrutare la sesiune. */
 
-type Tab = 'stare' | 'pozitii' | 'formular' | 'aplicatii' | 'planificare'
+type Tab = 'stare' | 'pozitii' | 'formular' | 'aplicatii' | 'selectie' | 'planificare'
 
 const TABURI: { id: Tab; titlu: string }[] = [
   { id: 'stare', titlu: 'Stare' },
   { id: 'pozitii', titlu: 'Poziții' },
   { id: 'formular', titlu: 'Formular' },
   { id: 'aplicatii', titlu: 'Aplicații' },
+  { id: 'selectie', titlu: 'Selecție' },
   { id: 'planificare', titlu: 'Planificare' },
 ]
 
@@ -134,6 +136,7 @@ export function TutoriateAdminView() {
               {tab === 'pozitii' && <Pozitii cid={cid} onSchimbat={reincarca} />}
               {tab === 'formular' && <Formular cid={cid} />}
               {tab === 'aplicatii' && <Aplicatii cid={cid} onSchimbat={reincarca} />}
+              {tab === 'selectie' && <Selectie key={cid} cid={cid} onSchimbat={reincarca} />}
               {tab === 'planificare' && <Planificare key={cid} cid={cid} onSchimbat={reincarca} />}
             </div>
           )}
