@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..db.models import (
@@ -46,7 +46,8 @@ def candidati(
     for am, id_user, id_ap in db.execute(
         select(AplicatieMaterie, AplicatieTutoriat.id_user, AplicatieTutoriat.id_aplicatie)
         .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
-        .where(AplicatieTutoriat.id_campanie == id_campanie, AplicatieTutoriat.stare == "acceptat")
+        .where(AplicatieTutoriat.id_campanie == id_campanie, AplicatieTutoriat.stare == "acceptat",
+               or_(AplicatieMaterie.decizie.is_(None), AplicatieMaterie.decizie != "respins"))
     ):
         if not poate_fi_alocat(bool(am.eligibil), bool(am.fortat), am.stare_derogare):
             continue

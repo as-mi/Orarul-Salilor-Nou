@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from ..base import Base, check_in
 from ..vocabular import (
-    FELURI_EXCEPTIE_TUTORIAT, ORE_DISPONIBILITATE, STARI_APLICATIE,
+    DECIZII_MATERIE, FELURI_EXCEPTIE_TUTORIAT, ORE_DISPONIBILITATE, STARI_APLICATIE,
     STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE,
     TIPURI_SALA_TUTORIAT, ZILE,
     ZILE_GENERATOR,
@@ -190,6 +190,7 @@ class AplicatieMaterie(Base):
     __table_args__ = (
         check_in("STARE_DEROGARE", STARI_DEROGARE, "stare_derogare", nullable=True),
         check_in("TIP_SALA", TIPURI_SALA_TUTORIAT, "tip_sala", nullable=True),
+        check_in("DECIZIE", DECIZII_MATERIE, "decizie", nullable=True),
         {"info": {"grup": GRUP}},
     )
 
@@ -214,6 +215,8 @@ class AplicatieMaterie(Base):
     tip_sala: Mapped[str | None] = mapped_column("TIP_SALA", String(10))
     #: Profesorul la care a obținut nota.
     profesor: Mapped[str | None] = mapped_column("PROFESOR", String(120))
+    #: Acceptat / respins la această materie (#50); NULL = ca aplicația.
+    decizie: Mapped[str | None] = mapped_column("DECIZIE", String(10))
 
 
 class AplicatieDisponibilitate(Base):

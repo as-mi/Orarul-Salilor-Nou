@@ -4,11 +4,12 @@ from __future__ import annotations
 import pytest
 
 from app.domain.tutoriate import (
-    STARI_APLICATIE, TRANZITII_APLICATIE, TranzitieRefuzata, poate_fi_alocat, tranzitie_aplicatie,
-    verifica_pozitii_acoperite,
+    STARI_APLICATIE, TRANZITII_APLICATIE, TranzitieRefuzata, acceptat_la_materie, poate_fi_alocat,
+    stare_la_materie, tranzitie_aplicatie, verifica_pozitii_acoperite,
 )
 
 from app.db.models import AplicatieMaterie, AplicatieTutoriat, User
+from app.tutoriate.date import candidati
 
 from .conftest import URL, ca
 from .test_aplicare import APLICA, _corp, _student, recrutare  # noqa: F401
@@ -30,6 +31,16 @@ def test_alocarea_cere_eligibilitate_fortare_sau_derogare_aprobata():
     assert poate_fi_alocat(False, False, "aprobata")
     assert not poate_fi_alocat(False, False, "ceruta")
     assert not poate_fi_alocat(False, False, "respinsa")
+
+
+def test_decizia_pe_materie_urmeaza_aplicatia_daca_lipseste():
+    # #50: o materie respinsă scoate tutorul doar de acolo; fără decizie, contează aplicația
+    assert acceptat_la_materie("acceptat", None) and acceptat_la_materie("acceptat", "acceptat")
+    assert not acceptat_la_materie("acceptat", "respins")
+    assert not acceptat_la_materie("in_asteptare", "acceptat")
+    assert stare_la_materie("acceptat", "respins") == "respins"
+    assert stare_la_materie("acceptat", None) == "acceptat"
+    assert stare_la_materie("respins", "acceptat") == "respins"
 
 
 def test_planificarea_cere_tutor_pe_fiecare_pozitie_sau_confirmare():
@@ -98,3 +109,25 @@ def test_derogare_pe_materie_eligibila_e_refuzata(client, db, fa_cookie, orar, r
     p1, _ = recrutare["pozitii"]
     aid = _aplicatie(client, db, fa_cookie, orar, recrutare, "Grupa 231", [{"id_pozitie": p1}])
     assert client.put(f"{URL}/aplicatii/{aid}/materii/{p1}", json={"stare": "aprobata"}).status_code == 422
+
+
+def test_acceptare_si_respingere_pe_fiecare_materie(client, db, fa_cookie, orar, recrutare):  # noqa: F811
+    p1, p2 = recrutare["pozitii"]
+    aid = _aplicatie(client, db, fa_cookie, orar, recrutare, "Grupa 231", [{"id_pozitie": p1}, {"id_pozitie": p2}])
+    # acceptat la o materie = aplicația acceptată (#50)
+    a = client.put(f"{URL}/aplicatii/{aid}/materii/{p1}", json={"decizie": "acceptat"}).json()
+    assert a["stare"] == "acceptat"
+    a = client.put(f"{URL}/aplicatii/{aid}/materii/{p2}", json={"decizie": "respins"}).json()
+    # planificarea îl ia în calcul doar la materia acceptată
+    cand, *_ = candidati(db, recrutare["campanie"])
+    assert (len(cand[p1]), len(cand[p2])) == (1, 0)
+    stari = {m["id_pozitie"]: (m["decizie"], m["stare"]) for m in a["materii"]}
+    assert stari == {p1: ("acceptat", "acceptat"), p2: ("respins", "respins")}
+    # pe materia respinsă nu se alocă și nu e numărat la poziție
+    assert client.put(f"{URL}/aplicatii/{aid}/alocare", json={"id_pozitii": [p2]}).status_code == 422
+    pozitii = {p["id"]: p for p in client.get(f"{URL}/campanie/{recrutare['campanie']}/pozitii").json()["pozitii"]}
+    assert (pozitii[p1]["nr_tutori"], pozitii[p2]["nr_tutori"]) == (1, 0)
+    # alocat, apoi respins la materie → alocarea dispare
+    client.put(f"{URL}/aplicatii/{aid}/alocare", json={"id_pozitii": [p1]})
+    a = client.put(f"{URL}/aplicatii/{aid}/materii/{p1}", json={"decizie": "respins"}).json()
+    assert all(not m["alocat"] for m in a["materii"])

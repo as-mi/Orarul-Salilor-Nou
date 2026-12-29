@@ -106,6 +106,10 @@ export type MaterieAplicatie = {
   nota_obtinuta: number | null
   tip_sala: TipSala | null
   profesor: string | null
+  /** Decizia pe materie (#50); null = ca aplicația. */
+  decizie: 'acceptat' | 'respins' | null
+  /** Starea efectivă la materie. */
+  stare: StareAplicatie
 }
 
 export type TipSala = 'seminar' | 'laborator'

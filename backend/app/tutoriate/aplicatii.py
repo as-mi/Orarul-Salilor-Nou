@@ -156,6 +156,16 @@ def decide_derogarea(id_aplicatie: int, id_pozitie: int, body: s.DecizieDerogare
     a = aplicatia(db, id_aplicatie)
     _evaluabila(db, a)
     m = _materia(db, a, id_pozitie)
+    if body.decizie is not None:
+        # acceptat la o materie = acceptat ca tutore (#50); respins la ea nu mai e repartizat acolo
+        if body.decizie == "acceptat" and a.stare != "acceptat":
+            try:
+                a.stare = tranzitie_aplicatie(a.stare, "acceptat")
+            except TranzitieRefuzata as e:
+                raise HTTPException(422, str(e)) from e
+        m.decizie = body.decizie
+        if body.decizie == "respins":
+            m.alocat = False
     if body.stare is not None:
         if m.stare_derogare is None:
             raise HTTPException(422, "pentru această materie nu s-a cerut o derogare")
@@ -187,6 +197,8 @@ def aloca(id_aplicatie: int, body: s.Alocare, db: Session = Depends(get_db)) -> 
             raise HTTPException(422, "aplicantul nu a ales această materie")
         if not poate_fi_alocat(m.eligibil, m.fortat, m.stare_derogare):
             raise HTTPException(422, "materia e neeligibilă pentru aplicant și nu are derogare aprobată")
+        if m.decizie == "respins":
+            raise HTTPException(422, "aplicantul e respins la această materie")
     for id_p, m in materii.items():
         m.alocat = id_p in body.id_pozitii
     db.commit()

@@ -20,7 +20,9 @@ from ..db.models import (
     PozitieTutoriat, Profesor, User,
 )
 from ..db.vocabular import MAX_PRIETENI_TUTOR, ORE_DISPONIBILITATE, ZILE_GENERATOR
-from ..domain.tutoriate import accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json
+from ..domain.tutoriate import (
+    accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json, stare_la_materie,
+)
 from . import schema as s
 from .campanie import descrie_campanie
 from .certificat import certificatul, descrie
@@ -88,7 +90,8 @@ def _materii(db: Session, a: AplicatieTutoriat) -> list[s.MaterieAplicatie]:
     return [
         s.MaterieAplicatie(id_pozitie=m.id_pozitie, materie=nume, eligibil=m.eligibil, stare_derogare=m.stare_derogare,
                            justificare=m.justificare, fortat=m.fortat, alocat=m.alocat, nota_obtinuta=m.nota_obtinuta,
-                           tip_sala=m.tip_sala, profesor=m.profesor)
+                           tip_sala=m.tip_sala, profesor=m.profesor, decizie=m.decizie,
+                           stare=stare_la_materie(a.stare, m.decizie))
         for m, nume in randuri
     ]
 

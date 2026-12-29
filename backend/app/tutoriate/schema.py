@@ -287,6 +287,10 @@ class MaterieAplicatie(BaseModel):
     nota_obtinuta: float | None = None
     tip_sala: TipSala | None = None
     profesor: str | None = None
+    #: Decizia pe materie (#50): `acceptat` / `respins`, None = ca aplicația.
+    decizie: Literal["acceptat", "respins"] | None = None
+    #: Starea efectivă la această materie (decizia, dacă aplicația e acceptată).
+    stare: StareAplicatie = "in_asteptare"
 
 
 class ContactTutor(BaseModel):
@@ -387,6 +391,8 @@ class Evaluare(BaseModel):
 class DecizieDerogare(BaseModel):
     #: `aprobata` / `respinsa`; `fortat` = eligibil forțat de responsabil (cu notă).
     stare: Literal["aprobata", "respinsa"] | None = None
+    #: Acceptat / respins la această materie (#50); acceptarea acceptă și aplicația.
+    decizie: Literal["acceptat", "respins"] | None = None
     fortat: bool | None = None
     nota: str | None = Field(default=None, max_length=TEXT_LUNG)
 

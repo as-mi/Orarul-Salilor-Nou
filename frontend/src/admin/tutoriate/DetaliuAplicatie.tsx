@@ -23,28 +23,25 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
 
   return (
     <li className="space-y-2 bg-surface-2 p-2">
-      <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
-        <span className="font-semibold">{m.materie}</span>
-        <Insigna ton={m.eligibil || m.fortat ? 'ok' : 'avertisment'}>{m.eligibil ? 'eligibil' : m.fortat ? 'eligibil (forțat)' : 'neeligibil'}</Insigna>
-        {m.stare_derogare && <Insigna ton={m.stare_derogare === 'aprobata' ? 'ok' : m.stare_derogare === 'respinsa' ? 'eroare' : 'avertisment'}>{STARI_DEROGARE[m.stare_derogare]}</Insigna>}
-        <span className="text-xs text-ink-muted">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          <span className="font-semibold">{m.materie}</span>
+          <Insigna ton={m.eligibil || m.fortat ? 'ok' : 'avertisment'}>{m.eligibil ? 'eligibil' : m.fortat ? 'eligibil (forțat)' : 'neeligibil'}</Insigna>
+          {m.stare_derogare && <Insigna ton={m.stare_derogare === 'aprobata' ? 'ok' : m.stare_derogare === 'respinsa' ? 'eroare' : 'avertisment'}>{STARI_DEROGARE[m.stare_derogare]}</Insigna>}
+          <Insigna ton={m.stare === 'acceptat' ? 'ok' : m.stare === 'respins' ? 'eroare' : 'info'}>{STARI_APLICATIE[m.stare]}</Insigna>
+        </div>
+        <p className="text-xs text-ink-muted">
           nota {m.nota_obtinuta ?? '—'}{m.profesor ? ` (la ${m.profesor})` : ''} · {m.tip_sala ? TIPURI_SALA[m.tip_sala].toLowerCase() : 'sală nespecificată'}
-        </span>
-        {a.stare === 'acceptat' && (
-          <label className={`ml-auto flex min-h-11 items-center gap-2 ${alocabil(m) ? '' : 'opacity-50'}`}>
-            <input
-              type="checkbox"
-              className={bifa}
-              disabled={!alocabil(m)}
-              checked={m.alocat}
-              onChange={() => void trimite(`${URL_ADMIN}/aplicatii/${a.id}/alocare`, { id_pozitii: m.alocat ? alocate.filter((x) => x !== m.id_pozitie) : [...alocate, m.id_pozitie] })}
-            />
-            Sigur ține tutoriatul
-          </label>
-        )}
+        </p>
       </div>
       {m.justificare && <p className="whitespace-pre-wrap text-xs text-ink-muted">Justificare: „{m.justificare}”</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {m.stare !== 'acceptat' && a.stare !== 'respins' && (
+          <Buton varianta="primar" onClick={() => void trimite(url, { decizie: 'acceptat' })}>Acceptă la materie</Buton>
+        )}
+        {a.stare === 'acceptat' && m.stare !== 'respins' && (
+          <Buton varianta="pericol" onClick={() => void trimite(url, { decizie: 'respins' })}>Respinge la materie</Buton>
+        )}
         {m.stare_derogare && m.stare_derogare !== 'aprobata' && (
           <Buton onClick={() => void trimite(url, { stare: 'aprobata' })}>Aprobă derogarea</Buton>
         )}
@@ -55,6 +52,18 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
         )}
         {!m.eligibil && !m.fortat && !forteaza && <Buton onClick={() => setForteaza(true)}>Forțează eligibilitatea</Buton>}
         {m.fortat && <Buton onClick={() => void trimite(url, { fortat: false })}>Retrage forțarea</Buton>}
+        {m.stare === 'acceptat' && (
+          <label className={`flex min-h-11 items-center gap-2 text-sm text-ink sm:ml-auto ${alocabil(m) ? '' : 'opacity-50'}`}>
+            <input
+              type="checkbox"
+              className={bifa}
+              disabled={!alocabil(m)}
+              checked={m.alocat}
+              onChange={() => void trimite(`${URL_ADMIN}/aplicatii/${a.id}/alocare`, { id_pozitii: m.alocat ? alocate.filter((x) => x !== m.id_pozitie) : [...alocate, m.id_pozitie] })}
+            />
+            Sigur ține tutoriatul
+          </label>
+        )}
       </div>
       {forteaza && (
         <div className="flex flex-wrap items-end gap-2">

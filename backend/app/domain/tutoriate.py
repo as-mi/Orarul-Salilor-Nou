@@ -204,6 +204,18 @@ def poate_fi_alocat(eligibil: bool, fortat: bool, stare_derogare: str | None) ->
     return eligibil or fortat or stare_derogare == "aprobata"
 
 
+def acceptat_la_materie(stare_aplicatie: str, decizie: str | None) -> bool:
+    """Tutorul e acceptat la o materie: aplicația e acceptată și materia nu e respinsă (#50)."""
+    return stare_aplicatie == "acceptat" and decizie != "respins"
+
+
+def stare_la_materie(stare_aplicatie: str, decizie: str | None) -> str:
+    """Starea afișată pe o materie: decizia ei, dacă aplicația e acceptată; altfel starea aplicației."""
+    if stare_aplicatie != "acceptat":
+        return stare_aplicatie
+    return "respins" if decizie == "respins" else "acceptat"
+
+
 def verifica_pozitii_acoperite(fara_tutor: list[str], confirmat: bool) -> None:
     """Planificarea cere cel puțin un tutor pe fiecare poziție, sau confirmarea explicită că
     pozițiile fără tutor rămân neacoperite."""

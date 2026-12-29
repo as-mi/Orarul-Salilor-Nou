@@ -161,6 +161,8 @@ TIPURI_INTREBARE = ("text", "single", "multi")
 STARI_APLICATIE = ("in_asteptare", "acceptat", "asteptare", "respins")
 #: Starea derogării cerute pentru o materie neeligibilă.
 STARI_DEROGARE = ("ceruta", "aprobata", "respinsa")
+#: Decizia responsabililor pe o materie a aplicației (NULL = urmează starea aplicației).
+DECIZII_MATERIE = ("acceptat", "respins")
 #: Disponibilitatea unui aplicant pe un slot; slotul fără rând = disponibil.
 STARI_DISPONIBILITATE_TUTOR = ("nu_pot", "nu_prefer")
 #: O ședință anulată sau mutată punctual.

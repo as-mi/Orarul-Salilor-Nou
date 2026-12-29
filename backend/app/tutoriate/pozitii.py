@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
@@ -25,7 +25,8 @@ def nr_tutori(db: Session, id_pozitie: int) -> int:
     rows = db.execute(
         select(AplicatieMaterie.eligibil, AplicatieMaterie.fortat, AplicatieMaterie.stare_derogare)
         .join(AplicatieTutoriat, AplicatieTutoriat.id_aplicatie == AplicatieMaterie.id_aplicatie)
-        .where(AplicatieMaterie.id_pozitie == id_pozitie, AplicatieTutoriat.stare == "acceptat")
+        .where(AplicatieMaterie.id_pozitie == id_pozitie, AplicatieTutoriat.stare == "acceptat",
+               or_(AplicatieMaterie.decizie.is_(None), AplicatieMaterie.decizie != "respins"))
     )
     return sum(1 for el, fo, de in rows if poate_fi_alocat(bool(el), bool(fo), de))
 
