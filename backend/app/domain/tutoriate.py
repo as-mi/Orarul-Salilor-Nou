@@ -56,16 +56,18 @@ def intreaba_engleza(specializare: str | None, an_studiu: int | None) -> bool:
     return specializare == spec and an_studiu in ani
 
 
-def verifica_pozitia(specializare: str, an_studiu: int, nr_tutoriate: int) -> str | None:
-    """Motivul pentru care o poziție nu respectă regulile campaniei, sau None."""
+def verifica_pozitia(specializare: str, an_studiu: int, nr_tutoriate: int, motiv_peste_limita: str | None = None) -> str | None:
+    """Motivul pentru care o poziție nu respectă regulile campaniei, sau None. Limita de
+    tutoriate a specializării se poate depăși doar cu motiv (#43)."""
     if (comun := domeniu(specializare)) != specializare:
         return f"{specializare} are tutoriatele la comun cu {comun}: deschide poziția la {comun}"
     if not are_tutoriate(an_studiu, specializare):
         ani = ", ".join(map(str, ani_cu_tutoriate(specializare)))
         return f"anul {an_studiu} nu are tutoriate la {specializare} (doar anii {ani})"
     n = max_tutoriate(specializare)
-    if nr_tutoriate > n:
-        return f"la {specializare} o materie are cel mult {n} {'tutoriat' if n == 1 else 'tutoriate'} pe semestru"
+    if nr_tutoriate > n and not (motiv_peste_limita or "").strip():
+        return (f"la {specializare} o materie are cel mult {n} {'tutoriat' if n == 1 else 'tutoriate'} pe semestru; "
+                "pentru mai multe, scrie motivul")
     return None
 
 STARI = ("draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata")

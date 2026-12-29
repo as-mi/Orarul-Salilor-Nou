@@ -5,12 +5,15 @@ import { URL_ADMIN, type MateriiOrar, type Pozitie, type Pozitii as PozitiiRaspu
 
 /* Pozițiile campaniei, direct în lista materiilor din orarul semestrului (#42): pe fiecare materie,
    un incrementator cu numărul de tutoriate (0 = poziție închisă). O poziție deschisă arată, compact,
-   seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat) și candidații. */
+   seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat) și candidații. Limita
+   specializării (1 la MATE / CTI, 2 la INFO) se poate depăși doar cu motiv (#43). */
 
 type MaterieRand = MateriiOrar['materii'][number]
 
 const fara = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const bifa = 'h-4 w-4 accent-[var(--color-accent)]'
+/** Cât acceptă API-ul pe o poziție. */
+const MAX_ABSOLUT = 10
 
 function Incrementator({ n, max, eticheta, onSchimba }: { n: number; max: number; eticheta: string; onSchimba: (n: number) => void }) {
   return (
@@ -30,10 +33,14 @@ function Incrementator({ n, max, eticheta, onSchimba }: { n: number; max: number
 
 function RandMaterie({ m, p, onSchimbat, cid }: { m: MaterieRand; p: Pozitie | undefined; onSchimbat: () => void; cid: number }) {
   const [eroare, setEroare] = useState<string | null>(null)
+  // creșterea peste limită așteaptă motivul
+  const [cerut, setCerut] = useState<number | null>(null)
+  const [motiv, setMotiv] = useState('')
   const ruleaza = async (fn: () => Promise<unknown>) => {
     try {
       await fn()
       setEroare(null)
+      setCerut(null)
       onSchimbat()
     } catch (e) {
       setEroare((e as Error).message)
@@ -50,8 +57,11 @@ function RandMaterie({ m, p, onSchimbat, cid }: { m: MaterieRand; p: Pozitie | u
       if (!confirm(`Închizi poziția ${m.materie} (${m.specializare}, anul ${m.an_studiu})?`)) return
       return void ruleaza(() => api.del(`${URL_ADMIN}/pozitii/${p.id}`))
     }
+    if (nou > p.max_tutoriate && !p.motiv_peste_limita) return setCerut(nou)
     void ruleaza(() => api.put(`${URL_ADMIN}/pozitii/${p.id}`, { nr_tutoriate: nou }))
   }
+  const confirmaPesteLimita = () =>
+    p && cerut !== null && void ruleaza(() => api.put(`${URL_ADMIN}/pozitii/${p.id}`, { nr_tutoriate: cerut, motiv_peste_limita: motiv }))
   const comutaSeria = (serie: string) => {
     if (!p) return
     const nou = p.serii.includes(serie) ? p.serii.filter((x) => x !== serie) : [...p.serii, serie]
@@ -73,8 +83,29 @@ function RandMaterie({ m, p, onSchimbat, cid }: { m: MaterieRand; p: Pozitie | u
             )}
           </span>
         </span>
-        <Incrementator n={n} max={p?.max_tutoriate ?? m.max_tutoriate} eticheta={m.materie} onSchimba={schimba} />
+        <Incrementator n={cerut ?? n} max={MAX_ABSOLUT} eticheta={m.materie} onSchimba={schimba} />
       </div>
+      {p && cerut !== null && (
+        <div className="space-y-2 pb-1">
+          <Camp
+            eticheta={`Motivul pentru ${cerut} tutoriate`}
+            ajutor={`La ${m.specializare} limita e ${p.max_tutoriate}; peste ea, doar cu motiv (de exemplu practica la CTI anul 2).`}
+          >
+            <input className={INPUT} maxLength={300} value={motiv} onChange={(e) => setMotiv(e.target.value)} />
+          </Camp>
+          <div className="flex gap-2">
+            <Buton varianta="primar" disabled={!motiv.trim()} onClick={confirmaPesteLimita}>
+              Salvează
+            </Buton>
+            <Buton onClick={() => setCerut(null)}>Renunță</Buton>
+          </div>
+        </div>
+      )}
+      {p?.motiv_peste_limita && (
+        <p className="text-xs text-gold">
+          Peste limita de {p.max_tutoriate}: {p.motiv_peste_limita}
+        </p>
+      )}
       {p && (
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-sm text-ink">
           <legend className="sr-only">Seriile țintă la {m.materie}</legend>

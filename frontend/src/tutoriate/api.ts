@@ -45,6 +45,8 @@ export type Pozitie = {
   nr_tutori: number
   /* 2 la INFO, 1 la MATE și CTI */
   max_tutoriate: number
+  /** De ce depășește limita specializării (#43). */
+  motiv_peste_limita: string | null
 }
 
 export type PozitieNoua = { id_materie: number; specializare: string; an_studiu: number; serii?: string[]; nr_tutoriate?: number }

@@ -88,8 +88,10 @@ class Pozitie(BaseModel):
     nr_tutoriate: int
     #: Câți aplicanți acceptați pot fi repartizați pe poziție (candidații).
     nr_tutori: int
-    #: Câte tutoriate poate avea materia (2 la INFO, 1 la MATE și CTI).
+    #: Câte tutoriate poate avea materia (2 la INFO, 1 la MATE și CTI) fără motiv.
     max_tutoriate: int = 1
+    #: De ce depășește limita (doar când nr_tutoriate > max_tutoriate).
+    motiv_peste_limita: str | None = None
 
 
 class PozitieNoua(BaseModel):
@@ -105,6 +107,8 @@ class PozitieNoua(BaseModel):
 class PozitieModificare(BaseModel):
     serii: list[str] | None = Field(default=None, max_length=20)
     nr_tutoriate: int | None = Field(default=None, ge=1, le=10)
+    #: Obligatoriu peste limita specializării (#43).
+    motiv_peste_limita: str | None = Field(default=None, max_length=300)
 
 
 class MaterieOrar(BaseModel):

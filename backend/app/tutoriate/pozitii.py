@@ -36,6 +36,7 @@ def descrie_pozitie(db: Session, p: PozitieTutoriat, c: CampanieTutoriate) -> s.
         id=p.id_pozitie, id_materie=p.id_materie, materie=m.nume if m else "?", specializare=p.specializare,
         an_studiu=p.an_studiu, serii=serii_lista(p.serii), nr_tutoriate=p.nr_tutoriate,
         nr_tutori=nr_tutori(db, p.id_pozitie), max_tutoriate=max_tutoriate(p.specializare),
+        motiv_peste_limita=p.motiv_peste_limita,
     )
 
 
@@ -119,9 +120,11 @@ def modifica_pozitia(id_pozitie: int, body: s.PozitieModificare, db: Session = D
             raise HTTPException(422, "alege cel puțin o serie țintă")
         p.serii = serii_text(body.serii)
     if "nr_tutoriate" in campuri and body.nr_tutoriate is not None:
-        if motiv := verifica_pozitia(p.specializare, p.an_studiu, body.nr_tutoriate):
+        peste = body.nr_tutoriate > max_tutoriate(p.specializare)
+        justificare = " ".join((body.motiv_peste_limita or p.motiv_peste_limita or "").split()) if peste else None
+        if motiv := verifica_pozitia(p.specializare, p.an_studiu, body.nr_tutoriate, justificare):
             raise HTTPException(422, motiv)
-        p.nr_tutoriate = body.nr_tutoriate
+        p.nr_tutoriate, p.motiv_peste_limita = body.nr_tutoriate, justificare or None
     db.commit()
     return descrie_pozitie(db, p, c)
 

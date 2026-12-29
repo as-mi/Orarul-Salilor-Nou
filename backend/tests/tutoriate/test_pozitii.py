@@ -71,6 +71,19 @@ def test_info_are_cel_mult_doua_tutoriate_iar_mate_unul(client, campanie, orar):
     assert r.status_code == 422 and "cel mult 1 tutoriat" in r.json()["detail"]
 
 
+def test_limita_se_depaseste_doar_cu_motiv(client, campanie, orar):
+    mate = client.post(f"{URL}/campanie/{campanie}/pozitii", json={
+        "id_materie": orar.materii["Algebra"].id_materie, "specializare": "MATE", "an_studiu": 1,
+    }).json()
+    url = f"{URL}/pozitii/{mate['id']}"
+    assert client.put(url, json={"nr_tutoriate": 3, "motiv_peste_limita": "   "}).status_code == 422
+    r = client.put(url, json={"nr_tutoriate": 3, "motiv_peste_limita": " practica  la CTI 2 "}).json()
+    assert (r["nr_tutoriate"], r["motiv_peste_limita"]) == (3, "practica la CTI 2")
+    # motivul salvat rămâne la o nouă creștere; la revenirea sub limită dispare
+    assert client.put(url, json={"nr_tutoriate": 4}).json()["motiv_peste_limita"] == "practica la CTI 2"
+    assert client.put(url, json={"nr_tutoriate": 1}).json()["motiv_peste_limita"] is None
+
+
 def test_tutoriate_doar_la_anii_1_2_si_la_cti_si_3():
     from app.domain.tutoriate import are_tutoriate, verifica_pozitia
 
@@ -79,4 +92,5 @@ def test_tutoriate_doar_la_anii_1_2_si_la_cti_si_3():
     assert "anul 3 nu are tutoriate la INFO" in verifica_pozitia("INFO", 3, 1)
     assert verifica_pozitia("CTI", 3, 1) is None and "anul 4" in verifica_pozitia("CTI", 4, 1)
     assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)
+    assert verifica_pozitia("CTI", 2, 3, "practica") is None
     assert "la comun cu INFO" in verifica_pozitia("INFO-EN", 1, 1) and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)

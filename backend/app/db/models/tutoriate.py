@@ -85,6 +85,8 @@ class PozitieTutoriat(Base):
     #: Numerele seriilor țintă, separate prin virgulă: „13,14,15”.
     serii: Mapped[str] = mapped_column("SERII", String(80), nullable=False)
     nr_tutoriate: Mapped[int] = mapped_column("NR_TUTORIATE", Integer, nullable=False, default=1, server_default="1")
+    #: De ce are materia mai multe tutoriate decât limita specializării (de ex. practica la CTI 2).
+    motiv_peste_limita: Mapped[str | None] = mapped_column("MOTIV_PESTE_LIMITA", String(300))
 
 
 class FormularIntrebare(Base):
