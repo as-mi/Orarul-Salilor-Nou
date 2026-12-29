@@ -35,7 +35,7 @@ def test_prietenii_laboratorul_si_orele_ajung_in_instanta(client, db, fa_cookie,
     assert inst.max_tutori == 3
 
 
-def test_salile_libere_pe_slot(db, orar, campanie):
+def test_salile_libere_pe_ora(db, orar, campanie):
     db.add_all([Sala(nume="S.101", slug="s-101", tip="fizica"), Sala(nume="L.301", slug="l-301", tip="fizica"),
                 Sala(nume="Amf.1", slug="amf-1", tip="fizica"), Sala(nume="S.9", slug="s-9", tip="fizica", blocata=True)])
     db.flush()
@@ -47,5 +47,7 @@ def test_salile_libere_pe_slot(db, orar, campanie):
     db.commit()
     sali = sali_libere(db, p, db.get(CampanieTutoriate, campanie))
     assert sali[("Marti", 8)] == Sali(1, 1)  # amfiteatrul și sala blocată nu contează
-    assert sali[("Luni", 8)] == Sali(1, 0) and sali[("Luni", 10)] == Sali(1, 0)  # 9–11 atinge ambele sloturi
-    assert sali[("Luni", 12)] == Sali(1, 1)
+    # pe ore (#46): 9–11 ocupă orele 9 și 10; 8–9 și 11–12 rămân libere
+    assert sali[("Luni", 8)] == Sali(1, 1) and sali[("Luni", 11)] == Sali(1, 1)
+    assert sali[("Luni", 9)] == Sali(1, 0) and sali[("Luni", 10)] == Sali(1, 0)
+    assert sali[("Luni", 20)] == Sali(1, 1)

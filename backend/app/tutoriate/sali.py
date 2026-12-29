@@ -1,6 +1,6 @@
-"""Sălile libere în fiecare slot al grilei tutoriatelor, pentru constrângerea „există o sală”.
+"""Sălile libere în fiecare oră a grilei tutoriatelor, pentru constrângerea „există o sală”.
 
-O sală e liberă într-un slot dacă e fizică, neblocată și nu are nicio oră a semestrului care se
+O sală e liberă într-o oră dacă e fizică, neblocată și nu are nicio oră a semestrului care se
 suprapune cu intervalul, în nicio săptămână (un tutoriat e săptămânal), și niciun tutoriat cu
 sală din afara campaniei. Contează doar sălile de seminar și laboratoarele (amfiteatrele și
 laboratoarele specializate nu se dau pentru tutoriate). Sălile nu se alocă aici: de asta se
@@ -13,7 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..db.models import CampanieTutoriate, Ora, Perioada, Sala, Tutoriat
-from ..db.vocabular import DURATA_SLOT_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import ORE_DISPONIBILITATE, ZILE_GENERATOR
 from ..domain.sali import categorie_implicita
 from .planificare import Sali, Slot
 
@@ -22,13 +22,13 @@ def _categorie(s: Sala) -> str:
     return s.categorie or categorie_implicita(s.nume, s.tip)
 
 
-def _ocupate(randuri, slot: int) -> set[int]:
-    a, b = time(slot), time(slot + DURATA_SLOT_TUTORIAT)
+def _ocupate(randuri, ora: int) -> set[int]:
+    a, b = time(ora), time(ora + 1)
     return {sala for zi_r, inceput, sfarsit, sala in randuri if inceput < b and sfarsit > a}
 
 
 def sali_libere(db: Session, p: Perioada | None, c: CampanieTutoriate) -> dict[Slot, Sali] | None:
-    """Pe slot: câte săli de seminar și câte laboratoare sunt libere. None = baza nu are săli de
+    """Pe oră (zi, ora de început): câte săli de seminar și câte laboratoare sunt libere. None = baza nu are săli de
     seminar sau laboratoare (atunci planificarea nu poate verifica sălile)."""
     sali = [s for s in db.scalars(select(Sala).where(Sala.tip == "fizica", Sala.blocata.is_(False)))
             if _categorie(s) in ("seminar", "laborator")]
@@ -49,7 +49,7 @@ def sali_libere(db: Session, p: Perioada | None, c: CampanieTutoriate) -> dict[S
     rez: dict[Slot, Sali] = {}
     for zi in ZILE_GENERATOR:
         ale_zilei = [r for r in ore if r[0] == zi]
-        for slot in SLOTURI_TUTORIAT:
-            ocupate = _ocupate(ale_zilei, slot)
-            rez[(zi, slot)] = Sali(len(seminar - ocupate), len(laboratoare - ocupate))
+        for ora in ORE_DISPONIBILITATE:
+            ocupate = _ocupate(ale_zilei, ora)
+            rez[(zi, ora)] = Sali(len(seminar - ocupate), len(laboratoare - ocupate))
     return rez

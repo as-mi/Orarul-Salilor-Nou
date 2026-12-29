@@ -30,7 +30,7 @@ from ..db.models import (
     Materie,
     PozitieTutoriat, User,
 )
-from ..db.vocabular import SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import ORE_DISPONIBILITATE, ZILE_GENERATOR
 from ..domain.tutoriate import are_tutoriate, e_master, eligibilitate, intreaba_engleza, max_tutoriate, serii_text
 from .aplicare import profesorii_materiilor
 from .formular import adauga_intrebari_implicite
@@ -103,7 +103,7 @@ def campania(db: Session) -> CampanieTutoriate:
 
 
 def _disponibilitate(r: random.Random, id_aplicatie: int) -> list[AplicatieDisponibilitate]:
-    sloturi = r.sample([(z, s) for z in ZILE_GENERATOR for s in SLOTURI_TUTORIAT], 7)
+    sloturi = r.sample([(z, s) for z in ZILE_GENERATOR for s in ORE_DISPONIBILITATE], 12)
     return [AplicatieDisponibilitate(id_aplicatie=id_aplicatie, zi=z, slot=s, stare="nu_pot" if i < 4 else "nu_prefer")
             for i, (z, s) in enumerate(sloturi)]
 

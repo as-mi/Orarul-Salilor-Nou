@@ -38,7 +38,8 @@ def conflicte(inst: Instanta, sedinte: list[Sedinta]) -> list[s.Conflict]:
     def adauga(x: Sedinta, motiv: str) -> None:
         rez.append(s.Conflict(id_pozitie=x.id_pozitie, id_tutor=x.id_tutor, zi=x.zi, slot=x.slot, motiv=motiv))
 
-    tutor_slot = Counter((x.id_tutor, x.zi, x.slot) for x in sedinte)
+    # un tutor într-un singur tutoriat în fiecare oră (10–12 și 11–13 se suprapun)
+    tutor_ora = Counter((x.id_tutor, x.zi, h) for x in sedinte for h in inst.ore(x.slot))
     grupuri = tutoriate(sedinte)
     for x in sedinte:
         p, t = pozitii.get(x.id_pozitie), inst.tutori.get(x.id_tutor)
@@ -54,8 +55,8 @@ def conflicte(inst: Instanta, sedinte: list[Sedinta]) -> list[s.Conflict]:
             adauga(x, f"{t.nume} a marcat „Nu pot”")
         if (x.zi, x.slot) in t.ocupat:
             adauga(x, f"{t.nume} are oră în orarul grupei")
-        if tutor_slot[(x.id_tutor, x.zi, x.slot)] > 1:
-            adauga(x, f"{t.nume} are două ședințe în același timp")
+        if any(tutor_ora[(x.id_tutor, x.zi, h)] > 1 for h in inst.ore(x.slot)):
+            adauga(x, f"{t.nume} are două ședințe care se suprapun")
         if len(grupuri.get((x.id_pozitie, x.zi, x.slot), [])) > inst.max_tutori:
             adauga(x, f"{p.materie}: mai mult de {inst.max_tutori} tutori la același tutoriat")
     for (zi, slot), motiv in sloturi_fara_sala(inst, sedinte):

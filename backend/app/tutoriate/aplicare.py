@@ -19,7 +19,7 @@ from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, Ora, OraProfesor,
     PozitieTutoriat, Profesor, User,
 )
-from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_PRIETENI_TUTOR, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import MAX_PRIETENI_TUTOR, ORE_DISPONIBILITATE, ZILE_GENERATOR
 from ..domain.tutoriate import accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json
 from . import schema as s
 from .campanie import descrie_campanie
@@ -140,12 +140,12 @@ def prietenii_curati(primiti: list[str], u: User, email_contact: str) -> list[st
 
 
 def ocupate_de_orar(db: Session, c: CampanieTutoriate, u: User, g: Grupa) -> list[s.SlotDisponibilitate]:
-    """Sloturile ocupate: „Orarul meu” al contului dacă grupa aleasă e a lui, altfel orarul grupei."""
+    """Orele ocupate: „Orarul meu” al contului dacă grupa aleasă e a lui, altfel orarul grupei."""
     p = perioada_campaniei(db, c)
     if p is None:
         return []
     ore = orarul_contului(db, p, u) if g.id_grupa == u.id_grupa else orarul_grupei(db, p, g)
-    ocupate = sloturi_ocupate(ore, ZILE_GENERATOR, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
+    ocupate = sloturi_ocupate(ore, ZILE_GENERATOR, ORE_DISPONIBILITATE, 1)
     return [s.SlotDisponibilitate(zi=zi, slot=slot, stare="nu_pot")
             for zi, slot in sorted(ocupate, key=lambda x: (ZILE_GENERATOR.index(x[0]), x[1]))]
 
@@ -225,7 +225,7 @@ def formularul(
         intreaba_engleza=bool(g_ok) and intreaba_engleza(g_ok.specializare, g_ok.an_studiu),
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii,
-        zile=list(ZILE_GENERATOR), sloturi=list(SLOTURI_TUTORIAT),
+        zile=list(ZILE_GENERATOR), sloturi=list(ORE_DISPONIBILITATE),
         ocupate=ocupate_de_orar(db, c, u, g_ok) if c and g_ok and u else [],
         aplicatie=descrie_aplicatia_mea(db, a) if a else None,
     )
@@ -274,8 +274,8 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
         raise HTTPException(422, "alege cel puțin o materie dintre pozițiile deschise")
     verifica_engleza(db, c, u, g, body.preda_engleza)
     sloturi = {(d.zi, d.slot): d.stare for d in body.disponibilitate}
-    if any(slot not in SLOTURI_TUTORIAT for _, slot in sloturi):
-        raise HTTPException(422, "disponibilitatea conține un slot necunoscut")
+    if any(slot not in ORE_DISPONIBILITATE for _, slot in sloturi):
+        raise HTTPException(422, "disponibilitatea conține o oră în afara grilei (8–21)")
 
     acum = datetime.now()
     a = db.scalar(select(AplicatieTutoriat).where(AplicatieTutoriat.id_campanie == c.id_campanie, AplicatieTutoriat.id_user == u.id))

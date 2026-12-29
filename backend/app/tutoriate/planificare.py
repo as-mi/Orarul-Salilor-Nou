@@ -3,8 +3,9 @@
 Date pure (fără bază de date): `Instanta` → `planifica()` → `Rezultat`. Încărcarea din bază e în
 `date.py`, rularea asincronă în `worker.py`, variantele de rezervă în `rezerve.py`.
 
-O `Sedinta` e un tutor într-un slot (zi, ora de început a unui interval de 2 ore); ședințele
-aceleiași poziții din același slot formează un tutoriat, ținut de 1–3 tutori. Variabile:
+O `Sedinta` e un tutor într-un slot (zi, ora de început a unui interval de `durata` = 2 ore, la
+orice oră întreagă: 10–12 și 11–13 se suprapun); ședințele aceleiași poziții din același slot
+formează un tutoriat, ținut de 1–3 tutori. Variabile:
 y[poziție, slot] (poziția are un tutoriat acolo) și x[poziție, tutor, slot] (tutorul îl ține).
 Tutorii unei poziții sunt candidații (aplicanții acceptați pe materie): repartiția o face solverul.
 
@@ -12,11 +13,12 @@ Constrângeri hard:
 - fiecare poziție are exact `nr_tutoriate` tutoriate, fiecare cu 1–3 tutori;
 - fiecare grupă țintă poate ajunge la cel puțin un tutoriat al fiecărei materii (la o materie
   cu un singur tutoriat, el e convenabil pentru toate seriile);
-- în fiecare slot rămâne câte o sală liberă pentru fiecare tutoriat: laboratoarele pentru cele
-  care cer laborator, iar sălile de seminar și laboratoarele pentru toate (sălile nu se alocă:
-  de asta se ocupă comisia de orare);
+- în fiecare oră rămâne câte o sală liberă pentru fiecare tutoriat în desfășurare: laboratoarele
+  pentru cele care cer laborator, iar sălile de seminar și laboratoarele pentru toate (sălile nu
+  se alocă: de asta se ocupă comisia de orare);
 - tutorii alocați de mână (`obligatorii`) țin măcar o ședință a poziției;
-- un tutor nu e în două locuri deodată; nimic pe „Nu pot” și peste orele obligatorii ale lui;
+- un tutor nu e în două locuri deodată (nici în două tutoriate care se suprapun parțial); nimic
+  pe „Nu pot” și peste orele obligatorii ale lui;
 - ședințele fixate de responsabil rămân unde sunt.
 
 Penalizări (minimizate), de la cea mai grea: tutorii nefolosiți (cât mai mulți tutori repartizați,
@@ -38,6 +40,17 @@ from dataclasses import dataclass, field, replace
 from ortools.sat.python import cp_model
 
 Slot = tuple[str, int]
+
+
+def ore_ocupate(slot: int, durata: int) -> range:
+    """Orele (de început) în care se desfășoară un tutoriat care începe la `slot`."""
+    return range(slot, slot + durata)
+
+
+def inceputuri_atinse(ore: frozenset[Slot] | set[Slot], sloturi: tuple[int, ...], durata: int) -> frozenset[Slot]:
+    """Sloturile (începuturile de tutoriat) care ating măcar una dintre orele date: din
+    disponibilitatea pe ore („Nu pot” 11–12) cea pe tutoriate (10–12 și 11–13 nu se pot)."""
+    return frozenset((z, s) for (z, h) in ore for s in sloturi if h in ore_ocupate(s, durata))
 
 
 @dataclass(frozen=True)
@@ -65,7 +78,7 @@ class Ponderi:
 
 @dataclass(frozen=True)
 class Sali:
-    """Sălile libere toată săptămâna într-un slot: de seminar (fără laboratoare) și laboratoare."""
+    """Sălile libere toată săptămâna într-o oră: de seminar (fără laboratoare) și laboratoare."""
     seminar: int
     laborator: int
 
@@ -132,9 +145,14 @@ class Instanta:
     tutori: dict[int, Tutor]
     fixate: list[Sedinta] = field(default_factory=list)
     ponderi: Ponderi = field(default_factory=Ponderi)
-    #: Sălile libere pe slot; None = necunoscute (fără constrângerea de săli).
+    #: Sălile libere pe oră (zi, ora de început); None = necunoscute (fără constrângerea de săli).
     sali: dict[Slot, Sali] | None = None
     max_tutori: int = 3
+    #: Câte ore ține un tutoriat.
+    durata: int = 2
+
+    def ore(self, slot: int) -> range:
+        return ore_ocupate(slot, self.durata)
 
 
 @dataclass
@@ -319,19 +337,20 @@ def _termeni_tutori(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
     ședințele în plus și tutorii nefolosiți."""
     w = inst.ponderi
     pozitii = {p.id: p for p in inst.pozitii}
-    pe_tutor_slot: dict[tuple[int, str, int], list] = defaultdict(list)
+    pe_tutor_ora: dict[tuple[int, str, int], list] = defaultdict(list)
     pe_tutor_zi: dict[tuple[int, str], list] = defaultdict(list)
     pe_tutor: dict[int, list] = defaultdict(list)
     termeni = []
     for (pid, tid, z, s), v in x.items():
         if rang := pozitii[pid].rang(tid):
             termeni.append(w.rang * rang * v)
-        pe_tutor_slot[(tid, z, s)].append(v)
+        for h in inst.ore(s):
+            pe_tutor_ora[(tid, z, h)].append(v)
         pe_tutor_zi[(tid, z)].append(v)
         pe_tutor[tid].append(v)
         if (z, s) in inst.tutori[tid].nu_prefer:
             termeni.append(w.nu_prefer * v)
-    for vs in pe_tutor_slot.values():
+    for vs in pe_tutor_ora.values():
         if len(vs) > 1:
             m.Add(sum(vs) <= 1)
     for (tid, z), vs in pe_tutor_zi.items():
@@ -353,25 +372,29 @@ def _termeni_tutori(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
 
 
 def _sali(m: cp_model.CpModel, inst: Instanta, pe_tutoriat: dict, y: dict) -> None:
-    """În fiecare slot: tutoriatele cu laborator ≤ laboratoarele libere, toate ≤ sălile libere."""
+    """În fiecare oră: tutoriatele în desfășurare cu laborator ≤ laboratoarele libere, toate ≤
+    sălile libere."""
     if inst.sali is None:
         return
     pozitii = {p.id: p for p in inst.pozitii}
-    pe_slot: dict[Slot, list] = defaultdict(list)
-    lab_pe_slot: dict[Slot, list] = defaultdict(list)
+    pe_ora: dict[Slot, list] = defaultdict(list)
+    lab_pe_ora: dict[Slot, list] = defaultdict(list)
     for (pid, z, s), v in y.items():
-        pe_slot[(z, s)].append(v)
         cer_lab = [xv for tid, xv in pe_tutoriat[(pid, z, s)] if tid in pozitii[pid].laborator]
+        lab = None
         if cer_lab:
             lab = m.NewBoolVar(f"lab_{pid}_{z}_{s}")
             for xv in cer_lab:
                 m.Add(lab >= xv)
-            lab_pe_slot[(z, s)].append(lab)
-    for slot, vs in pe_slot.items():
-        libere = inst.sali.get(slot, Sali(0, 0))
+        for h in inst.ore(s):
+            pe_ora[(z, h)].append(v)
+            if lab is not None:
+                lab_pe_ora[(z, h)].append(lab)
+    for ora, vs in pe_ora.items():
+        libere = inst.sali.get(ora, Sali(0, 0))
         m.Add(sum(vs) <= libere.seminar + libere.laborator)
-        if lab_pe_slot.get(slot):
-            m.Add(sum(lab_pe_slot[slot]) <= libere.laborator)
+        if lab_pe_ora.get(ora):
+            m.Add(sum(lab_pe_ora[ora]) <= libere.laborator)
 
 
 def _prieteni(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:

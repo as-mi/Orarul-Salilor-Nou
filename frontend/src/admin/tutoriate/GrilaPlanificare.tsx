@@ -7,7 +7,10 @@ import { TIPURI_SALA, type Conflict, type Sedinta, type TipSala, type TutoriatPr
 
 export const ZILE: Zi[] = ['Luni', 'Marti', 'Miercuri', 'Joi', 'Vineri']
 export const NUME_ZI: Record<Zi, string> = { Luni: 'Luni', Marti: 'Marți', Miercuri: 'Miercuri', Joi: 'Joi', Vineri: 'Vineri' }
-export const SLOTURI = [8, 10, 12, 14, 16, 18]
+/** Începuturile tutoriatelor (2 ore, la orice oră): 8–10 … 19–21 (#46). */
+export const SLOTURI = Array.from({ length: 12 }, (_, i) => 8 + i)
+/** Orele grilei de disponibilitate: 8–9 … 20–21. */
+export const ORE = Array.from({ length: 13 }, (_, i) => 8 + i)
 
 export type Tutoriat = {
   cheie: string

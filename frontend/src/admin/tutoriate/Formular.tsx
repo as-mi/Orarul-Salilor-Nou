@@ -5,7 +5,7 @@ import { ChevronIcon, LockIcon, TrashIcon } from '../../components/icons'
 import { IntrebariFormular } from '../../tutoriate/IntrebariFormular'
 import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
 import { URL_ADMIN, type Intrebare, type IntrebareNoua, type Intrebari, type Raspunsuri, type SlotDisponibilitate, type TipIntrebare } from '../../tutoriate/api'
-import { SLOTURI, ZILE } from './GrilaPlanificare'
+import { ORE, ZILE } from './GrilaPlanificare'
 
 /* Form Builder: întrebările formularului de înscriere a tutorilor. Întrebările de sistem
    (materiile și disponibilitatea) sunt puse de pagină și nu se pot schimba de aici. */
@@ -128,7 +128,7 @@ export function Formular({ cid }: { cid: number }) {
                 <p className="text-sm text-ink-muted">
                   Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
                 </p>
-                <GrilaDisponibilitate zile={ZILE} sloturi={SLOTURI} valoare={sloturi} onChange={setSloturi} />
+                <GrilaDisponibilitate zile={ZILE} sloturi={ORE} valoare={sloturi} onChange={setSloturi} />
               </div>
             </div>
           ) : (

@@ -199,7 +199,7 @@ class Certificat(BaseModel):
 
 class SlotDisponibilitate(BaseModel):
     zi: Zi
-    #: Ora de început a slotului de 2 ore (8, 10, …, 18).
+    #: Ora (de început) din grila de disponibilitate: 8, 9, …, 20 (8–9 … 20–21).
     slot: int
     stare: StareSlot
 
@@ -332,8 +332,9 @@ class Formular(BaseModel):
     intrebari: list[Intrebare]
     pozitii: list[PozitiePublica]
     zile: list[Zi]
+    #: Orele grilei de disponibilitate (8 … 20, din oră în oră).
     sloturi: list[int]
-    #: Sloturile ocupate de orarul grupei proprii (punct de plecare pentru grilă).
+    #: Orele ocupate de orarul grupei proprii (punct de plecare pentru grilă).
     ocupate: list[SlotDisponibilitate]
     aplicatie: AplicatieMea | None
 

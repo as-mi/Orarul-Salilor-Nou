@@ -17,7 +17,8 @@ def _doar(*sloturi) -> frozenset:
 
 
 def _sali(implicit=Sali(5, 5), **pe_slot) -> dict:
-    return {(z, s): pe_slot.get(f"{z}_{s}", implicit) for z in ZILE for s in SLOTURI}
+    """Sălile pe oră (#46); `Luni_10=…` dă aceeași valoare orelor 10 și 11 (intervalul 10–12)."""
+    return {(z, h): pe_slot.get(f"{z}_{h - (h - SLOTURI[0]) % 2}", implicit) for z in ZILE for h in range(8, 21)}
 
 
 def test_un_tutoriat_are_cel_mult_trei_tutori_si_sunt_folositi_cat_mai_multi():
@@ -117,3 +118,47 @@ def test_pozitiile_fara_candidati_raman_neplanificate_fara_sa_blocheze_restul():
     assert r.fezabil and len(tutoriate(r.sedinte)) == 1
     assert "fără candidați, de gestionat manual: AlgorithmProgr" in r.mesaj
     assert {a.id_pozitie for a in r.acoperire} == {1, 2}
+
+
+# ---------------------------------------------------------------- grila din oră în oră (#46)
+
+ORE = tuple(range(8, 20))  # începuturile tutoriatelor de 2 ore: 8–10 … 19–21
+
+
+def test_un_tutor_nu_tine_doua_tutoriate_care_se_suprapun():
+    # Ana poate doar marți 10–13: încap 10–12 și 11–13, dar se suprapun; ține unul singur
+    toate = frozenset((z, s) for z in ZILE for s in ORE)
+    ana = Tutor(1, "Ana", nu_pot=toate - {("Marti", 10), ("Marti", 11)})
+    inst = _inst([Pozitie(1, "M1", 1, (1,)), Pozitie(2, "M2", 1, (1,))], [ana])
+    inst = type(inst)(**{**inst.__dict__, "sloturi": ORE})
+    r = planifica(inst, timp=10)
+    assert len(r.sedinte) <= 1
+    suprapuse = [Sedinta(1, 1, "Marti", 10), Sedinta(2, 1, "Marti", 11)]
+    assert any("se suprapun" in c.motiv for c in conflicte(inst, suprapuse))
+
+
+def test_tutoriatul_poate_incepe_la_o_ora_impara():
+    # grupa are ore 8–11 și 13–15: singurul loc e 11–13
+    grupa = GrupaTinta(1, "Grupa 141", 25, ocupat=frozenset(("Luni", s) for s in ORE if s not in (11,)))
+    inst = _inst([Pozitie(1, "Analiza", 1, (1,), grupe=(grupa,))], [Tutor(1, "Ana")])
+    inst = type(inst)(**{**inst.__dict__, "sloturi": ORE, "zile": ("Luni",)})
+    r = planifica(inst, timp=10)
+    assert r.fezabil and [(s.zi, s.slot) for s in r.sedinte] == [("Luni", 11)]
+
+
+def test_salile_se_verifica_in_fiecare_ora_a_tutoriatului():
+    # o singură sală, ocupată de 10–12 (M1): 11–13 nu mai are sală în ora 11
+    inst = _inst([Pozitie(1, "M1", 1, (1,)), Pozitie(2, "M2", 1, (2,))], [Tutor(1, "A"), Tutor(2, "B")],
+                 sali={("Luni", h): Sali(1, 0) for h in range(8, 21)})
+    inst = type(inst)(**{**inst.__dict__, "sloturi": ORE})
+    gresit = [Sedinta(1, 1, "Luni", 10), Sedinta(2, 2, "Luni", 11)]
+    assert any("sunt libere doar 1 săli" in c.motiv for c in conflicte(inst, gresit))
+    assert not conflicte(inst, [Sedinta(1, 1, "Luni", 10), Sedinta(2, 2, "Luni", 12)])
+
+
+def test_disponibilitatea_pe_ore_blocheaza_tutoriatele_care_o_ating():
+    from app.tutoriate.planificare import inceputuri_atinse
+
+    assert inceputuri_atinse({("Joi", 15)}, ORE, 2) == {("Joi", 14), ("Joi", 15)}
+    assert inceputuri_atinse({("Joi", 8)}, ORE, 2) == {("Joi", 8)}
+    assert inceputuri_atinse({("Joi", 20)}, ORE, 2) == {("Joi", 19)}

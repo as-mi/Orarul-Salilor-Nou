@@ -2,25 +2,29 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { Buton } from '../components/ui'
 import type { SlotDisponibilitate, StareSlot, Zi } from './api'
 
-/* Grila de disponibilitate a unui tutore: zile × sloturi de 2 ore, cu trei stări. Un click (sau
-   Space / Enter) trece prin disponibil → Nu pot → Nu prefer → disponibil. Fiecare stare are și text,
-   nu doar culoare. Din tastatură: săgețile mută celula activă (roving tabindex). Pe telefon grila
-   se derulează orizontal, cu coloana orelor fixă. Valoarea = doar sloturile nedisponibile. */
+/* Grila de disponibilitate a unui tutore: zile × ore (8–9 … 20–21), cu trei stări. Un click (sau
+   Space / Enter) trece prin liber → Nu pot → Nu prefer → liber. Fiecare celulă are aceeași mărime
+   în orice stare (#46): un pătrat colorat cu un simbol (✓ / ✕ / ~), iar starea e scrisă în
+   eticheta accesibilă și în legendă, nu doar prin culoare. Din tastatură: săgețile mută celula
+   activă (roving tabindex). Valoarea = doar orele nedisponibile. */
 
 type Stare = StareSlot | 'liber'
 
 const URMATOAREA: Record<Stare, Stare> = { liber: 'nu_pot', nu_pot: 'nu_prefer', nu_prefer: 'liber' }
 
-const ASPECT: Record<Stare, { text: string; clase: string }> = {
-  liber: { text: 'liber', clase: 'bg-canvas text-ink-muted hover:bg-surface-2' },
-  nu_pot: { text: 'nu pot', clase: 'bg-coral text-void' },
-  nu_prefer: { text: 'nu prefer', clase: 'bg-gold text-void' },
+const ASPECT: Record<Stare, { text: string; semn: string; clase: string }> = {
+  liber: { text: 'liber', semn: '✓', clase: 'bg-grass text-void hover:brightness-110' },
+  nu_pot: { text: 'nu pot', semn: '✕', clase: 'bg-coral text-void' },
+  nu_prefer: { text: 'nu prefer', semn: '~', clase: 'bg-gold text-void' },
 }
 
 const NUME_ZI: Record<Zi, string> = { Luni: 'Luni', Marti: 'Marți', Miercuri: 'Miercuri', Joi: 'Joi', Vineri: 'Vineri' }
 const SCURT: Record<Zi, string> = { Luni: 'Lu', Marti: 'Ma', Miercuri: 'Mi', Joi: 'Jo', Vineri: 'Vi' }
 
+/** Intervalul unui tutoriat (2 ore) care începe la `slot`. */
 export const interval = (slot: number) => `${slot}–${slot + 2}`
+/** O oră din grila de disponibilitate. */
+export const intervalOra = (ora: number) => `${ora}–${ora + 1}`
 
 export function GrilaDisponibilitate({
   zile,
@@ -77,13 +81,14 @@ export function GrilaDisponibilitate({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-muted" aria-hidden>
         {(['liber', 'nu_pot', 'nu_prefer'] as Stare[]).map((s) => (
           <span key={s} className="flex items-center gap-1.5">
-            <span className={`pixel-frame-flat inline-block px-1.5 font-mono ${ASPECT[s].clase}`}>{ASPECT[s].text}</span>
+            <span className={`pixel-frame-flat inline-flex h-5 w-5 items-center justify-center font-mono ${ASPECT[s].clase}`}>{ASPECT[s].semn}</span>
+            {ASPECT[s].text}
           </span>
         ))}
         <span>Apasă pe o celulă ca să-i schimbi starea.</span>
       </div>
       <div className="overflow-x-auto">
-        <table role="grid" aria-label="Disponibilitatea ta pe zile și ore" className="w-full min-w-[420px] border-separate border-spacing-1 text-sm">
+        <table role="grid" aria-label="Disponibilitatea ta pe zile și ore" className="w-full min-w-[320px] table-fixed border-separate border-spacing-1 text-sm">
           <thead>
             <tr>
               <th scope="col" className="sticky left-0 z-10 w-16 bg-surface text-left text-xs font-normal text-ink-muted">
@@ -104,7 +109,7 @@ export function GrilaDisponibilitate({
             {sloturi.map((slot, r) => (
               <tr key={slot}>
                 <th scope="row" className="sticky left-0 z-10 bg-surface pr-2 text-left font-mono text-sm font-normal text-ink-muted">
-                  {interval(slot)}
+                  {intervalOra(slot)}
                 </th>
                 {zile.map((zi, c) => {
                   const s = stare(zi, slot)
@@ -119,15 +124,15 @@ export function GrilaDisponibilitate({
                         }}
                         tabIndex={eActiv ? 0 : -1}
                         disabled={dezactivat}
-                        aria-label={`${NUME_ZI[zi]}, ${interval(slot)}: ${ASPECT[s].text}`}
+                        aria-label={`${NUME_ZI[zi]}, ${intervalOra(slot)}: ${ASPECT[s].text}`}
                         onClick={() => {
                           setActiv([r, c])
                           comuta(zi, slot)
                         }}
                         onKeyDown={(e) => tasta(e, r, c)}
-                        className={`flex min-h-11 w-full items-center justify-center px-1 font-mono text-xs focus:outline-2 focus:outline-offset-1 focus:outline-gold disabled:cursor-not-allowed ${ASPECT[s].clase}`}
+                        className={`flex h-11 w-full items-center justify-center font-mono text-base focus:outline-2 focus:outline-offset-1 focus:outline-gold disabled:cursor-not-allowed ${ASPECT[s].clase}`}
                       >
-                        {ASPECT[s].text}
+                        <span aria-hidden>{ASPECT[s].semn}</span>
                       </button>
                     </td>
                   )

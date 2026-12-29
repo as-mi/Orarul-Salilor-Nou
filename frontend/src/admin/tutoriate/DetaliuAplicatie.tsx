@@ -5,12 +5,11 @@ import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
 import {
   STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA, URL_ADMIN, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
 } from '../../tutoriate/api'
+import { ORE, ZILE } from './GrilaPlanificare'
 
 /* Detaliile unei aplicații: răspunsurile, materiile (cu derogările) și disponibilitatea, plus
    evaluarea: starea, nota internă, derogările și alocarea pe poziții (doar pentru acceptați). */
 
-const ZILE = ['Luni', 'Marti', 'Miercuri', 'Joi', 'Vineri'] as const
-const SLOTURI = [8, 10, 12, 14, 16, 18]
 const STARI: StareAplicatie[] = ['in_asteptare', 'acceptat', 'asteptare', 'respins']
 const bifa = 'h-4 w-4 accent-[var(--color-accent)]'
 
@@ -200,7 +199,7 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
       )}
       <div className="space-y-2">
         <h4 className="hud text-gold">Disponibilitate</h4>
-        <GrilaDisponibilitate zile={[...ZILE]} sloturi={SLOTURI} valoare={a.disponibilitate} onChange={() => undefined} dezactivat />
+        <GrilaDisponibilitate zile={ZILE} sloturi={ORE} valoare={a.disponibilitate} onChange={() => undefined} dezactivat />
       </div>
     </div>
   )

@@ -20,7 +20,7 @@ from ..domain.tutoriate import poate_fi_alocat, prieteni_din_json, serii_lista
 from . import schema as s
 from .clasament import ordinea_candidatilor
 from .orar import Ierarhie, Serie, orarul_contului, orarul_grupei, perioada_campaniei, sloturi_ocupate
-from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor
+from .planificare import Acoperire, GrupaTinta, Instanta, Pozitie, Rezultat, Sedinta, Tutor, inceputuri_atinse
 from .rezerve import propune
 from .sali import sali_libere
 
@@ -84,9 +84,12 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
     tutori: dict[int, Tutor] = {}
     for id_user, id_ap in aplicatii.items():
         u, a = db.get(User, id_user), db.get(AplicatieTutoriat, id_ap)
+        # disponibilitatea e pe ore; un tutoriat (2 ore) nu poate dacă atinge o oră „Nu pot”
         nu_pot, nu_prefer = set(), set()
         for d in db.scalars(select(AplicatieDisponibilitate).where(AplicatieDisponibilitate.id_aplicatie == id_ap)):
             (nu_pot if d.stare == "nu_pot" else nu_prefer).add((d.zi, d.slot))
+        nu_pot = inceputuri_atinse(nu_pot, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT)
+        nu_prefer = inceputuri_atinse(nu_prefer, SLOTURI_TUTORIAT, DURATA_SLOT_TUTORIAT) - nu_pot
         id_grupa = a.id_grupa or u.id_grupa
         serie = ier.serie(id_grupa) if id_grupa else None
         # orele obligatorii ale tutorelui: „Orarul meu” al lui, ca în aplicație; dacă a ales în
@@ -119,7 +122,7 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
             ordine=tuple(t for t in clasament.get(poz.id_pozitie, []) if t in set(cand.get(poz.id_pozitie, []))),
         ))
     return Instanta(ZILE_GENERATOR, SLOTURI_TUTORIAT, pozitii, tutori, fixate=list(fixate or []),
-                    sali=sali_libere(db, p, c), max_tutori=MAX_TUTORI_PE_TUTORIAT)
+                    sali=sali_libere(db, p, c), max_tutori=MAX_TUTORI_PE_TUTORIAT, durata=DURATA_SLOT_TUTORIAT)
 
 
 def ca_acoperire(a: Acoperire) -> s.AcoperireMaterie:

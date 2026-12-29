@@ -60,9 +60,9 @@ def test_formularul_are_intrebarile_pozitiile_si_orele_ocupate(client, db, fa_co
     assert f["deschis"] and f["grupa"] == "Grupa 231"
     assert [q["text"] for q in f["intrebari"]] == ["De ce?", "An?"]
     assert {p["materie"] for p in f["pozitii"]} == {"ProgAlgo", "Analiza"}
-    # BD, joi 14-16, la grupa 231
-    assert f["ocupate"] == [{"zi": "Joi", "slot": 14, "stare": "nu_pot"}]
-    assert f["sloturi"] == [8, 10, 12, 14, 16, 18]
+    # BD, joi 14-16, la grupa 231: orele 14–15 și 15–16 (grila e din oră în oră, #46)
+    assert f["ocupate"] == [{"zi": "Joi", "slot": 14, "stare": "nu_pot"}, {"zi": "Joi", "slot": 15, "stare": "nu_pot"}]
+    assert f["sloturi"] == list(range(8, 21))
 
 
 def test_a_doua_trimitere_actualizeaza_aplicatia(client, db, fa_cookie, orar, recrutare):
@@ -85,7 +85,7 @@ def test_raspunsurile_se_valideaza(client, db, fa_cookie, orar, recrutare):
     raspunsuri = {str(recrutare["q"]): "da", str(an): "7"}
     assert client.post(APLICA, json=_corp(recrutare, raspunsuri=raspunsuri)).status_code == 422
     assert client.post(APLICA, json=_corp(recrutare, materii=[{"id_pozitie": 999}])).status_code == 422
-    assert client.post(APLICA, json=_corp(recrutare, disponibilitate=[{"zi": "Luni", "slot": 9, "stare": "nu_pot"}])).status_code == 422
+    assert client.post(APLICA, json=_corp(recrutare, disponibilitate=[{"zi": "Luni", "slot": 21, "stare": "nu_pot"}])).status_code == 422
 
 
 def test_dupa_recrutare_aplicatiile_sunt_refuzate(client, db, fa_cookie, orar, recrutare):

@@ -165,9 +165,13 @@ STARI_DEROGARE = ("ceruta", "aprobata", "respinsa")
 STARI_DISPONIBILITATE_TUTOR = ("nu_pot", "nu_prefer")
 #: O ședință anulată sau mutată punctual.
 FELURI_EXCEPTIE_TUTORIAT = ("anulat", "mutat")
-#: Sloturile tutoriatelor: câte 2 ore, între ORA_MIN și ORA_MAX, de luni până vineri.
+#: Grila tutoriatelor, de luni până vineri, între ORA_MIN și ORA_MAX_TUTORIAT: disponibilitatea
+#: tutorilor e din oră în oră (8–9 … 20–21), iar un tutoriat ține 2 ore și poate începe la orice
+#: oră (8–10 … 19–21), ca să încapă și între materiile cu un număr impar de ore.
+ORA_MAX_TUTORIAT = 21
 DURATA_SLOT_TUTORIAT = 2
-SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX, DURATA_SLOT_TUTORIAT))
+ORE_DISPONIBILITATE = tuple(range(ORA_MIN, ORA_MAX_TUTORIAT))
+SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX_TUTORIAT - DURATA_SLOT_TUTORIAT + 1))
 #: Sala de care are nevoie un tutoriat (o cere tutorele, pe fiecare materie).
 TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
 #: Anii de studiu care au tutoriate: 1 și 2, iar la CTI (patru ani de licență) 1, 2 și 3.

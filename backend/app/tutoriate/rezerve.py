@@ -1,7 +1,8 @@
 """Variantele de rezervă ale fiecărui tutoriat și sălile libere ale unui set de ședințe.
 
 O variantă de rezervă e un alt slot în care toți tutorii tutoriatului pot (fără „Nu pot”, fără
-ore și fără o altă ședință atunci) și care mai are o sală liberă de tipul cerut. Întâi vin cele
+ore și fără o altă ședință care se suprapune) și care mai are, în fiecare oră a lui, o sală liberă
+de tipul cerut. Întâi vin cele
 care nu strică nimic (grupele acoperite rămân acoperite); când nu sunt destule, completează cele
 care pierd cât mai puține grupe, cu grupele pierdute numite. Între ele, ordinea e aceeași
 penalizare ca a solverului (ora târzie, studenții cu oră, „Nu prefer”)."""
@@ -34,14 +35,15 @@ class TutoriatPropus:
 
 
 def ocupare_sali(inst: Instanta, sedinte: list[Sedinta]) -> dict[Slot, tuple[int, int]]:
-    """Pe slot: câte tutoriate sunt și câte dintre ele cer laborator."""
+    """Pe oră (zi, ora de început): câte tutoriate sunt în desfășurare și câte cer laborator."""
     pozitii = {p.id: p for p in inst.pozitii}
     toate: Counter[Slot] = Counter()
     lab: Counter[Slot] = Counter()
     for (pid, z, s), ts in tutoriate(sedinte).items():
-        toate[(z, s)] += 1
-        if tip_sala(pozitii.get(pid), ts) == "laborator":
-            lab[(z, s)] += 1
+        cu_lab = tip_sala(pozitii.get(pid), ts) == "laborator"
+        for h in inst.ore(s):
+            toate[(z, h)] += 1
+            lab[(z, h)] += int(cu_lab)
     return {k: (toate[k], lab[k]) for k in toate}
 
 
@@ -50,7 +52,7 @@ def incape(sali: Sali, toate: int, lab: int) -> bool:
 
 
 def sloturi_fara_sala(inst: Instanta, sedinte: list[Sedinta]) -> list[tuple[Slot, str]]:
-    """Sloturile în care tutoriatele nu mai încap în sălile libere, cu motivul."""
+    """Orele în care tutoriatele nu mai încap în sălile libere, cu motivul."""
     if inst.sali is None:
         return []
     rez = []
@@ -64,9 +66,11 @@ def sloturi_fara_sala(inst: Instanta, sedinte: list[Sedinta]) -> list[tuple[Slot
 
 
 def _poate(inst: Instanta, tutori: tuple[int, ...], slot: Slot, alte: set[tuple[int, str, int]]) -> bool:
+    """`alte` = orele (tutor, zi, oră) ocupate de celelalte ședințe."""
+    z, s = slot
     for tid in tutori:
         t = inst.tutori.get(tid)
-        if t is None or slot in t.nu_pot or slot in t.ocupat or (tid, *slot) in alte:
+        if t is None or slot in t.nu_pot or slot in t.ocupat or any((tid, z, h) in alte for h in inst.ore(s)):
             return False
     return True
 
@@ -80,9 +84,14 @@ def _variante(inst: Instanta, p: Pozitie, cheie: tuple[int, str, int], tutori: t
     _, zi, slot = cheie
     ale_pozitiei = {(x.zi, x.slot) for x in sedinte if x.id_pozitie == p.id}
     restul = ale_pozitiei - {(zi, slot)}
-    alte = {(x.id_tutor, x.zi, x.slot) for x in sedinte if (x.id_pozitie, x.zi, x.slot) != cheie}
+    alte = {(x.id_tutor, x.zi, h) for x in sedinte if (x.id_pozitie, x.zi, x.slot) != cheie for h in inst.ore(x.slot)}
     acum = _acoperite(p, ale_pozitiei)
     lab = tip_sala(p, list(tutori)) == "laborator"
+    # ocuparea sălilor fără tutoriatul mutat (slotul nou se poate suprapune cu cel vechi)
+    ocupare = dict(ocupare)
+    for h in inst.ore(slot):
+        toate, cu_lab = ocupare.get((zi, h), (1, int(lab)))
+        ocupare[(zi, h)] = (toate - 1, cu_lab - int(lab))
     candidati = []
     for z in inst.zile:
         for s in inst.sloturi:
@@ -90,10 +99,12 @@ def _variante(inst: Instanta, p: Pozitie, cheie: tuple[int, str, int], tutori: t
             if nou in ale_pozitiei or not _poate(inst, tutori, nou, alte):
                 continue
             pierdute = tuple(sorted(acum - _acoperite(p, restul | {nou})))
-            if inst.sali is not None:
-                toate, cu_lab = ocupare.get(nou, (0, 0))
-                if not incape(inst.sali.get(nou, Sali(0, 0)), toate + 1, cu_lab + int(lab)):
-                    continue
+            if inst.sali is not None and not all(
+                incape(inst.sali.get((z, h), Sali(0, 0)), ocupare.get((z, h), (0, 0))[0] + 1,
+                       ocupare.get((z, h), (0, 0))[1] + int(lab))
+                for h in inst.ore(s)
+            ):
+                continue
             nu_prefer = sum(1 for tid in tutori if nou in inst.tutori[tid].nu_prefer)
             cost = cost_tutoriat(inst, p, z, s) + inst.ponderi.nu_prefer * nu_prefer
             candidati.append((len(pierdute), cost, inst.zile.index(z), s, Rezerva(z, s, pierdute)))

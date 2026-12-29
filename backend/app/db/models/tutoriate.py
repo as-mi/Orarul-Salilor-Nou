@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from ..base import Base, check_in
 from ..vocabular import (
-    FELURI_EXCEPTIE_TUTORIAT, SLOTURI_TUTORIAT, STARI_APLICATIE,
+    FELURI_EXCEPTIE_TUTORIAT, ORE_DISPONIBILITATE, STARI_APLICATIE,
     STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE,
     TIPURI_SALA_TUTORIAT, ZILE,
     ZILE_GENERATOR,
@@ -217,13 +217,14 @@ class AplicatieMaterie(Base):
 
 
 class AplicatieDisponibilitate(Base):
-    """Un slot în care aplicantul nu poate sau nu preferă; slotul fără rând = disponibil."""
+    """O oră (SLOT = ora de început, 8–20) în care aplicantul nu poate sau nu preferă; ora fără
+    rând = disponibilă."""
 
     __tablename__ = "APLICATIE_DISPONIBILITATE"
     __table_args__ = (
         UniqueConstraint("ID_APLICATIE", "ZI", "SLOT"),
         check_in("ZI", ZILE_GENERATOR, "zi"),
-        check_in("SLOT", SLOTURI_TUTORIAT, "slot"),
+        check_in("SLOT", ORE_DISPONIBILITATE, "slot"),
         check_in("STARE", STARI_DISPONIBILITATE_TUTOR, "stare"),
         {"info": {"grup": GRUP}},
     )

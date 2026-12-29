@@ -61,7 +61,7 @@ def test_o_disponibilitate_pe_aplicatie_zi_si_slot(db):
         db.flush()
 
 
-@pytest.mark.parametrize("camp", [{"zi": "Sambata"}, {"slot": 9}, {"stare": "poate"}])
+@pytest.mark.parametrize("camp", [{"zi": "Sambata"}, {"slot": 21}, {"slot": 7}, {"stare": "poate"}])
 def test_disponibilitatea_refuza_valori_din_afara_grilei(db, camp):
     a = _aplicatie(db, _campanie(db), _user(db))
     db.add(AplicatieDisponibilitate(id_aplicatie=a.id_aplicatie, **{"zi": "Luni", "slot": 8, "stare": "nu_pot", **camp}))
