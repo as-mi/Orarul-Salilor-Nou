@@ -2,7 +2,8 @@
 # Variabilele vin din `.env` (vezi .env.example; URL-urile https://…).
 # Situl răspunde pe 127.0.0.1:${ORAR_PORT:-8347}; în fața lui, reverse proxy-ul serverului (HTTPS),
 # care pune IP-ul vizitatorului la finalul X-Forwarded-For.
-# Generatorul de orare nu rulează aici: e blocat în interfață deocamdată.
+# Workerul `generator` rulează planificările tutoriatelor (generarea de orare rămâne blocată în
+# interfață deocamdată, dar folosește aceeași coadă).
 services:
   db:
     image: postgres:17-alpine
@@ -45,6 +46,18 @@ services:
     # direct la reverse proxy-ul serverului, nu prin IP-ul public (NAT-ul routerului le pierde).
     extra_hosts:
       - "${ORAR_SSO_HOST:-host.docker.internal}:host-gateway"
+    restart: unless-stopped
+
+  # workerul cozii: planificările tutoriatelor (și rulările de orar, când se deblochează)
+  generator:
+    build: ./backend
+    command: python -m app.generator.worker
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      ORAR_DATABASE_URL: postgresql+psycopg://orar:${ORAR_DB_PASSWORD}@db:5432/orar
+      ORAR_GENERATOR_FIRE: ${ORAR_GENERATOR_FIRE:-4}
     restart: unless-stopped
 
   cititor:
