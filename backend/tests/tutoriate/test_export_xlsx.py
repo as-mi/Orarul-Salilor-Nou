@@ -28,7 +28,8 @@ def test_exportul_are_foile_si_sedintele_propunerii(client, selectie):  # noqa: 
     assert [c.value for c in wb["Tutori"][1]][3] == "Ore de practică necesare"
     assert sorted(row[2] for row in tut) == ["Analiza", "ProgAlgo"]
     assert len(list(wb["Acoperire"].iter_rows(min_row=2))) == 2
-    assert len(list(wb["Grila"].iter_rows(min_row=2))) == 12  # începuturile 8, 9, …, 19 (#46)
+    # zilele pe rânduri (#51), începuturile 8, 9, …, 19 pe coloane (#46)
+    assert len(list(wb["Grila"].iter_rows(min_row=2))) == 5 and wb["Grila"].max_column == 13
 
 
 def test_exportul_cere_responsabil(client, selectie, fa_cookie):  # noqa: F811

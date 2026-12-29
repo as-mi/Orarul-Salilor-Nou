@@ -3,7 +3,9 @@ import { LockIcon } from '../../components/icons'
 import { TIPURI_SALA, type Conflict, type Sedinta, type TipSala, type TutoriatPropus, type Varianta, type Zi } from '../../tutoriate/api'
 
 /* Grila săptămânii cu tutoriatele propuse: ședințele aceleiași materii din același slot formează
-   un tutoriat (1–3 tutori). Roșu = conflict (al unui tutor sau lipsă de sală în slot). */
+   un tutoriat (1–3 tutori). Zilele pe rânduri, orele pe coloane (#51): un tutoriat e un bloc de
+   2 ore pe axa 8–21, iar cele care se suprapun stau pe benzi, unul sub altul. Roșu = conflict (al
+   unui tutor sau lipsă de sală într-una dintre orele lui). */
 
 export const ZILE: Zi[] = ['Luni', 'Marti', 'Miercuri', 'Joi', 'Vineri']
 export const NUME_ZI: Record<Zi, string> = { Luni: 'Luni', Marti: 'Marți', Miercuri: 'Miercuri', Joi: 'Joi', Vineri: 'Vineri' }
@@ -46,6 +48,21 @@ export function grupeaza(sedinte: Sedinta[], propuse: TutoriatPropus[]): Tutoria
   }))
 }
 
+const PRIMA_ORA = 8
+const NR_ORE = 13 // 8–21
+const DURATA = 2
+
+/* Benzile unei zile: fiecare tutoriat pe prima bandă în care nu se suprapune cu altul. */
+function benzi(lista: Tutoriat[]): Tutoriat[][] {
+  const rez: Tutoriat[][] = []
+  for (const t of [...lista].sort((a, b) => a.slot - b.slot || a.materie.localeCompare(b.materie, 'ro'))) {
+    const banda = rez.find((b) => b[b.length - 1].slot + DURATA <= t.slot)
+    if (banda) banda.push(t)
+    else rez.push([t])
+  }
+  return rez
+}
+
 export function GrilaPlanificare({
   tutoriate,
   conflicte,
@@ -58,67 +75,65 @@ export function GrilaPlanificare({
   onAlege: (k: string) => void
 }) {
   const cuConflict = new Set(conflicte.filter((c) => c.id_pozitie !== 0).map((c) => cheieTutoriat(c)))
-  const sloturiFaraSala = new Set(conflicte.filter((c) => c.id_pozitie === 0).map((c) => `${c.zi}-${c.slot}`))
+  const oreFaraSala = new Set(conflicte.filter((c) => c.id_pozitie === 0).map((c) => `${c.zi}-${c.slot}`))
+  const coloane = { gridTemplateColumns: `repeat(${NR_ORE}, minmax(0, 1fr))` }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-separate border-spacing-1 text-sm">
-        <thead>
-          <tr>
-            <th scope="col" className="w-16 text-left text-xs font-normal text-ink-muted">
-              <span className="sr-only">Ora</span>
-            </th>
-            {ZILE.map((z) => (
-              <th key={z} scope="col" className="text-center text-xs font-semibold text-ink">
-                {NUME_ZI[z]}
-              </th>
+    <div className="relative overflow-x-auto">
+      <div className="min-w-[900px] space-y-1 text-sm">
+        <div className="flex gap-1">
+          <div className="w-20 shrink-0" />
+          <div className="grid flex-1 gap-1" style={coloane} aria-hidden>
+            {Array.from({ length: NR_ORE }, (_, i) => (
+              <div key={i} className="font-mono text-xs text-ink-muted">
+                {PRIMA_ORA + i}
+              </div>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {SLOTURI.map((slot) => (
-            <tr key={slot}>
-              <th scope="row" className="pr-2 text-left align-top font-mono text-sm font-normal text-ink-muted">
-                {interval(slot)}
-              </th>
-              {ZILE.map((zi) => (
-                <td key={zi} className="h-14 bg-canvas p-1 align-top">
-                  <div className="space-y-1">
-                    {tutoriate
-                      .filter((t) => t.zi === zi && t.slot === slot)
-                      .map((t) => {
-                        const rau = cuConflict.has(t.cheie) || sloturiFaraSala.has(`${zi}-${slot}`)
-                        return (
-                          <button
-                            key={t.cheie}
-                            type="button"
-                            aria-pressed={ales === t.cheie}
-                            onClick={() => onAlege(t.cheie)}
-                            className={`block w-full px-1.5 py-1 text-left text-xs leading-tight ${
-                              ales === t.cheie ? 'pixel-frame-flat bg-accent text-void' : rau ? 'bg-coral text-void' : 'bg-surface-2 text-ink hover:text-gold'
-                            }`}
-                          >
-                            <span className="flex items-center gap-1 font-semibold">
-                              {t.fixat && <LockIcon className="h-3 w-3 shrink-0" aria-label="fixat" />}
-                              {t.materie}
+          </div>
+        </div>
+        {ZILE.map((zi) => {
+          const randuri = benzi(tutoriate.filter((t) => t.zi === zi))
+          return (
+            <div key={zi} className="flex gap-1">
+              <div className="w-20 shrink-0 py-1 text-xs font-semibold text-ink">{NUME_ZI[zi]}</div>
+              <div className="min-h-14 flex-1 space-y-1 bg-canvas p-1">
+                {randuri.map((banda, i) => (
+                  <div key={i} className="grid gap-1" style={coloane}>
+                    {banda.map((t) => {
+                      const rau = cuConflict.has(t.cheie) || Array.from({ length: DURATA }, (_, h) => `${zi}-${t.slot + h}`).some((k) => oreFaraSala.has(k))
+                      return (
+                        <button
+                          key={t.cheie}
+                          type="button"
+                          aria-pressed={ales === t.cheie}
+                          onClick={() => onAlege(t.cheie)}
+                          style={{ gridColumn: `${t.slot - PRIMA_ORA + 1} / span ${DURATA}` }}
+                          className={`block min-w-0 px-1.5 py-1 text-left text-xs leading-tight ${
+                            ales === t.cheie ? 'pixel-frame-flat bg-accent text-void' : rau ? 'bg-coral text-void' : 'bg-surface-2 text-ink hover:text-gold'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1 font-semibold">
+                            {t.fixat && <LockIcon className="h-3 w-3 shrink-0" aria-label="fixat" />}
+                            <span className="truncate">{t.materie}</span>
+                          </span>
+                          <span className="block font-mono opacity-80">{interval(t.slot)}</span>
+                          {t.sedinte.map((s) => (
+                            <span key={s.id_tutor} className="block truncate">
+                              {s.tutor}
                             </span>
-                            {t.sedinte.map((s) => (
-                              <span key={s.id_tutor} className="block">
-                                {s.tutor}
-                              </span>
-                            ))}
-                            <span className="block opacity-80">{TIPURI_SALA[t.tip_sala]}</span>
-                            {t.conflicte > 0 && <span className="block opacity-80">{t.conflicte} grupe cu oră</span>}
-                            {rau && <span className="sr-only">, are conflict</span>}
-                          </button>
-                        )
-                      })}
+                          ))}
+                          <span className="block opacity-80">{TIPURI_SALA[t.tip_sala]}</span>
+                          {t.conflicte > 0 && <span className="block opacity-80">{t.conflicte} grupe cu oră</span>}
+                          {rau && <span className="sr-only">, are conflict</span>}
+                        </button>
+                      )
+                    })}
                   </div>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

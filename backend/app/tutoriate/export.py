@@ -133,9 +133,10 @@ def scrie_xlsx(inst: Instanta, sedinte: list[Sedinta], info: dict[int, InfoPozit
         p = pozitii.get(t.id_pozitie)
         nume = ", ".join(inst.tutori[x].nume if x in inst.tutori else "?" for x in t.tutori)
         celule[(t.zi, t.slot)].append(f"{p.materie if p else '?'} ({t.tip_sala}) — {nume}")
-    _foaie(grila, ["Interval", *[NUME_ZI.get(z, z) for z in inst.zile]],
-           [[_interval(sl), *["\n".join(celule[(z, sl)]) for z in inst.zile]] for sl in inst.sloturi],
-           [13, *[40] * len(inst.zile)])
+    # zilele pe rânduri, orele (de început) pe coloane, ca în orarele site-ului (#51)
+    _foaie(grila, ["Ziua", *[_interval(sl) for sl in inst.sloturi]],
+           [[NUME_ZI.get(z, z), *["\n".join(celule[(z, sl)]) for sl in inst.sloturi]] for z in inst.zile],
+           [10, *[30] * len(inst.sloturi)])
 
     acop = wb.create_sheet("Acoperire")
     randuri = []

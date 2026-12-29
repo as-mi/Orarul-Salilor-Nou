@@ -5,8 +5,10 @@ import type { SlotDisponibilitate, StareSlot, Zi } from './api'
 /* Grila de disponibilitate a unui tutore: zile × ore (8–9 … 20–21), cu trei stări. Un click (sau
    Space / Enter) trece prin liber → Nu pot → Nu prefer → liber. Fiecare celulă are aceeași mărime
    în orice stare (#46): un pătrat colorat cu un simbol (✓ / ✕ / ~), iar starea e scrisă în
-   eticheta accesibilă și în legendă, nu doar prin culoare. Din tastatură: săgețile mută celula
-   activă (roving tabindex). Valoarea = doar orele nedisponibile. */
+   eticheta accesibilă și în legendă, nu doar prin culoare. Zilele pe rânduri, orele pe coloane
+   (#51), ca în orarele site-ului; pe telefon grila se derulează orizontal, cu coloana zilelor
+   fixă. Din tastatură: săgețile mută celula activă (roving tabindex). Valoarea = doar orele
+   nedisponibile. */
 
 type Stare = StareSlot | 'liber'
 
@@ -52,9 +54,10 @@ export function GrilaDisponibilitate({
     onChange(noua === 'liber' ? rest : [...rest, { zi, slot, stare: noua }])
   }
 
+  // r = ziua (rândul), c = ora (coloana)
   const muta = (r: number, c: number) => {
-    const rr = Math.max(0, Math.min(sloturi.length - 1, r))
-    const cc = Math.max(0, Math.min(zile.length - 1, c))
+    const rr = Math.max(0, Math.min(zile.length - 1, r))
+    const cc = Math.max(0, Math.min(sloturi.length - 1, c))
     setActiv([rr, cc])
     celule.current.get(`${rr}-${cc}`)?.focus()
   }
@@ -69,7 +72,7 @@ export function GrilaDisponibilitate({
       muta(r, 0)
     } else if (e.key === 'End') {
       e.preventDefault()
-      muta(r, zile.length - 1)
+      muta(r, sloturi.length - 1)
     }
   }
 
@@ -87,35 +90,33 @@ export function GrilaDisponibilitate({
         ))}
         <span>Apasă pe o celulă ca să-i schimbi starea.</span>
       </div>
-      <div className="overflow-x-auto">
-        <table role="grid" aria-label="Disponibilitatea ta pe zile și ore" className="w-full min-w-[320px] table-fixed border-separate border-spacing-1 text-sm">
+      <div className="relative overflow-x-auto">
+        <table role="grid" aria-label="Disponibilitatea ta pe zile și ore" className="w-full min-w-[640px] table-fixed border-separate border-spacing-1 text-sm">
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 w-16 bg-surface text-left text-xs font-normal text-ink-muted">
-                <span className="sr-only">Ora</span>
+              <th scope="col" className="sticky left-0 z-10 w-12 bg-surface text-left text-xs font-normal text-ink-muted">
+                <span className="sr-only">Ziua</span>
               </th>
-              {zile.map((z) => (
-                <th key={z} scope="col" className="text-center text-xs font-semibold text-ink">
-                  <span className="hidden sm:inline">{NUME_ZI[z]}</span>
-                  <span className="sm:hidden" aria-hidden>
-                    {SCURT[z]}
-                  </span>
-                  <span className="sr-only sm:hidden">{NUME_ZI[z]}</span>
+              {sloturi.map((ora) => (
+                <th key={ora} scope="col" className="text-center font-mono text-xs font-normal text-ink-muted">
+                  <span aria-hidden>{ora}</span>
+                  <span className="sr-only">{intervalOra(ora)}</span>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {sloturi.map((slot, r) => (
-              <tr key={slot}>
-                <th scope="row" className="sticky left-0 z-10 bg-surface pr-2 text-left font-mono text-sm font-normal text-ink-muted">
-                  {intervalOra(slot)}
+            {zile.map((zi, r) => (
+              <tr key={zi}>
+                <th scope="row" className="sticky left-0 z-10 bg-surface pr-1 text-left text-xs font-semibold text-ink">
+                  <span aria-hidden>{SCURT[zi]}</span>
+                  <span className="sr-only">{NUME_ZI[zi]}</span>
                 </th>
-                {zile.map((zi, c) => {
+                {sloturi.map((slot, c) => {
                   const s = stare(zi, slot)
                   const eActiv = activ[0] === r && activ[1] === c
                   return (
-                    <td key={zi} role="gridcell" className="p-0">
+                    <td key={slot} role="gridcell" className="p-0">
                       <button
                         type="button"
                         ref={(el) => {
