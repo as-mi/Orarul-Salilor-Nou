@@ -27,7 +27,7 @@ from ..domain.tutoriate import serii_lista
 from . import schema as s
 from .campanie import campania
 from .date import incarca_instanta
-from .planificare import Instanta, Sedinta, acoperire_pozitie, potriviri_serie
+from .planificare import Instanta, Sedinta, acoperire_pozitie, potriviri_engleza, potriviri_serie
 from .rezerve import Rezerva, TutoriatPropus, propune
 
 router = APIRouter()
@@ -143,14 +143,16 @@ def scrie_xlsx(inst: Instanta, sedinte: list[Sedinta], info: dict[int, InfoPozit
     for p in inst.pozitii:
         a = acoperire_pozitie(p, sedinte)
         _cu, fara = potriviri_serie(inst, p, sedinte)
+        _cu, fara_en = potriviri_engleza(inst, p, sedinte)
         i = info.get(p.id)
         randuri.append([
             p.materie, i.specializare if i else "", i.an_studiu if i else "", i.serii if i else "",
             sum(1 for t in propuse if t.id_pozitie == p.id), p.nr_tutoriate, f"{a.procent:g}%",
-            ", ".join(a.grupe_neacoperite) or "—", ", ".join(fara) or "—",
+            ", ".join(a.grupe_neacoperite) or "—", ", ".join(fara) or "—", ", ".join(fara_en) or "—",
         ])
     _foaie(acop, ["Materie", "Specializare", "An", "Serii", "Tutoriate", "Cerute", "Studenți acoperiți",
-                  "Grupe fără tutoriat", "Grupe fără tutore din seria lor"], randuri, [28, 12, 5, 10, 10, 8, 12, 36, 36])
+                  "Grupe fără tutoriat", "Grupe fără tutore din seria lor", "Grupe în engleză fără tutore în engleză"],
+           randuri, [28, 12, 5, 10, 10, 8, 12, 36, 36, 36])
 
     tut = wb.create_sheet("Tutori")
     pe_tutor: dict[int, list[TutoriatPropus]] = defaultdict(list)

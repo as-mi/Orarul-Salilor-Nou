@@ -74,6 +74,9 @@ class Ponderi:
     prieteni_separati: int = 12
     #: Pe loc în clasamentul candidaților materiei (criteriile de selecție): primul nu costă nimic.
     rang: int = 3
+    #: Pe grupă țintă cu predare în engleză (INFO-EN) fără un tutoriat ținut de un tutore care
+    #: predă și în engleză (cu certificat B2).
+    fara_engleza: int = 10
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class GrupaTinta:
     ocupat: frozenset[Slot] = frozenset()
     #: Cheia seriei („INFO|3” pentru Seria 13), comparată cu a tutorului.
     serie: str | None = None
+    #: Grupa învață în engleză (INFO-EN, la comun cu tutoriatele INFO).
+    engleza: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +132,8 @@ class Tutor:
     ore_practica: int = 0
     #: Tutorii cu care a cerut să țină tutoriatul.
     prieteni: frozenset[int] = frozenset()
+    #: Ține tutoriatul și în engleză (a bifat în formular, cu certificat B2).
+    engleza: bool = False
 
 
 @dataclass(frozen=True)
@@ -241,6 +248,19 @@ def potriviri_serie(inst: Instanta, p: Pozitie, sedinte: list[Sedinta]) -> tuple
     return cu, fara
 
 
+def potriviri_engleza(inst: Instanta, p: Pozitie, sedinte: list[Sedinta]) -> tuple[list[str], list[str]]:
+    """Grupele țintă în engleză (INFO-EN) care au / n-au un tutoriat (fără conflict) ținut de un
+    tutore care predă și în engleză."""
+    cu, fara = [], []
+    for g in p.grupe:
+        if not g.engleza:
+            continue
+        ok = any(s.id_pozitie == p.id and (s.zi, s.slot) not in g.ocupat
+                 and (t := inst.tutori.get(s.id_tutor)) is not None and t.engleza for s in sedinte)
+        (cu if ok else fara).append(g.nume)
+    return cu, fara
+
+
 def evalueaza(inst: Instanta, sedinte: list[Sedinta]) -> int:
     """Penalizarea totală a unui set de ședințe (aceeași funcție obiectiv ca a solverului)."""
     pozitii, w = {p.id: p for p in inst.pozitii}, inst.ponderi
@@ -258,6 +278,7 @@ def evalueaza(inst: Instanta, sedinte: list[Sedinta]) -> int:
     impreuna = {frozenset(ts) for ts in tutoriate(sedinte).values()}
     total += w.prieteni_separati * sum(
         1 for a, b in perechi_prieteni(inst) if not any(a in g and b in g for g in impreuna))
+    total += w.fara_engleza * sum(len(potriviri_engleza(inst, p, sedinte)[1]) for p in inst.pozitii)
     return total + w.serie_diferita * sum(len(potriviri_serie(inst, p, sedinte)[1]) for p in inst.pozitii)
 
 
@@ -328,6 +349,7 @@ def _construieste(inst: Instanta, *, elastic: bool = False, acoperire_hard: bool
     _sali(m, inst, pe_tutoriat, y)
     termeni += _prieteni(m, inst, x)
     termeni += _serie(m, inst, x)
+    termeni += _engleza(m, inst, x)
     acoperit = _acoperire(m, inst, y, hard=acoperire_hard and not elastic)
     return _Model(m, x, y, sum(termeni), acoperit=acoperit, nr_plasate=nr_plasate)
 
@@ -427,6 +449,22 @@ def _serie(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
             potrivit = m.NewBoolVar(f"serie_{g.id}_{p.id}")
             m.Add(potrivit <= sum(ale_seriei)) if ale_seriei else m.Add(potrivit == 0)
             termeni.append(inst.ponderi.serie_diferita * (1 - potrivit))
+    return termeni
+
+
+def _engleza(m: cp_model.CpModel, inst: Instanta, x: dict) -> list:
+    """Penalizarea grupelor în engleză fără un tutoriat ținut de un tutore care predă și în
+    engleză: cu_engleza[g, p] ≤ ședințele poziției, fără conflict cu grupa, ale acestor tutori."""
+    termeni = []
+    for p in inst.pozitii:
+        for g in p.grupe:
+            if not g.engleza:
+                continue
+            ale_lor = [v for (pid, tid, z, s), v in x.items()
+                       if pid == p.id and (z, s) not in g.ocupat and inst.tutori[tid].engleza]
+            cu_engleza = m.NewBoolVar(f"engleza_{g.id}_{p.id}")
+            m.Add(cu_engleza <= sum(ale_lor)) if ale_lor else m.Add(cu_engleza == 0)
+            termeni.append(inst.ponderi.fara_engleza * (1 - cu_engleza))
     return termeni
 
 

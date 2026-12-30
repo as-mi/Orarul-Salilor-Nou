@@ -15,7 +15,9 @@ from sqlalchemy.orm import Session
 from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, PozitieTutoriat, User,
 )
-from ..db.vocabular import DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, ZILE_GENERATOR
+from ..db.vocabular import (
+    DURATA_SLOT_TUTORIAT, MAX_TUTORI_PE_TUTORIAT, SLOTURI_TUTORIAT, SPECIALIZARI_COMUNE, ZILE_GENERATOR,
+)
 from ..domain.tutoriate import poate_fi_alocat, prieteni_din_json, serii_lista
 from . import schema as s
 from .clasament import ordinea_candidatilor
@@ -100,7 +102,7 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
         tutori[id_user] = Tutor(id_user, f"{u.nume} ({serie.numar})" if serie else u.nume, frozenset(nu_pot),
                                 frozenset(nu_prefer), _sloturi(ore) if p else frozenset(),
                                 serie=cheie_serie(serie), ore_practica=a.ore_practica or 0,
-                                prieteni=prieteni.get(id_user, frozenset()))
+                                prieteni=prieteni.get(id_user, frozenset()), engleza=bool(a.preda_engleza))
 
     pozitii = []
     for poz, materie in db.execute(
@@ -116,7 +118,7 @@ def incarca_instanta(db: Session, c: CampanieTutoriate, fixate: list[Sedinta] | 
             poz.id_pozitie, materie, poz.nr_tutoriate, tuple(sorted(set(cand.get(poz.id_pozitie, [])))),
             # orarul grupei, ca pe pagina ei (toate semigrupele: conflictul cu oricare contează)
             tuple(GrupaTinta(g.id_grupa, g.nume, g.nr_studenti or 1, _sloturi(orarul_grupei(db, p, g)) if p else frozenset(),
-                             serie=cheie_serie(serie))
+                             serie=cheie_serie(serie), engleza=serie.din_orar in SPECIALIZARI_COMUNE)
                   for g, serie in grupe),
             obligatorii=tuple(sorted(set(obligatorii.get(poz.id_pozitie, [])))),
             laborator=frozenset(laborator.get(poz.id_pozitie, set())),

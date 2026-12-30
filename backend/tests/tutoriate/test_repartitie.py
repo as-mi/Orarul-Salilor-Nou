@@ -2,7 +2,9 @@
 acoperirea), alocările manuale și împărțirea muncii."""
 from __future__ import annotations
 
-from app.tutoriate.planificare import GrupaTinta, Pozitie, Tutor, planifica, potriviri_serie, tutoriate
+from app.tutoriate.planificare import (
+    GrupaTinta, Pozitie, Tutor, evalueaza, planifica, potriviri_engleza, potriviri_serie, tutoriate,
+)
 
 from .test_planificare import TOATE, _inst
 
@@ -55,3 +57,18 @@ def test_munca_se_imparte_intre_tutori():
     pozitii = [Pozitie(i, f"M{i}", 1, (0, 1)) for i in (1, 2)]
     r = planifica(_inst(pozitii, [Tutor(0, "A"), Tutor(1, "B")]), timp=10)
     assert r.fezabil and {s.id_tutor for s in r.sedinte} == {0, 1}
+
+
+def test_grupele_in_engleza_primesc_un_tutore_care_preda_in_engleza():
+    # Seria 33 (INFO-EN) e liberă doar în A, Seria 34 (INFO) doar în B. Tutorele din seria 33 nu
+    # predă în engleză; preferința pentru engleză e mai tare decât cea de serie.
+    grupe = (GrupaTinta(33, "Seria 33", 30, ocupat=_doar(A), serie="INFO|3", engleza=True),
+             GrupaTinta(34, "Seria 34", 30, ocupat=_doar(B), serie="INFO|4"))
+    tutori = [Tutor(1, "RO", nu_pot=_doar(A, B), serie="INFO|3"), Tutor(2, "EN", nu_pot=_doar(A, B), engleza=True)]
+    p = Pozitie(1, "ProgAlgo", 2, (1, 2), grupe=grupe)
+    inst = _inst([p], tutori)
+    r = planifica(inst, timp=10)
+    assert r.fezabil and {(s.id_tutor, s.zi, s.slot) for s in r.sedinte} == {(2, *A), (1, *B)}
+    assert potriviri_engleza(inst, p, r.sedinte) == (["Seria 33"], [])
+    # evaluarea dă aceeași penalizare ca solverul
+    assert evalueaza(inst, r.sedinte) == r.penalizare
