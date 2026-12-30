@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from ..db.vocabular import (
     ANI_CU_TUTORIATE, ANI_CU_TUTORIATE_SPECIALIZARE, INTREBATI_DE_ENGLEZA, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE,
@@ -140,9 +141,25 @@ def tranzitii_posibile(c: ContextCampanie) -> list[str]:
     return posibile
 
 
-def accepta_aplicatii(stare: str) -> bool:
-    """Formularul public primește aplicații doar cât recrutarea e deschisă."""
-    return stare == "recrutare_deschisa"
+def termen_depasit(termen: datetime | None, acum: datetime) -> bool:
+    """Termenul-limită al aplicațiilor a trecut (fără termen, nu trece niciodată)."""
+    return termen is not None and acum >= termen
+
+
+def accepta_aplicatii(stare: str, termen: datetime | None = None, acum: datetime | None = None) -> bool:
+    """Formularul public primește aplicații doar cât recrutarea e deschisă și termenul-limită
+    (#45), dacă există, n-a trecut. `termen` și `acum` sunt în UTC, fără fus."""
+    return stare == "recrutare_deschisa" and not termen_depasit(termen, acum or acum_utc())
+
+
+def acum_utc() -> datetime:
+    """Acum, în UTC, fără fus (cum se păstrează termenele în baza de date)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def in_utc(t: datetime) -> datetime:
+    """Un moment în UTC, fără fus; unul fără fus e deja în UTC."""
+    return t.astimezone(timezone.utc).replace(tzinfo=None) if t.tzinfo else t
 
 
 def formular_editabil(stare: str) -> bool:

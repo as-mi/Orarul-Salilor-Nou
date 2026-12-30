@@ -26,6 +26,10 @@ export type Campanie = {
   nr_aplicatii_noi: number
   /** Ultima publicare, cu materiile de gestionat manual confirmate explicit (null = nimic de confirmat). */
   confirmare_publicare: { materii: string[]; de: string; la: string } | null
+  /** Termenul-limită al aplicațiilor (#45), ISO în UTC; null = fără termen. */
+  termen_aplicare: string | null
+  /** Formularul primește acum aplicații (recrutare deschisă și termenul netrecut). */
+  accepta_aplicatii: boolean
 }
 
 export type CampanieNoua = { an_univ: string; semestru: number }
@@ -323,6 +327,8 @@ export type TutoriatePublice = {
   tutoriate: TutoriatPublic[]
   serie_mea: SerieMea | null
   recrutare_deschisa: boolean
+  /** Termenul-limită al recrutării deschise (#45), pentru numărătoarea inversă. */
+  termen_aplicare: string | null
   alese: string[]
 }
 export type TutoriatMeu = TutoriatPublic & { urmatoarea_sedinta: string | null; anunturi: Anunt[]; toate_exceptiile: Exceptie[] }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, dataOraRo, useApi } from '../api'
 import { Buton, Cifra, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { CheckIcon } from '../../components/icons'
+import { TermenAplicare } from './TermenAplicare'
 import { STARI_CAMPANIE, URL_ADMIN, type StareCampanie as Stare, type StareCampanieDetaliu } from '../../tutoriate/api'
 
 /* Starea campaniei: unde e, ce mai e de făcut și în ce stări poate trece (cu confirmare). */
@@ -70,6 +71,10 @@ export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: ()
               ))}
             </ul>
           </div>
+          {(c.stare === 'draft' || c.stare === 'recrutare_deschisa') && <TermenAplicare key={c.termen_aplicare ?? ''} detaliu={data} onSalvat={setData} />}
+          {c.stare === 'recrutare_deschisa' && !c.accepta_aplicatii && (
+            <Mesaj ton="avertisment">Termenul-limită a trecut: formularul nu mai primește aplicații. Treci la selecție sau mută termenul.</Mesaj>
+          )}
           {refuz && <Mesaj ton="eroare">{refuz}</Mesaj>}
           {data.tranzitii.length > 0 ? (
             <div className="flex flex-wrap gap-2">

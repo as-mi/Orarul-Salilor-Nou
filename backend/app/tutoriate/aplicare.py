@@ -184,6 +184,8 @@ def eligibilitate_pozitie(g: Grupa | None, p: PozitieTutoriat) -> tuple[bool, st
 def _motiv_inchis(c: CampanieTutoriate | None, u: User | None) -> str | None:
     if c is None:
         return "Nu există o campanie de tutoriate în acest semestru."
+    if accepta_aplicatii(c.stare) and not accepta_aplicatii(c.stare, c.termen_aplicare):
+        return "Termenul-limită al aplicațiilor a trecut."
     if not accepta_aplicatii(c.stare):
         return "Recrutarea tutorilor nu e deschisă acum."
     if u is None:

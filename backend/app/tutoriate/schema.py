@@ -48,6 +48,15 @@ class Campanie(BaseModel):
     #: Aplicațiile încă neevaluate (`in_asteptare`).
     nr_aplicatii_noi: int
     confirmare_publicare: ConfirmarePublicare | None = None
+    #: Termenul-limită al aplicațiilor (#45), cu fus (UTC); None = fără termen.
+    termen_aplicare: datetime | None = None
+    #: Formularul primește acum aplicații (recrutare deschisă și termenul netrecut).
+    accepta_aplicatii: bool = False
+
+
+class TermenAplicare(BaseModel):
+    #: Momentul (de preferat cu fus); None șterge termenul.
+    termen: datetime | None = None
 
 
 class CampanieNoua(BaseModel):
@@ -592,6 +601,8 @@ class TutoriatePublice(BaseModel):
     serie_mea: SerieMea | None = None
     #: Recrutarea tutorilor e deschisă (link spre `/tutoriate/aplica`).
     recrutare_deschisa: bool = False
+    #: Termenul-limită al recrutării deschise (#45), pentru numărătoarea inversă.
+    termen_aplicare: datetime | None = None
     #: Cheile tutoriatelor bifate în „Orarul meu” (abonarea din pagina publică).
     alese: list[str] = Field(default_factory=list)
 

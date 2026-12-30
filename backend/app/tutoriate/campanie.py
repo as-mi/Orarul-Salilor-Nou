@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from ..admin.deps import utilizator_conectat
 from ..db.engine import get_db
 from ..db.models import AplicatieTutoriat, CampanieTutoriate, PozitieTutoriat, Tutoriat
-from ..domain.tutoriate import ContextCampanie, TranzitieRefuzata, tranzitie, tranzitii_posibile
+from ..domain.tutoriate import (
+    ContextCampanie, TranzitieRefuzata, accepta_aplicatii, acum_utc, in_utc, tranzitie, tranzitii_posibile,
+)
 from . import schema as s
 
 router = APIRouter()
@@ -40,6 +42,8 @@ def descrie_campanie(db: Session, c: CampanieTutoriate) -> s.Campanie:
         nr_aplicatii=_numara(db, AplicatieTutoriat, aplicatii),
         nr_aplicatii_noi=_numara(db, AplicatieTutoriat, aplicatii, AplicatieTutoriat.stare == "in_asteptare"),
         confirmare_publicare=_confirmare(c),
+        termen_aplicare=c.termen_aplicare.replace(tzinfo=timezone.utc) if c.termen_aplicare else None,
+        accepta_aplicatii=accepta_aplicatii(c.stare, c.termen_aplicare),
     )
 
 
@@ -76,6 +80,7 @@ def _pasi(db: Session, c: CampanieTutoriate, ctx: ContextCampanie) -> list[s.Pas
     """Ce mai e de făcut până la starea următoare."""
     if c.stare == "draft":
         return [s.Pas(text="Adaugă cel puțin o poziție", facut=ctx.nr_pozitii > 0),
+                s.Pas(text="Stabilește termenul-limită al aplicațiilor", facut=c.termen_aplicare is not None),
                 s.Pas(text="Deschide recrutarea", facut=False)]
     if c.stare == "recrutare_deschisa":
         aplicatii = _numara(db, AplicatieTutoriat, AplicatieTutoriat.id_campanie == c.id_campanie)
@@ -144,6 +149,21 @@ def campania_detaliu(id_campanie: int, db: Session = Depends(get_db)) -> s.Stare
 def schimba_starea(id_campanie: int, body: s.Tranzitie, db: Session = Depends(get_db)) -> s.StareCampanieDetaliu:
     c = campania(db, id_campanie)
     schimba_starea_campaniei(db, c, body.stare)
+    db.commit()
+    return detaliu(db, c)
+
+
+@router.put("/campanie/{id_campanie}/termen", response_model=s.StareCampanieDetaliu)
+def stabileste_termenul(id_campanie: int, body: s.TermenAplicare, db: Session = Depends(get_db)) -> s.StareCampanieDetaliu:
+    """Termenul-limită al aplicațiilor (#45): se stabilește la ciornă și se poate muta cât
+    recrutarea e deschisă; după el formularul se închide singur."""
+    c = campania(db, id_campanie)
+    if c.stare not in ("draft", "recrutare_deschisa"):
+        raise HTTPException(422, "termenul se stabilește doar la ciornă sau cât recrutarea e deschisă")
+    termen = in_utc(body.termen) if body.termen else None
+    if termen is not None and termen <= acum_utc():
+        raise HTTPException(422, "termenul-limită trebuie să fie în viitor")
+    c.termen_aplicare = termen
     db.commit()
     return detaliu(db, c)
 

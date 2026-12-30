@@ -55,7 +55,7 @@ def _campania_deschisa(db: Session) -> CampanieTutoriate:
     from .aplicare import campania_curenta  # aplicare importă acest modul
 
     c = campania_curenta(db)
-    if c is None or not accepta_aplicatii(c.stare):
+    if c is None or not accepta_aplicatii(c.stare, c.termen_aplicare):
         raise HTTPException(422, "Recrutarea tutorilor nu e deschisă acum.")
     return c
 

@@ -4,6 +4,7 @@ import { linkRuta } from '../lib/ruta'
 import { INPUT, Mesaj, Pagina, SeIncarca } from '../components/ui'
 import { CardTutoriat } from '../tutoriate/CardTutoriat'
 import { URL_PUBLIC, type TutoriatPublic, type TutoriatePublice } from '../tutoriate/api'
+import { termenRo } from '../tutoriate/termen'
 
 /* Tutoriatele semestrului: ale campaniei ASMI active (cu tutori, linkuri, anunțuri și excepții)
    sau, fără campanie, cele citite de pe site-ul FMI. Filtre: specializare, an, serie, „doar ale
@@ -75,7 +76,7 @@ export function TutoriateView({ tutor = false }: { tutor?: boolean }) {
       )}
       {data?.recrutare_deschisa && (
         <Mesaj ton="info">
-          ASMI caută tutori.{' '}
+          ASMI caută tutori{data.termen_aplicare ? `, până pe ${termenRo(data.termen_aplicare)}` : ''}.{' '}
           <a href={linkRuta('tutoriate', 'aplica')} className="text-accent underline decoration-dotted underline-offset-4 hover:text-gold">
             Aplică aici
           </a>

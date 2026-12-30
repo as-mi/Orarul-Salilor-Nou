@@ -13,7 +13,7 @@ from ..db.models import (
     CampanieTutoriate, Grupa, Perioada, PozitieTutoriat, Sala, Tutor, Tutoriat, TutoriatAnunt, TutoriatExceptie, User,
 )
 from ..domain.personalizare import cheie
-from ..domain.tutoriate import serii_lista
+from ..domain.tutoriate import accepta_aplicatii, serii_lista
 from . import schema as s
 from .campanie import descrie_campanie
 from .orar import Ierarhie
@@ -96,7 +96,8 @@ def serie_mea(db: Session, u: User | None) -> s.SerieMea | None:
 def tutoriate_publice(db: Session, u: User | None, azi: date | None = None) -> s.TutoriatePublice:
     p = perioada_efectiva(db)
     c = campania_publica(db, p)
-    recrutare = db.scalar(select(CampanieTutoriate.id_campanie).where(CampanieTutoriate.stare == "recrutare_deschisa").limit(1))
+    recrutare = next((r for r in db.scalars(select(CampanieTutoriate).where(CampanieTutoriate.stare == "recrutare_deschisa"))
+                      if accepta_aplicatii(r.stare, r.termen_aplicare)), None)
     if c is not None:
         lista = db.scalars(select(Tutoriat).where(Tutoriat.id_campanie == c.id_campanie)
                            .order_by(Tutoriat.materie, Tutoriat.zi_saptamana, Tutoriat.ora_inceput))
@@ -113,6 +114,7 @@ def tutoriate_publice(db: Session, u: User | None, azi: date | None = None) -> s
         campanie=descrie_campanie(db, c) if c else None,
         sursa=sursa if tutoriate or sursa == "campanie" else "nimic",
         tutoriate=tutoriate, serie_mea=serie_mea(db, u), recrutare_deschisa=recrutare is not None,
+        termen_aplicare=descrie_campanie(db, recrutare).termen_aplicare if recrutare else None,
         alese=alese(u),
     )
 

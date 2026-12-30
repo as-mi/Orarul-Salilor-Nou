@@ -58,6 +58,8 @@ class CampanieTutoriate(Base):
     confirmare_publicare: Mapped[str | None] = mapped_column("CONFIRMARE_PUBLICARE", Text)
     confirmat_de: Mapped[str | None] = mapped_column("CONFIRMAT_DE", String(120))
     confirmat_la: Mapped[datetime | None] = mapped_column("CONFIRMAT_LA", DateTime)
+    #: Termenul-limită al aplicațiilor (#45), în UTC; după el formularul se închide singur.
+    termen_aplicare: Mapped[datetime | None] = mapped_column("TERMEN_APLICARE", DateTime)
 
 
 class PozitieTutoriat(Base):
