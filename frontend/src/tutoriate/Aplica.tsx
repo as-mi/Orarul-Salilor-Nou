@@ -95,7 +95,7 @@ export function Aplica() {
   const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
   const noteGresite = pozitii.filter((p) => ids.includes(p.id) && alese[p.id].nota !== '' && !notaValida(alese[p.id].nota))
   const incomplete = pozitii.filter((p) => ids.includes(p.id) && !completa(alese[p.id]))
-  const contactLipsa = lipsaContact(contact, data?.ore_practica_necesare ?? 90)
+  const contactLipsa = lipsaContact(contact, data?.ore_practica_maxime ?? 180)
   const engleza = data.intreaba_engleza && predaEngleza
   const faraCertificat = engleza && !data.certificat
   const poateTrimite =
@@ -198,7 +198,7 @@ export function Aplica() {
                   onChange={setContact}
                   dezactivat={!data.deschis}
                   emailCont={data.email_cont}
-                  oreNecesare={data.ore_practica_necesare}
+                  oreMaxime={data.ore_practica_maxime}
                 />
               </Sectiune>
               {data.intreaba_engleza && (

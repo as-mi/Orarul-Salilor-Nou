@@ -19,9 +19,10 @@ from ..db.models import (
     AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, Materie, Ora, OraProfesor,
     PozitieTutoriat, Profesor, User,
 )
-from ..db.vocabular import MAX_PRIETENI_TUTOR, ORE_DISPONIBILITATE, ZILE_GENERATOR
+from ..db.vocabular import MAX_PRIETENI_TUTOR, ORE_DISPONIBILITATE, ORE_PRACTICA_MAX_GENERAL, ZILE_GENERATOR
 from ..domain.tutoriate import (
-    accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, prieteni_din_json, stare_la_materie,
+    accepta_aplicatii, e_master, eligibilitate, intreaba_engleza, ore_practica_maxime, prieteni_din_json,
+    stare_la_materie,
 )
 from . import schema as s
 from .campanie import descrie_campanie
@@ -235,6 +236,7 @@ def formularul(
         grupe=grupe_de_ales(db, c) if c and u else [], id_grupa=g.id_grupa if g else None,
         certificat=descrie(certificatul(db, c.id_campanie, u.id)) if u and c else None,
         intreaba_engleza=bool(g_ok) and intreaba_engleza(g_ok.specializare, g_ok.an_studiu),
+        ore_practica_maxime=ore_practica_maxime(g.specializare, g.an_studiu) if g else ORE_PRACTICA_MAX_GENERAL,
         intrebari=[descrie_intrebare(q) for q in intrebari_campaniei(db, c.id_campanie)] if c else [],
         pozitii=pozitii,
         zile=list(ZILE_GENERATOR), sloturi=list(ORE_DISPONIBILITATE),
@@ -285,6 +287,9 @@ def aplica(body: s.AplicatieTrimisa, u: User = Depends(cont_conectat), db: Sessi
     if not alese or any(i not in pozitii for i in alese):
         raise HTTPException(422, "alege cel puțin o materie dintre pozițiile deschise")
     verifica_engleza(db, c, u, g, body.preda_engleza)
+    maxim = ore_practica_maxime(g.specializare, g.an_studiu)
+    if body.ore_practica > maxim:
+        raise HTTPException(422, f"orele de practică trebuie să fie între 0 și {maxim} la specializarea ta")
     sloturi = {(d.zi, d.slot): d.stare for d in body.disponibilitate}
     if any(slot not in ORE_DISPONIBILITATE for _, slot in sloturi):
         raise HTTPException(422, "disponibilitatea conține o oră în afara grilei (8–21)")

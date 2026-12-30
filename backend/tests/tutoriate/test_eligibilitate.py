@@ -149,3 +149,14 @@ def test_responsabilul_descarca_certificatul(client, db, fa_cookie, orar, englez
     ca(client, fa_cookie(True, sub="admin"))
     assert client.get(f"{URL}/aplicatii/{aid}").json()["certificat"]["nume"] == "b2.pdf"
     assert client.get(f"{URL}/aplicatii/{aid}/certificat").content == PDF
+
+
+def test_orele_de_practica_maxime_pe_specializare_si_an():
+    from app.domain.tutoriate import ore_practica_maxime
+
+    for spec in ("MATE", "MATE-APL", "MATE-INFO"):
+        assert ore_practica_maxime(spec, 2) == ore_practica_maxime(spec, 3) == 125
+    assert ore_practica_maxime("INFO", 2) == ore_practica_maxime("INFO-EN", 3) == 160
+    assert [ore_practica_maxime("CTI", an) for an in (2, 3, 4)] == [180, 180, 180]
+    # în afara anilor știuți (sau fără grupă): maximul general
+    assert ore_practica_maxime("MATE", 4) == ore_practica_maxime(None, None) == 180

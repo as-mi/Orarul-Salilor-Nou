@@ -63,6 +63,7 @@ def test_formularul_are_intrebarile_pozitiile_si_orele_ocupate(client, db, fa_co
     # BD, joi 14-16, la grupa 231: orele 14–15 și 15–16 (grila e din oră în oră, #46)
     assert f["ocupate"] == [{"zi": "Joi", "slot": 14, "stare": "nu_pot"}, {"zi": "Joi", "slot": 15, "stare": "nu_pot"}]
     assert f["sloturi"] == list(range(8, 21))
+    assert f["ore_practica_maxime"] == 160  # INFO, anul 2
     # „Vezi orarul meu” (#47): orarul propriu, cu numele materiilor
     assert [(a["zi"], a["inceput"], a["materie"]) for a in f["orar"]] == [("Joi", "14:00", "BD")]
 
@@ -127,6 +128,7 @@ def test_campurile_noi_sunt_obligatorii_si_validate(client, db, fa_cookie, orar,
         {"email_contact": "tutor@gmail.com"},  # doar @s.unibuc.ro
         {"ore_practica": -1},
         {"ore_practica": 700},
+        {"ore_practica": 161},  # Grupa 231 e INFO, anul 2: cel mult 160
         {"prieteni": ["a@b.ro", "c@d.ro", "e@f.ro"]},
     ):
         corp = _corp(recrutare)

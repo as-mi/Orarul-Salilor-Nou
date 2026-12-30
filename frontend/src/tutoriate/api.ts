@@ -148,8 +148,8 @@ export type Formular = {
   grupe: GrupaOptiune[]
   id_grupa: number | null
   email_cont: string | null
-  /** Orele stagiului de practică (limita câmpului „de câte mai ai nevoie”). */
-  ore_practica_necesare: number
+  /** Maximul orelor de practică declarate, după specializarea și anul grupei. */
+  ore_practica_maxime: number
   certificat: Certificat | null
   /* INFO, anii 2 și 3: „sunt dispus să țin tutoriatul și în engleză” */
   intreaba_engleza: boolean

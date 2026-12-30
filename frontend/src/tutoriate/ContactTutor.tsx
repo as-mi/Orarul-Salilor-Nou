@@ -14,19 +14,19 @@ export const DOMENIU_INSTITUTIONAL = 's.unibuc.ro'
 const RE_INSTITUTIONAL = /^[^@\s]+@s\.unibuc\.ro$/i
 
 /* Câmpurile obligatorii necompletate sau greșite, pentru mesajul de sub formular. */
-export function lipsaContact(c: Contact, oreNecesare: number): string[] {
+export function lipsaContact(c: Contact, oreMaxime: number): string[] {
   const lipsa: string[] = []
   if (!telefonValid(c.telefon.trim())) lipsa.push('telefonul')
   if (c.email.trim() !== '' && !RE_INSTITUTIONAL.test(c.email.trim())) lipsa.push(`emailul instituțional (@${DOMENIU_INSTITUTIONAL})`)
   const ore = Number(c.ore)
-  if (c.ore.trim() === '' || !Number.isInteger(ore) || ore < 0 || ore > oreNecesare) lipsa.push(`orele de practică (0–${oreNecesare})`)
+  if (c.ore.trim() === '' || !Number.isInteger(ore) || ore < 0 || ore > oreMaxime) lipsa.push(`orele de practică (0–${oreMaxime})`)
   if (c.prieteni.some((p) => p.trim() !== '' && !RE_EMAIL.test(p.trim()))) lipsa.push('emailurile prietenilor')
   return lipsa
 }
 
-type Props = { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean; emailCont: string | null; oreNecesare: number }
+type Props = { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean; emailCont: string | null; oreMaxime: number }
 
-export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreNecesare }: Props) {
+export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxime }: Props) {
   const schimba = (v: Partial<Contact>) => onChange({ ...valoare, ...v })
   const prieten = (i: 0 | 1, e: string) => schimba({ prieteni: i === 0 ? [e, valoare.prieteni[1]] : [valoare.prieteni[0], e] })
   return (
@@ -65,13 +65,13 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreNece
         </Camp>
         <Camp
           eticheta="Ore de practică de care mai ai nevoie"
-          ajutor={`Stagiul de practică are ${oreNecesare} de ore: scrie câte îți mai lipsesc (0 dacă l-ai terminat). Contează la repartizare.`}
+          ajutor={`Scrie câte ore de practică mai ai de făcut: între 0 (dacă ai terminat) și ${oreMaxime}, maximul la specializarea și anul tău. Contează la repartizare.`}
         >
           <input
             type="number"
             inputMode="numeric"
             min={0}
-            max={oreNecesare}
+            max={oreMaxime}
             step={1}
             required
             className={INPUT}

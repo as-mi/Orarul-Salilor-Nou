@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from ..db.vocabular import (
     ANI_CU_TUTORIATE, ANI_CU_TUTORIATE_SPECIALIZARE, INTREBATI_DE_ENGLEZA, MAX_TUTORIATE_IMPLICIT, MAX_TUTORIATE_SPECIALIZARE,
-    SPECIALIZARI_COMUNE,
+    ORE_PRACTICA_MAX_GENERAL, ORE_PRACTICA_MAXIME, SPECIALIZARI_COMUNE,
 )
 
 
@@ -49,6 +49,14 @@ def e_master(nume_grupa: str | None) -> bool:
 def domeniu(specializare: str | None) -> str | None:
     """Specializarea sub care se țin tutoriatele: INFO-EN e la comun cu INFO."""
     return SPECIALIZARI_COMUNE.get(specializare, specializare) if specializare else specializare
+
+
+def ore_practica_maxime(specializare: str | None, an_studiu: int | None) -> int:
+    """Câte ore de practică poate declara că mai are nevoie un student: 125 la matematică (MATE,
+    MATE-APL, MATE-INFO) în anii 2–3, 160 la Informatică (și INFO-EN) în anii 2–3, 180 la CTI în
+    anii 2–4; altfel maximul general."""
+    ore, ani = ORE_PRACTICA_MAXIME.get(domeniu(specializare) or "", (ORE_PRACTICA_MAX_GENERAL, ()))
+    return ore if an_studiu in ani else ORE_PRACTICA_MAX_GENERAL
 
 
 def intreaba_engleza(specializare: str | None, an_studiu: int | None) -> bool:

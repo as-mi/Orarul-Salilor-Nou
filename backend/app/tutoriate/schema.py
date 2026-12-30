@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..db.vocabular import DOMENIU_EMAIL_STUDENT, ORE_PRACTICA_NECESARE
+from ..db.vocabular import DOMENIU_EMAIL_STUDENT, ORE_PRACTICA_MAX_GENERAL
 
 StareCampanie = Literal["draft", "recrutare_deschisa", "selectie_si_planificare", "activ", "sesiune_incheiata"]
 TipIntrebare = Literal["text", "single", "multi"]
@@ -258,7 +258,8 @@ class AplicatieTrimisa(BaseModel):
     #: Emailul instituțional, opțional (emailul contului rămâne cel de contact și nu se schimbă).
     email_contact: str | None = Field(default=None, max_length=180)
     #: De câte ore de practică mai are nevoie (cel mult cât are stagiul).
-    ore_practica: int = Field(ge=0, le=ORE_PRACTICA_NECESARE)
+    #: Câte ore de practică mai are nevoie; limita specializării se verifică la trimitere.
+    ore_practica: int = Field(ge=0, le=ORE_PRACTICA_MAX_GENERAL)
     #: Emailurile prietenilor cu care ar vrea să țină tutoriatul (cel mult doi).
     prieteni: list[str] = Field(default_factory=list, max_length=2)
     #: „Sunt dispus să țin tutoriatul și în engleză” (INFO, anii 2–3); cere un certificat B2+.
@@ -333,8 +334,8 @@ class Formular(BaseModel):
     grupa: str | None
     #: Emailul contului: e emailul de contact și nu se schimbă din formular.
     email_cont: str | None = None
-    #: Orele stagiului de practică (limita câmpului „de câte mai ai nevoie”).
-    ore_practica_necesare: int = ORE_PRACTICA_NECESARE
+    #: Maximul câmpului „de câte ore de practică mai ai nevoie”, după specializarea și anul grupei.
+    ore_practica_maxime: int = ORE_PRACTICA_MAX_GENERAL
     #: Certificatul de engleză deja încărcat în această campanie.
     certificat: Certificat | None = None
     #: Formularul întreabă dacă ar ține tutoriatul și în engleză (INFO, anii 2 și 3).
