@@ -203,6 +203,18 @@ export type AplicatieDetaliu = AplicatieRezumat &
 /** Orele de practică rămase, cu maximul specializării și anului (#57): „40 din 160”. */
 export const oreRamase = (ore: number | null, maxim: number) => (ore === null ? '—' : `${ore} din ${maxim}`)
 
+/** O materie aleasă de un candidat: nota, profesorul, sala și starea la ea (#62). */
+export type MaterieCandidat = {
+  id_pozitie: number
+  materie: string
+  specializare: string
+  an_studiu: number
+  nota: number | null
+  profesor: string | null
+  tip_sala: TipSalaAplicatie | null
+  stare: StareAplicatie
+}
+
 export type CheieCriteriu = 'nota' | 'ore_practica' | 'nr_materii' | 'motivatie'
 export type Criteriu = { cheie: CheieCriteriu; eticheta: string }
 export type Criterii = { criterii: Criteriu[] }
@@ -218,6 +230,8 @@ export type CandidatPozitie = {
   ore_practica: number | null
   ore_practica_maxime: number
   nr_materii: number
+  /** Toate materiile alese de candidat, pentru „Extinde” (#62). */
+  materii: MaterieCandidat[]
   punctaj: number | null
   poate_fi_alocat: boolean
   alocat: boolean

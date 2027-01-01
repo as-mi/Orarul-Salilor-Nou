@@ -673,6 +673,19 @@ class Punctaj(BaseModel):
     punctaj: int | None = Field(default=None, ge=1, le=10)
 
 
+class MaterieCandidat(BaseModel):
+    """O materie aleasă de candidat, pentru „Extinde” din selecție (#62)."""
+    id_pozitie: int
+    materie: str
+    specializare: str
+    an_studiu: int
+    nota: float | None
+    profesor: str | None
+    tip_sala: TipSalaAplicatie | None
+    #: Starea efectivă la această materie (decizia, dacă aplicația e acceptată).
+    stare: StareAplicatie
+
+
 class CandidatPozitie(BaseModel):
     rang: int
     id_aplicatie: int
@@ -686,6 +699,8 @@ class CandidatPozitie(BaseModel):
     #: Maximul de ore de practică al specializării și anului candidatului (#57).
     ore_practica_maxime: int = ORE_PRACTICA_MAX_GENERAL
     nr_materii: int
+    #: Toate materiile alese de candidat (și cea de față), după nume (#62).
+    materii: list[MaterieCandidat] = Field(default_factory=list)
     punctaj: int | None
     #: Eligibil (sau forțat / cu derogare aprobată): poate fi repartizat pe materie.
     poate_fi_alocat: bool

@@ -78,3 +78,23 @@ def test_candidatii_materiei_ordonati_si_punctajul(client, db, fa_cookie, orar, 
     assert [x["id_aplicatie"] for x in client.get(url).json()["candidati"]] == [b, c, a]
     assert client.get(f"{URL}/aplicatii/{b}").json()["punctaj"] == 9
     assert client.put(f"{URL}/campanie/{cid}/criterii", json={"criterii": ["nota"]}).status_code == 422
+
+
+def test_candidatul_isi_arata_toate_materiile_cu_nota_si_profesorul(client, db, fa_cookie, orar, recrutare):  # noqa: F811
+    """#62: „Extinde” la candidat: materiile alese, cu nota, profesorul, sala și starea la fiecare."""
+    p1, p2 = recrutare["pozitii"]
+    _student(client, db, fa_cookie, orar, sub="x")
+    corp = _corp(recrutare, materii=[
+        {"id_pozitie": p1, "nota": 9.5, "profesor": "Ionescu A"},
+        {"id_pozitie": p2, "nota": 8, "profesor": "Marin B", "tip_sala": "laborator"},
+    ])
+    a = client.post(APLICA, json=corp).json()["id"]
+    ca(client, fa_cookie(True, sub="admin"))
+    assert client.put(f"{URL}/aplicatii/{a}", json={"stare": "acceptat"}).status_code == 200
+    assert client.put(f"{URL}/aplicatii/{a}/materii/{p2}", json={"decizie": "respins"}).status_code == 200
+    c = client.get(f"{URL}/pozitii/{p1}/candidati").json()["candidati"][0]
+    assert [(m["materie"], m["nota"], m["profesor"], m["tip_sala"], m["stare"]) for m in c["materii"]] == [
+        ("Analiza", 8, "Marin B", "laborator", "respins"),
+        ("ProgAlgo", 9.5, "Ionescu A", "seminar", "acceptat"),
+    ]
+    assert c["nr_materii"] == 2

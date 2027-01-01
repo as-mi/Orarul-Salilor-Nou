@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import {
-  STARI_APLICATIE, URL_ADMIN, oreRamase, type CandidatPozitie, type CandidatiPozitie, type Criterii, type Criteriu, type Pozitii,
+  STARI_APLICATIE, TIPURI_SALA_APLICATIE, URL_ADMIN, oreRamase, type CandidatPozitie, type CandidatiPozitie, type Criterii, type Criteriu, type Pozitii,
   type StareAplicatie,
 } from '../../tutoriate/api'
 import { TON_STARE } from './Aplicatii'
 
 /* Selecția tutorilor pe materie: ordinea criteriilor (primul decide, la egalitate următorul) și,
    pentru materia aleasă, candidații în ordinea lor, cu acceptare / respingere pe loc. Aceeași
-   ordine o folosește planificarea: între candidații unei materii îi preferă pe primii. */
+   ordine o folosește planificarea: între candidații unei materii îi preferă pe primii. „Extinde”
+   la un candidat arată toate materiile alese de el, cu nota, profesorul și starea (#62). */
 
 function CriteriiPanel({ cid, onSalvat }: { cid: number; onSalvat: () => void }) {
   const { data, setData, eroare } = useApi<Criterii>(`${URL_ADMIN}/campanie/${cid}/criterii`)
@@ -106,9 +107,34 @@ function Punctaj({ c, onSalvat }: { c: CandidatPozitie; onSalvat: () => void }) 
   )
 }
 
+function MateriileCandidatului({ c, idPozitie }: { c: CandidatPozitie; idPozitie: number }) {
+  return (
+    <ul className="grid gap-1.5 md:grid-cols-2">
+      {c.materii.map((m) => (
+        <li key={m.id_pozitie} className={`px-3 py-2 ${m.id_pozitie === idPozitie ? 'bg-surface-2' : 'bg-canvas'}`}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 flex-1 text-sm text-ink">
+              {m.materie} <span className="text-xs text-ink-muted">· {m.specializare}, anul {m.an_studiu}</span>
+              {m.id_pozitie === idPozitie && <span className="text-xs text-gold"> · materia de față</span>}
+            </span>
+            <Insigna ton={TON_STARE[m.stare]}>{STARI_APLICATIE[m.stare]}</Insigna>
+          </div>
+          <div className="mt-0.5 text-xs text-ink-muted">
+            nota <span className="font-semibold text-ink">{m.nota ?? '—'}</span>
+            {m.profesor ? ` · la ${m.profesor}` : ''} · {m.tip_sala ? TIPURI_SALA_APLICATIE[m.tip_sala].toLowerCase() : 'sală nespecificată'}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
   const { data, eroare, reincarca } = useApi<CandidatiPozitie>(`${URL_ADMIN}/pozitii/${id}/candidati`)
   const [eroareStare, setEroareStare] = useState<string | null>(null)
+  const [extinse, setExtinse] = useState<ReadonlySet<number>>(new Set())
+  const comutaExtins = (ida: number) =>
+    setExtinse((s) => (s.has(ida) ? new Set([...s].filter((x) => x !== ida)) : new Set([...s, ida])))
   const decide = async (c: CandidatPozitie, stare: StareAplicatie) => {
     try {
       await api.put(`${URL_ADMIN}/aplicatii/${c.id_aplicatie}`, { stare })
@@ -150,7 +176,8 @@ function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
             </thead>
             <tbody>
               {data.candidati.map((c) => (
-                <tr key={c.id_aplicatie} className="border-t border-line align-middle">
+                <Fragment key={c.id_aplicatie}>
+                <tr className="border-t border-line align-middle">
                   <td className="py-2 pr-3 font-semibold text-ink">{c.rang}</td>
                   <td className="py-2 pr-3 text-ink">
                     {c.nume}
@@ -161,7 +188,20 @@ function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
                     {c.profesor && <span className="block text-xs text-ink-muted">{c.profesor}</span>}
                   </td>
                   <td className="py-2 pr-3 text-ink">{oreRamase(c.ore_practica, c.ore_practica_maxime)}</td>
-                  <td className="py-2 pr-3 text-ink">{c.nr_materii}</td>
+                  <td className="py-2 pr-3 text-ink">
+                    <div className="flex items-center gap-2">
+                      <span>{c.nr_materii}</span>
+                      <Buton
+                        className="px-2"
+                        aria-expanded={extinse.has(c.id_aplicatie)}
+                        aria-controls={`materii-${c.id_aplicatie}`}
+                        aria-label={`${extinse.has(c.id_aplicatie) ? 'Restrânge' : 'Extinde'} materiile lui ${c.nume}`}
+                        onClick={() => comutaExtins(c.id_aplicatie)}
+                      >
+                        {extinse.has(c.id_aplicatie) ? 'Restrânge' : 'Extinde'}
+                      </Buton>
+                    </div>
+                  </td>
                   <td className="py-2 pr-3">
                     <Punctaj key={`${c.id_aplicatie}-${c.punctaj}`} c={c} onSalvat={reincarca} />
                   </td>
@@ -180,6 +220,17 @@ function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
                     </div>
                   </td>
                 </tr>
+                {extinse.has(c.id_aplicatie) && (
+                  <tr id={`materii-${c.id_aplicatie}`}>
+                    <td colSpan={8} className="pb-3">
+                      {/* pe telefon tabelul se derulează orizontal: lista rămâne în ecran */}
+                      <div className="sticky left-0 max-w-[calc(100vw-4rem)] md:max-w-none">
+                        <MateriileCandidatului c={c} idPozitie={id} />
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
