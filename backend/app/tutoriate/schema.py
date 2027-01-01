@@ -181,6 +181,11 @@ class Intrebari(BaseModel):
     nr_aplicatii: int
 
 
+class ImportFormular(BaseModel):
+    #: Campania din care se copiază întrebările formularului (#55).
+    id_sursa: int
+
+
 # ---------------------------------------------------------------- înscrierea
 
 

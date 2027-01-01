@@ -4,6 +4,7 @@ import { Buton, Camp, INPUT, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { ChevronIcon, LockIcon, TrashIcon } from '../../components/icons'
 import { IntrebariFormular } from '../../tutoriate/IntrebariFormular'
 import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
+import { ImportFormular } from './ImportFormular'
 import { URL_ADMIN, type Intrebare, type IntrebareNoua, type Intrebari, type Raspunsuri, type SlotDisponibilitate, type TipIntrebare } from '../../tutoriate/api'
 import { ORE, ZILE } from './GrilaPlanificare'
 
@@ -116,6 +117,9 @@ export function Formular({ cid }: { cid: number }) {
             </Mesaj>
           )}
           {greseala && <Mesaj ton="eroare">{greseala}</Mesaj>}
+          {data.editabil && data.nr_aplicatii === 0 && !previzualizare && editata === null && (
+            <ImportFormular cid={cid} nrIntrebari={data.intrebari.length} onImportat={setData} />
+          )}
           {previzualizare ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-muted">Așa vede formularul un student (răspunsurile de aici nu se salvează).</p>

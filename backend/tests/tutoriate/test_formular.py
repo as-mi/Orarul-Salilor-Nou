@@ -56,3 +56,49 @@ def test_campania_noua_porneste_cu_motivatia_si_recomandarea(client, orar):
     intrebari = client.get(f"{URL}/campanie/{cid}/intrebari").json()["intrebari"]
     assert [q["text"].split(":")[0] for q in intrebari] == ["Motivație", "Recomandare"]
     assert all(q["obligatorie"] and q["tip"] == "text" for q in intrebari)
+
+
+def _campanie_anterioara(client, db, campanie):
+    """Campania de acum, trecută în `sesiune_incheiata`, cu un formular propriu; plus una nouă."""
+    from .conftest import AN
+
+    _adauga(client, campanie, text="Ce note ai?", obligatorie=True)
+    _adauga(client, campanie, tip="single", text="Anul?", optiuni=["2", "3"])
+    db.query(CampanieTutoriate).update({"stare": "sesiune_incheiata"})
+    db.commit()
+    noua = client.post(f"{URL}/campanii", json={"an_univ": AN, "semestru": 2}).json()["id"]
+    return campanie, noua
+
+
+def test_importa_formularul_campaniei_anterioare(client, db, campanie):
+    """#55: întrebările se copiază (înlocuindu-le pe cele implicite) și rămân independente."""
+    veche, noua = _campanie_anterioara(client, db, campanie)
+    r = client.post(f"{URL}/campanie/{noua}/intrebari/import", json={"id_sursa": veche})
+    assert r.status_code == 200, r.text
+    copiate = r.json()["intrebari"]
+    assert [(q["text"], q["tip"], q["obligatorie"], q["optiuni"], q["ordine"]) for q in copiate] == [
+        ("Ce note ai?", "text", True, [], 1), ("Anul?", "single", False, ["2", "3"], 2),
+    ]
+    # o modificare în campania nouă nu atinge formularul celei vechi
+    client.put(f"{URL}/intrebari/{copiate[0]['id']}", json={"tip": "text", "text": "Altceva?"})
+    vechi = client.get(f"{URL}/campanie/{veche}/intrebari").json()["intrebari"]
+    assert [q["text"] for q in vechi] == ["Ce note ai?", "Anul?"]
+
+
+def test_importul_e_refuzat_din_aceeasi_campanie_sau_cand_exista_aplicatii(client, db, campanie):
+    veche, noua = _campanie_anterioara(client, db, campanie)
+    assert client.post(f"{URL}/campanie/{noua}/intrebari/import", json={"id_sursa": noua}).status_code == 422
+    assert client.post(f"{URL}/campanie/{noua}/intrebari/import", json={"id_sursa": 999999}).status_code == 404
+    # formularul campaniei încheiate nu se mai schimbă
+    assert client.post(f"{URL}/campanie/{veche}/intrebari/import", json={"id_sursa": noua}).status_code == 422
+    # după prima aplicație, importul ar lăsa răspunsurile fără întrebări
+    from datetime import datetime
+
+    from app.db.models import AplicatieTutoriat, User
+
+    u = User(nume="Student", sso_sub="import-formular")
+    db.add(u)
+    db.flush()
+    db.add(AplicatieTutoriat(id_campanie=noua, id_user=u.id, creat_la=datetime.now(), modificat_la=datetime.now()))
+    db.commit()
+    assert client.post(f"{URL}/campanie/{noua}/intrebari/import", json={"id_sursa": veche}).status_code == 422

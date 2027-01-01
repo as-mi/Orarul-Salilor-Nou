@@ -99,6 +99,30 @@ def intrebare_noua(id_campanie: int, body: s.IntrebareNoua, db: Session = Depend
     return _raspuns(db, c)
 
 
+@router.post("/campanie/{id_campanie}/intrebari/import", response_model=s.Intrebari)
+def importa_formularul(id_campanie: int, body: s.ImportFormular, db: Session = Depends(get_db)) -> s.Intrebari:
+    """„Importă formularul” (#55): înlocuiește întrebările campaniei cu copii ale întrebărilor unei
+    campanii anterioare. Copiile sunt rânduri noi, deci se editează fără să schimbe sursa. Doar
+    înainte de prima aplicație: altfel răspunsurile trimise ar rămâne fără întrebări."""
+    c = campania(db, id_campanie)
+    _editabil(c)
+    if body.id_sursa == c.id_campanie:
+        raise HTTPException(422, "alege o altă campanie din care să imporți formularul")
+    sursa = campania(db, body.id_sursa)
+    if _raspuns(db, c).nr_aplicatii:
+        raise HTTPException(422, "formularul nu se mai importă după ce au fost trimise aplicații")
+    for q in intrebari_campaniei(db, c.id_campanie):
+        db.delete(q)
+    db.flush()
+    for i, q in enumerate(intrebari_campaniei(db, sursa.id_campanie), start=1):
+        db.add(FormularIntrebare(
+            id_campanie=c.id_campanie, ordine=i, tip=q.tip, text=q.text, obligatorie=q.obligatorie,
+            optiuni=q.optiuni,
+        ))
+    db.commit()
+    return _raspuns(db, c)
+
+
 @router.put("/campanie/{id_campanie}/intrebari/ordine", response_model=s.Intrebari)
 def reordoneaza(id_campanie: int, body: s.OrdineIntrebari, db: Session = Depends(get_db)) -> s.Intrebari:
     c = campania(db, id_campanie)
