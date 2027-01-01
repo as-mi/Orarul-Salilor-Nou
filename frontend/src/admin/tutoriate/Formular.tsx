@@ -117,18 +117,24 @@ export function Formular({ cid }: { cid: number }) {
           )}
           {greseala && <Mesaj ton="eroare">{greseala}</Mesaj>}
           {previzualizare ? (
-            <div className="max-w-2xl space-y-5">
+            <div className="space-y-3">
               <p className="text-sm text-ink-muted">Așa vede formularul un student (răspunsurile de aici nu se salvează).</p>
-              <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} />
-              <div className="bg-canvas px-3 py-2 text-sm text-ink-muted">
-                <span className="font-semibold text-ink">{SISTEM[0].text}</span> · {SISTEM[0].despre}
-              </div>
-              <div className="space-y-2">
-                <div className="text-sm font-semibold text-ink">{SISTEM[1].text}</div>
-                <p className="text-sm text-ink-muted">
-                  Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
-                </p>
-                <GrilaDisponibilitate zile={ZILE} sloturi={ORE} valoare={sloturi} onChange={setSloturi} />
+              {/* aceleași secțiuni ca pe pagina „Aplică pentru tutoriat”, pe fundalul paginii (#54) */}
+              <div className="space-y-4 bg-canvas p-2 md:p-4">
+                {data.intrebari.length > 0 && (
+                  <Sectiune titlu="Despre tine">
+                    <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} />
+                  </Sectiune>
+                )}
+                <Sectiune titlu={SISTEM[0].text}>
+                  <p className="text-sm text-ink-muted">{SISTEM[0].despre}</p>
+                </Sectiune>
+                <Sectiune titlu={SISTEM[1].text}>
+                  <p className="mb-3 text-sm text-ink-muted">
+                    Marchează orele în care nu poți sau nu ai prefera să ții tutoriatul. Restul sunt considerate libere.
+                  </p>
+                  <GrilaDisponibilitate zile={ZILE} sloturi={ORE} valoare={sloturi} onChange={setSloturi} />
+                </Sectiune>
               </div>
             </div>
           ) : (
