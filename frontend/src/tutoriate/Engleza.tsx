@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../lib/http'
-import { Mesaj } from '../components/ui'
+import { Buton, Mesaj } from '../components/ui'
+import { UploadIcon } from '../components/icons'
 import { URL_PUBLIC, type Certificat } from './api'
 
 /* Pentru studenții de la INFO din anii 2–3 (INFO-EN are tutoriatele la comun cu INFO):
    „Sunt dispus să țin tutoriatul și în engleză”; „da” cere certificatul de limbă engleză, nivel
-   cel puțin B2 (PDF, JPEG sau PNG, cel mult 5 MB), încărcat imediat și cerut la trimitere. */
+   cel puțin B2 (PDF, JPEG sau PNG, cel mult 5 MB), încărcat imediat și cerut la trimitere. Fișierul
+   se alege cu un buton al site-ului (#58); câmpul nativ e ascuns, dar rămâne în formular. */
 
 const bifa = 'mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]'
 const MARIME_MAX = 5 * 1024 * 1024
@@ -25,6 +27,7 @@ export function Engleza({
 }) {
   const [lucreaza, setLucreaza] = useState(false)
   const [eroare, setEroare] = useState<string | null>(null)
+  const fisierRef = useRef<HTMLInputElement>(null)
 
   const incarca = async (fisier: File | undefined) => {
     if (!fisier) return
@@ -66,13 +69,28 @@ export function Engleza({
             </p>
           )}
           <input
+            ref={fisierRef}
             type="file"
             accept="application/pdf,image/jpeg,image/png"
-            className="block text-sm text-ink"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
             disabled={dezactivat || lucreaza}
-            aria-label="Certificat de limbă engleză"
-            onChange={(e) => void incarca(e.target.files?.[0])}
+            onChange={(e) => {
+              void incarca(e.target.files?.[0])
+              e.target.value = ''
+            }}
           />
+          <Buton
+            varianta={certificat ? 'secundar' : 'primar'}
+            className="cursor-pointer"
+            disabled={dezactivat || lucreaza}
+            aria-label={certificat ? 'Înlocuiește certificatul de limbă engleză' : 'Alege certificatul de limbă engleză'}
+            onClick={() => fisierRef.current?.click()}
+          >
+            <UploadIcon className="h-4 w-4" />
+            {lucreaza ? 'Se încarcă…' : certificat ? 'Înlocuiește certificatul' : 'Alege certificatul'}
+          </Buton>
           <p className="text-xs text-ink-muted">PDF, JPEG sau PNG, cel mult 5 MB. {certificat ? 'Un fișier nou îl înlocuiește.' : ''}</p>
           {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
         </div>
