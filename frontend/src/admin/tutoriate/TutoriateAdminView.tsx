@@ -66,7 +66,7 @@ function CampanieNoua({ onCreata, onInchide }: { onCreata: (c: Campanie) => void
 }
 
 export function TutoriateAdminView() {
-  const { data, eroare, reincarca } = useApi<Campanii>(`${URL_ADMIN}/campanii`)
+  const { data, setData, eroare, reincarca } = useApi<Campanii>(`${URL_ADMIN}/campanii`)
   const [cid, setCid] = useState<number | null>(null)
   const [tab, setTab] = useState<Tab>('stare')
   const [campanieNoua, setCampanieNoua] = useState(false)
@@ -78,6 +78,14 @@ export function TutoriateAdminView() {
   const creata = (c: Campanie) => {
     setCampanieNoua(false)
     setCid(c.id)
+    reincarca()
+  }
+
+  // după ștergere (#56): campania dispare imediat din listă și se alege prima rămasă
+  const stearsa = () => {
+    setData((d) => d && { campanii: d.campanii.filter((x) => x.id !== cid) })
+    setCid(null)
+    setTab('stare')
     reincarca()
   }
 
@@ -132,7 +140,7 @@ export function TutoriateAdminView() {
           </div>
           {cid !== null && (
             <div key={cid} className="space-y-8">
-              {tab === 'stare' && <StareCampanie cid={cid} onSchimbat={reincarca} />}
+              {tab === 'stare' && <StareCampanie key={cid} cid={cid} onSchimbat={reincarca} onSters={stearsa} />}
               {tab === 'pozitii' && <Pozitii cid={cid} onSchimbat={reincarca} />}
               {tab === 'formular' && <Formular cid={cid} />}
               {tab === 'aplicatii' && <Aplicatii cid={cid} onSchimbat={reincarca} />}

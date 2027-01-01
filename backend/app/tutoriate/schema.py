@@ -87,6 +87,17 @@ class Campanii(BaseModel):
     campanii: list[Campanie]
 
 
+class BilantStergere(BaseModel):
+    """Ce se pierde la ștergerea unei campanii (#56)."""
+    nr_pozitii: int
+    nr_intrebari: int
+    nr_aplicatii: int
+    nr_tutoriate: int
+    nr_rulari: int
+    #: Are aplicații sau tutoriate publicate: pagina cere o confirmare tastată.
+    pierde_date: bool
+
+
 # ---------------------------------------------------------------- pozițiile
 
 

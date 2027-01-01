@@ -37,6 +37,15 @@ export type Pas = { text: string; facut: boolean }
 export type StareCampanieDetaliu = { campanie: Campanie; tranzitii: StareCampanie[]; pasi: Pas[] }
 export type Tranzitie = { stare: StareCampanie }
 export type Campanii = { campanii: Campanie[] }
+/** Ce se pierde la ștergerea unei campanii (#56); `pierde_date` = are aplicații sau tutoriate publicate. */
+export type BilantStergere = {
+  nr_pozitii: number
+  nr_intrebari: number
+  nr_aplicatii: number
+  nr_tutoriate: number
+  nr_rulari: number
+  pierde_date: boolean
+}
 
 /* ---------------------------------------------------------------- pozițiile */
 

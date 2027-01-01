@@ -3,9 +3,11 @@ import { api, dataOraRo, useApi } from '../api'
 import { Buton, Cifra, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import { CheckIcon } from '../../components/icons'
 import { TermenAplicare } from './TermenAplicare'
+import { StergeCampania } from './StergeCampania'
 import { STARI_CAMPANIE, URL_ADMIN, type StareCampanie as Stare, type StareCampanieDetaliu } from '../../tutoriate/api'
 
-/* Starea campaniei: unde e, ce mai e de făcut și în ce stări poate trece (cu confirmare). */
+/* Starea campaniei: unde e, ce mai e de făcut și în ce stări poate trece (cu confirmare); dedesubt,
+   ștergerea campaniei (#56). */
 
 const ORDINE: Stare[] = ['draft', 'recrutare_deschisa', 'selectie_si_planificare', 'activ', 'sesiune_incheiata']
 
@@ -17,7 +19,7 @@ const ACTIUNI: Record<Stare, string> = {
   sesiune_incheiata: 'Încheie campania (sesiune)',
 }
 
-export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: () => void }) {
+export function StareCampanie({ cid, onSchimbat, onSters }: { cid: number; onSchimbat: () => void; onSters: () => void }) {
   const { data, setData, eroare } = useApi<StareCampanieDetaliu>(`${URL_ADMIN}/campanie/${cid}`)
   const [refuz, setRefuz] = useState<string | null>(null)
   const [trimite, setTrimite] = useState(false)
@@ -98,6 +100,7 @@ export function StareCampanie({ cid, onSchimbat }: { cid: number; onSchimbat: ()
           </p>
         </div>
       </Sectiune>
+      <StergeCampania campanie={c} onSters={onSters} />
     </>
   )
 }
