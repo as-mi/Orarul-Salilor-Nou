@@ -235,6 +235,8 @@ class SlotDisponibilitate(BaseModel):
 
 
 TipSala = Literal["seminar", "laborator"]
+#: Sala cerută în aplicație: și „oricare” (Nu contează, #59), care nu cere laborator.
+TipSalaAplicatie = Literal["seminar", "laborator", "oricare"]
 RE_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 #: Un telefon, fără spații, puncte, cratime și paranteze: românesc (07xx…, 02x…/03x…, cu 0, +40
 #: sau 0040 în față) sau internațional (+ și prefixul țării).
@@ -250,7 +252,7 @@ class MaterieAleasa(BaseModel):
     #: Nota obținută la materie, între 1 și 10.
     nota: float
     #: Sala de care are nevoie pentru tutoriatul acestei materii.
-    tip_sala: TipSala
+    tip_sala: TipSalaAplicatie
     #: Profesorul la care a obținut nota.
     profesor: str = Field(min_length=2, max_length=120)
 
@@ -316,7 +318,7 @@ class MaterieAplicatie(BaseModel):
     fortat: bool
     alocat: bool
     nota_obtinuta: float | None = None
-    tip_sala: TipSala | None = None
+    tip_sala: TipSalaAplicatie | None = None
     profesor: str | None = None
     #: Decizia pe materie (#50): `acceptat` / `respins`, None = ca aplicația.
     decizie: Literal["acceptat", "respins"] | None = None

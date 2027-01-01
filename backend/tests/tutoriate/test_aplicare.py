@@ -171,3 +171,21 @@ def test_nota_in_afara_intervalului_are_mesaj_clar(client, db, fa_cookie, orar, 
     _student(client, db, fa_cookie, orar)
     r = client.post(APLICA, json=_corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "nota": 11}]))
     assert r.status_code == 422 and "nota trebuie să fie între 1 și 10" in r.text
+
+
+def test_sala_poate_fi_nu_conteaza(client, db, fa_cookie, orar, recrutare):
+    """#59: „Nu contează” (oricare) se salvează și, la planificare, nu cere laborator."""
+    from app.db.models import AplicatieMaterie, AplicatieTutoriat
+    from app.tutoriate.date import candidati
+
+    _student(client, db, fa_cookie, orar)
+    p = recrutare["pozitii"][0]
+    corp = _corp(recrutare, materii=[{"id_pozitie": p, "nota": 9, "tip_sala": "oricare"}])
+    a = client.post(APLICA, json=corp)
+    assert a.status_code == 200, a.text
+    assert a.json()["materii"][0]["tip_sala"] == "oricare"
+    db.query(AplicatieTutoriat).update({"stare": "acceptat"})
+    db.query(AplicatieMaterie).update({"eligibil": True})
+    db.commit()
+    cand, _obligatorii, _aplicatii, laborator = candidati(db, recrutare["campanie"])
+    assert len(cand[p]) == 1 and not laborator.get(p)

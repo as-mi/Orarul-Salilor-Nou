@@ -176,6 +176,8 @@ ORE_DISPONIBILITATE = tuple(range(ORA_MIN, ORA_MAX_TUTORIAT))
 SLOTURI_TUTORIAT = tuple(range(ORA_MIN, ORA_MAX_TUTORIAT - DURATA_SLOT_TUTORIAT + 1))
 #: Sala de care are nevoie un tutoriat (o cere tutorele, pe fiecare materie).
 TIPURI_SALA_TUTORIAT = ("seminar", "laborator")
+#: Sala cerută în aplicație, pe materie: și „oricare” (Nu contează, #59), care nu cere laborator.
+TIPURI_SALA_APLICATIE = (*TIPURI_SALA_TUTORIAT, "oricare")
 #: Anii de studiu care au tutoriate: 1 și 2, iar la CTI (patru ani de licență) 1, 2 și 3.
 ANI_CU_TUTORIATE = (1, 2)
 ANI_CU_TUTORIATE_SPECIALIZARE = {"CTI": (1, 2, 3)}

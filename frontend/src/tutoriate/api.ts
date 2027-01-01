@@ -119,7 +119,7 @@ export type MaterieAplicatie = {
   fortat: boolean
   alocat: boolean
   nota_obtinuta: number | null
-  tip_sala: TipSala | null
+  tip_sala: TipSalaAplicatie | null
   profesor: string | null
   /** Decizia pe materie (#50); null = ca aplicația. */
   decizie: 'acceptat' | 'respins' | null
@@ -129,6 +129,9 @@ export type MaterieAplicatie = {
 
 export type TipSala = 'seminar' | 'laborator'
 export const TIPURI_SALA: Record<TipSala, string> = { seminar: 'Sală de seminar', laborator: 'Laborator' }
+/** Sala cerută în aplicație: și „Nu contează” (#59), care nu cere laborator. */
+export type TipSalaAplicatie = TipSala | 'oricare'
+export const TIPURI_SALA_APLICATIE: Record<TipSalaAplicatie, string> = { ...TIPURI_SALA, oricare: 'Nu contează' }
 
 /* Datele de contact, orele de practică și prietenii lăsați în formular. */
 export type ContactTutor = {

@@ -1,11 +1,11 @@
 import { Camp, INPUT } from '../components/ui'
-import { TIPURI_SALA, type PozitiePublica, type TipSala } from './api'
+import { TIPURI_SALA_APLICATIE, type PozitiePublica, type TipSalaAplicatie } from './api'
 
 /* Alegerea materiilor din formularul de înscriere: la fiecare materie aleasă, nota obținută și
    sala de care are nevoie tutoriatul. Apar doar materiile la care studentul poate ține tutoriat
    (anii mai mici, în domeniul lui; INFO-EN e la comun cu INFO). */
 
-export type MaterieAleasa = { nota: string; tip_sala: TipSala | ''; profesor: string }
+export type MaterieAleasa = { nota: string; tip_sala: TipSalaAplicatie | ''; profesor: string }
 export type Alese = Record<number, MaterieAleasa>
 
 export const NOUA: MaterieAleasa = { nota: '', tip_sala: '', profesor: '' }
@@ -101,12 +101,12 @@ export function Materii({
                       required
                       disabled={dezactivat}
                       value={alese[p.id].tip_sala}
-                      onChange={(e) => schimba(p.id, { tip_sala: e.target.value as TipSala | '' })}
+                      onChange={(e) => schimba(p.id, { tip_sala: e.target.value as TipSalaAplicatie | '' })}
                     >
                       <option value="">alege…</option>
-                      {(Object.keys(TIPURI_SALA) as TipSala[]).map((t) => (
+                      {(Object.keys(TIPURI_SALA_APLICATIE) as TipSalaAplicatie[]).map((t) => (
                         <option key={t} value={t}>
-                          {TIPURI_SALA[t]}
+                          {TIPURI_SALA_APLICATIE[t]}
                         </option>
                       ))}
                     </select>

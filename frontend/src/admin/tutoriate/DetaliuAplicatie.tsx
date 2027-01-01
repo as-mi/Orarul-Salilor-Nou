@@ -3,7 +3,7 @@ import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca } from '../ui'
 import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
 import {
-  STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA, URL_ADMIN, oreRamase, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
+  STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA_APLICATIE, URL_ADMIN, oreRamase, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
 } from '../../tutoriate/api'
 import { ORE, ZILE } from './GrilaPlanificare'
 
@@ -31,7 +31,7 @@ function RandMaterie({ m, a, trimite }: { m: MaterieAplicatie; a: AplicatieDetal
           <Insigna ton={m.stare === 'acceptat' ? 'ok' : m.stare === 'respins' ? 'eroare' : 'info'}>{STARI_APLICATIE[m.stare]}</Insigna>
         </div>
         <p className="text-xs text-ink-muted">
-          nota {m.nota_obtinuta ?? '—'}{m.profesor ? ` (la ${m.profesor})` : ''} · {m.tip_sala ? TIPURI_SALA[m.tip_sala].toLowerCase() : 'sală nespecificată'}
+          nota {m.nota_obtinuta ?? '—'}{m.profesor ? ` (la ${m.profesor})` : ''} · {m.tip_sala === 'oricare' ? 'sala nu contează' : m.tip_sala ? TIPURI_SALA_APLICATIE[m.tip_sala].toLowerCase() : 'sală nespecificată'}
         </p>
       </div>
       {m.justificare && <p className="whitespace-pre-wrap text-xs text-ink-muted">Justificare: „{m.justificare}”</p>}

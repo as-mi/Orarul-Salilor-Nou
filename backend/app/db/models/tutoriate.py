@@ -25,7 +25,7 @@ from ..base import Base, check_in
 from ..vocabular import (
     DECIZII_MATERIE, FELURI_EXCEPTIE_TUTORIAT, ORE_DISPONIBILITATE, STARI_APLICATIE,
     STARI_CAMPANIE_TUTORIATE, STARI_DEROGARE, STARI_DISPONIBILITATE_TUTOR, STARI_RULARE, TIPURI_INTREBARE,
-    TIPURI_SALA_TUTORIAT, ZILE,
+    TIPURI_SALA_APLICATIE, TIPURI_SALA_TUTORIAT, ZILE,
     ZILE_GENERATOR,
 )
 
@@ -191,7 +191,7 @@ class AplicatieMaterie(Base):
     __tablename__ = "APLICATIE_MATERIE"
     __table_args__ = (
         check_in("STARE_DEROGARE", STARI_DEROGARE, "stare_derogare", nullable=True),
-        check_in("TIP_SALA", TIPURI_SALA_TUTORIAT, "tip_sala", nullable=True),
+        check_in("TIP_SALA", TIPURI_SALA_APLICATIE, "tip_sala", nullable=True),
         check_in("DECIZIE", DECIZII_MATERIE, "decizie", nullable=True),
         {"info": {"grup": GRUP}},
     )
@@ -213,7 +213,7 @@ class AplicatieMaterie(Base):
     alocat: Mapped[bool] = mapped_column("ALOCAT", Boolean, nullable=False, default=False, server_default=false())
     #: Nota obținută la materie (1–10).
     nota_obtinuta: Mapped[float | None] = mapped_column("NOTA_OBTINUTA", Numeric(4, 2, asdecimal=False))
-    #: Sala de care are nevoie tutorele pentru această materie.
+    #: Sala de care are nevoie tutorele pentru această materie; „oricare” = Nu contează (#59).
     tip_sala: Mapped[str | None] = mapped_column("TIP_SALA", String(10))
     #: Profesorul la care a obținut nota.
     profesor: Mapped[str | None] = mapped_column("PROFESOR", String(120))
