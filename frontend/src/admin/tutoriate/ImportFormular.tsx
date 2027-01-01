@@ -32,7 +32,7 @@ export function ImportFormular({ cid, nrIntrebari, onImportat }: { cid: number; 
     <div className="space-y-2 bg-canvas p-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-80 max-w-full">
-          <Camp eticheta="Importă formularul din" ajutor="Întrebările de acum se înlocuiesc cu copii pe care le poți modifica.">
+          <Camp eticheta="Importă formularul din">
             <select className={INPUT} value={aleasa} onChange={(e) => setSursa(Number(e.target.value))}>
               {altele.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -44,6 +44,7 @@ export function ImportFormular({ cid, nrIntrebari, onImportat }: { cid: number; 
         </div>
         <Buton onClick={() => void importa()}>Importă formularul</Buton>
       </div>
+      <p className="text-xs text-ink-muted">Întrebările de acum se înlocuiesc cu copii pe care le poți modifica.</p>
       {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
     </div>
   )
