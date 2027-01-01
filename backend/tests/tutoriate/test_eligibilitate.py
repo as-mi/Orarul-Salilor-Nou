@@ -49,10 +49,13 @@ def test_formularul_arata_doar_materiile_eligibile(client, db, fa_cookie, orar, 
 
 
 def test_serverul_refuza_materia_neeligibila(client, db, fa_cookie, orar, recrutare):  # noqa: F811
-    _student(client, db, fa_cookie, orar, grupa="Grupa 101")  # MATE anul 1
+    _student(client, db, fa_cookie, orar, grupa="Grupa 231")  # INFO anul 2
     corp = _corp(recrutare, materii=[{"id_pozitie": recrutare["pozitii"][0], "justificare_derogare": "Am 10."}])
-    r = client.post(APLICA, json=corp)
-    assert r.status_code == 422 and "materia e în anul 1" in r.json()["detail"]
+    # grupa din formular: MATE anul 2 nu poate ține la INFO
+    orar.grupe["Grupa 201"] = _grupa(db, "Grupa 201", "grupa", orar.grupe["Seria 10"], specializare="MATE", an_studiu=2)
+    db.commit()
+    r = client.post(APLICA, json={**corp, "id_grupa": orar.grupe["Grupa 201"].id_grupa})
+    assert r.status_code == 422, r.text
 
 
 def test_masterandul_nu_poate_aplica(client, db, fa_cookie, orar, recrutare):  # noqa: F811
@@ -160,3 +163,14 @@ def test_orele_de_practica_maxime_pe_specializare_si_an():
     assert [ore_practica_maxime("CTI", an) for an in (2, 3, 4)] == [180, 180, 180]
     # în afara anilor știuți (sau fără grupă): maximul general
     assert ore_practica_maxime("MATE", 4) == ore_practica_maxime(None, None) == 180
+
+
+def test_grupele_de_anul_1_nu_apar_in_formular(client, db, fa_cookie, orar, recrutare):  # noqa: F811
+    """#63: anul 1 nu are ani mai mici de învățat: grupele „1XX” lipsesc din listă și sunt refuzate."""
+    _student(client, db, fa_cookie, orar, grupa="Grupa 231")
+    f = client.get(APLICA).json()
+    nume = {g["nume"] for g in f["grupe"]}
+    assert "Grupa 231" in nume and not {"Grupa 131", "Grupa 132", "Grupa 101"} & nume
+    g131 = orar.grupe["Grupa 131"].id_grupa
+    r = client.post(APLICA, json={**_corp(recrutare), "id_grupa": g131})
+    assert r.status_code == 422 and "anul 1" in r.json()["detail"]

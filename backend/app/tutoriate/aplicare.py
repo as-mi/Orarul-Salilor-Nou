@@ -59,10 +59,16 @@ def grupa_aplicantului(db: Session, u: User, c: CampanieTutoriate, a: AplicatieT
     return (grupa_valida(db, c, a.id_grupa) if a and a.id_grupa else None) or grupa_in_campanie(db, u, c)
 
 
+#: De ce nu poate ține tutoriate un student din anul 1 (#49, #63).
+MOTIV_ANUL_1 = ("Din anul 1 nu poți ține tutoriate încă: tutorii țin doar la anii mai mici din domeniul lor. "
+                "Te așteptăm de anul viitor!")
+
+
 def grupe_de_ales(db: Session, c: CampanieTutoriate) -> list[s.GrupaOptiune]:
-    """Grupele din care alege un student: licența, anul campaniei (masterul nu ține tutoriate)."""
+    """Grupele din care alege un student: licența, anul campaniei, fără anul 1 (n-are ani mai mici
+    de învățat, #63) și fără master (nu ține tutoriate)."""
     grupe = db.scalars(select(Grupa).where(Grupa.an_universitar == c.an_univ, Grupa.tip == "grupa").order_by(Grupa.nume))
-    return [s.GrupaOptiune(id=g.id_grupa, nume=g.nume) for g in grupe if not e_master(g.nume)]
+    return [s.GrupaOptiune(id=g.id_grupa, nume=g.nume) for g in grupe if not e_master(g.nume) and g.an_studiu != 1]
 
 
 def profesorii_materiilor(db: Session, c: CampanieTutoriate, id_materii: set[int]) -> dict[int, list[str]]:
@@ -199,14 +205,13 @@ def _motiv_grupa(g: Grupa | None) -> str | None:
         return "Alege-ți grupa."
     if e_master(g.nume):
         return "Studenții de la master nu pot ține tutoriate."
+    if g.an_studiu == 1:
+        return MOTIV_ANUL_1
     return None
 
 
 def _motiv_fara_pozitii(g: Grupa) -> str:
     """De ce nu poate aplica din grupa aleasă, spus înainte de completarea formularului (#49)."""
-    if g.an_studiu == 1:
-        return ("Din anul 1 nu poți ține tutoriate încă: tutorii țin doar la anii mai mici din domeniul lor. "
-                "Te așteptăm de anul viitor!")
     return "Nu e deschisă nicio materie la care să poți ține tutoriat (anii mai mici din domeniul tău)."
 
 
