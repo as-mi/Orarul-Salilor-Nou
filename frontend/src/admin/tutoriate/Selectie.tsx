@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca, Sectiune } from '../ui'
 import {
-  STARI_APLICATIE, URL_ADMIN, type CandidatPozitie, type CandidatiPozitie, type Criterii, type Criteriu, type Pozitii,
+  STARI_APLICATIE, URL_ADMIN, oreRamase, type CandidatPozitie, type CandidatiPozitie, type Criterii, type Criteriu, type Pozitii,
   type StareAplicatie,
 } from '../../tutoriate/api'
 import { TON_STARE } from './Aplicatii'
@@ -139,7 +139,9 @@ function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
                 <th className="py-2 pr-3">Loc</th>
                 <th className="py-2 pr-3">Nume</th>
                 <th className="py-2 pr-3">Nota (profesor)</th>
-                <th className="py-2 pr-3">Ore practică</th>
+                <th className="py-2 pr-3" title="Câte ore de practică mai are de făcut candidatul, din maximul specializării și anului lui">
+                  Ore practică rămase
+                </th>
                 <th className="py-2 pr-3">Materii</th>
                 <th className="py-2 pr-3">Motivație</th>
                 <th className="py-2 pr-3">Starea</th>
@@ -158,7 +160,7 @@ function Candidati({ id, onSchimbat }: { id: number; onSchimbat: () => void }) {
                     {c.nota ?? '—'}
                     {c.profesor && <span className="block text-xs text-ink-muted">{c.profesor}</span>}
                   </td>
-                  <td className="py-2 pr-3 text-ink">{c.ore_practica ?? '—'}</td>
+                  <td className="py-2 pr-3 text-ink">{oreRamase(c.ore_practica, c.ore_practica_maxime)}</td>
                   <td className="py-2 pr-3 text-ink">{c.nr_materii}</td>
                   <td className="py-2 pr-3">
                     <Punctaj key={`${c.id_aplicatie}-${c.punctaj}`} c={c} onSalvat={reincarca} />

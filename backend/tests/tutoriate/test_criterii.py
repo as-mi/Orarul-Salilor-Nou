@@ -65,6 +65,10 @@ def test_candidatii_materiei_ordonati_si_punctajul(client, db, fa_cookie, orar, 
     d = client.get(url).json()
     assert [x["cheie"] for x in d["criterii"]] == list(IMPLICITE)
     assert [x["id_aplicatie"] for x in d["candidati"]] == [c, a, b] and d["candidati"][0]["rang"] == 1
+    # orele de practică rămase, lângă maximul grupei candidatului (#57): INFO, anul 2 → 160
+    assert [(x["ore_practica"], x["ore_practica_maxime"]) for x in d["candidati"]] == [(0, 160), (10, 160), (10, 160)]
+    ca(client, fa_cookie(True, sub="admin"))
+    assert client.get(f"{URL}/aplicatii/{a}").json()["ore_practica_maxime"] == 160
     # b primește punctaj la motivație; cu motivația pe primul loc, b urcă
     assert client.put(f"{URL}/aplicatii/{b}/punctaj", json={"punctaj": 9}).json() == {"punctaj": 9}
     assert client.put(f"{URL}/aplicatii/{b}/punctaj", json={"punctaj": 11}).status_code == 422

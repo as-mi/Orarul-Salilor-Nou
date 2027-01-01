@@ -3,7 +3,7 @@ import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Insigna, Mesaj, SeIncarca } from '../ui'
 import { GrilaDisponibilitate } from '../../tutoriate/GrilaDisponibilitate'
 import {
-  STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA, URL_ADMIN, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
+  STARI_APLICATIE, STARI_DEROGARE, TIPURI_SALA, URL_ADMIN, oreRamase, type AplicatieDetaliu, type MaterieAplicatie, type StareAplicatie,
 } from '../../tutoriate/api'
 import { ORE, ZILE } from './GrilaPlanificare'
 
@@ -124,8 +124,8 @@ export function DetaliuAplicatie({ id, onSchimbat }: { id: number; cid: number; 
         <dd className="break-all text-ink">{a.email ?? '—'}</dd>
         <dt className="text-ink-muted">Contact</dt>
         <dd className="break-all text-ink">{[a.telefon, a.email_contact].filter(Boolean).join(' · ') || '—'}</dd>
-        <dt className="text-ink-muted">Ore de practică necesare</dt>
-        <dd className="text-ink">{a.ore_practica ?? '—'}</dd>
+        <dt className="text-ink-muted">Ore de practică rămase</dt>
+        <dd className="text-ink">{oreRamase(a.ore_practica, a.ore_practica_maxime)}</dd>
         <dt className="text-ink-muted">Predă în engleză</dt>
         <dd className="text-ink">
           {a.preda_engleza ? 'da' : 'nu'}

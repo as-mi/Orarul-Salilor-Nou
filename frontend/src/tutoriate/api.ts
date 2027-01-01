@@ -193,9 +193,12 @@ export type AplicatieRezumat = {
 
 export type RaspunsAfisat = { intrebare: string; raspuns: string | string[] }
 export type AplicatieDetaliu = AplicatieRezumat &
-  ContactTutor & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null; punctaj: number | null }
+  ContactTutor & { raspunsuri: RaspunsAfisat[]; disponibilitate: SlotDisponibilitate[]; nota: string | null; punctaj: number | null; ore_practica_maxime: number }
 
 /* ---------------------------------------------------------------- criteriile de selecție */
+
+/** Orele de practică rămase, cu maximul specializării și anului (#57): „40 din 160”. */
+export const oreRamase = (ore: number | null, maxim: number) => (ore === null ? '—' : `${ore} din ${maxim}`)
 
 export type CheieCriteriu = 'nota' | 'ore_practica' | 'nr_materii' | 'motivatie'
 export type Criteriu = { cheie: CheieCriteriu; eticheta: string }
@@ -208,7 +211,9 @@ export type CandidatPozitie = {
   stare: StareAplicatie
   nota: number | null
   profesor: string | null
+  /** Orele de practică de care mai are nevoie, din maximul grupei lui (#57). */
   ore_practica: number | null
+  ore_practica_maxime: number
   nr_materii: number
   punctaj: number | null
   poate_fi_alocat: boolean

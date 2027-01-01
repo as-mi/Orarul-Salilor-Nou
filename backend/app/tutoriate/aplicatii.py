@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from ..db.engine import get_db
 from ..db.models import AplicatieDisponibilitate, AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, User
-from ..domain.tutoriate import STARI_EVALUARE, TranzitieRefuzata, poate_fi_alocat, tranzitie_aplicatie
+from ..domain.tutoriate import (
+    STARI_EVALUARE, TranzitieRefuzata, ore_practica_maxime, poate_fi_alocat, tranzitie_aplicatie,
+)
 from . import schema as s
 from .aplicare import _materii, contact, disponibilitate, raspunsuri
 from .campanie import campania
@@ -46,6 +48,7 @@ def descrie_detaliu(db: Session, a: AplicatieTutoriat) -> s.AplicatieDetaliu:
     ]
     return s.AplicatieDetaliu(**_rezumat(db, a, u, g), raspunsuri=afisate, disponibilitate=disponibilitate(db, a), nota=a.nota,
                               punctaj=a.punctaj,
+                              ore_practica_maxime=ore_practica_maxime(g.specializare if g else None, g.an_studiu if g else None),
                               **contact(db, a))
 
 

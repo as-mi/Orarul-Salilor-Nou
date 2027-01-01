@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..db.models import AplicatieMaterie, AplicatieTutoriat, CampanieTutoriate, Grupa, PozitieTutoriat, User
 from ..domain.criterii import Candidat, din_json, ordoneaza
-from ..domain.tutoriate import poate_fi_alocat, stare_la_materie
+from ..domain.tutoriate import ore_practica_maxime, poate_fi_alocat, stare_la_materie
 from . import schema as s
 
 
@@ -34,7 +34,9 @@ def candidatii_pozitiei(db: Session, p: PozitieTutoriat, criterii: tuple[str, ..
         rez.append(s.CandidatPozitie(
             rang=rang, id_aplicatie=a.id_aplicatie, nume=u.nume, grupa=g.nume if g else None,
             stare=stare_la_materie(a.stare, m.decizie),
-            nota=m.nota_obtinuta, profesor=m.profesor, ore_practica=a.ore_practica, nr_materii=c.nr_materii,
+            nota=m.nota_obtinuta, profesor=m.profesor, ore_practica=a.ore_practica,
+            ore_practica_maxime=ore_practica_maxime(g.specializare if g else None, g.an_studiu if g else None),
+            nr_materii=c.nr_materii,
             punctaj=a.punctaj, poate_fi_alocat=poate_fi_alocat(bool(m.eligibil), bool(m.fortat), m.stare_derogare),
             alocat=m.alocat,
         ))

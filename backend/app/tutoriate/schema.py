@@ -405,6 +405,8 @@ class AplicatieDetaliu(AplicatieRezumat, ContactTutor):
     nota: str | None
     #: Punctajul responsabililor pentru motivație și recomandare (1–10).
     punctaj: int | None = None
+    #: Maximul de ore de practică al grupei aplicantului (#57).
+    ore_practica_maxime: int = ORE_PRACTICA_MAX_GENERAL
 
 
 class PaginaAplicatii(BaseModel):
@@ -677,7 +679,10 @@ class CandidatPozitie(BaseModel):
     stare: StareAplicatie
     nota: float | None
     profesor: str | None
+    #: Orele de practică de care mai are nevoie (declarate în formular).
     ore_practica: int | None
+    #: Maximul de ore de practică al specializării și anului candidatului (#57).
+    ore_practica_maxime: int = ORE_PRACTICA_MAX_GENERAL
     nr_materii: int
     punctaj: int | None
     #: Eligibil (sau forțat / cu derogare aprobată): poate fi repartizat pe materie.
