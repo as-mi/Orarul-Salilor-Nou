@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { AlertIcon, CheckIcon } from './icons'
 
 /* Piese comune ale paginilor (admin și publice), în tema pixel. */
@@ -107,18 +107,44 @@ export function Cifra({ eticheta, valoare, ton }: { eticheta: string; valoare: R
   )
 }
 
-export function Camp({ eticheta, ajutor, children }: { eticheta: string; ajutor?: string; children: ReactNode }) {
+/* Eroarea unui câmp: coral, îngroșată, cu pictogramă, anunțată cititoarelor de ecran. */
+export function EroareCamp({ id, children }: { id?: string; children: ReactNode }) {
   return (
+    <span id={id} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-coral">
+      <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </span>
+  )
+}
+
+/* Un câmp cu eticheta lui; cu `eroare`, câmpul primește aria-invalid (chenar coral, vezi INPUT) și
+   aria-describedby către eroarea afișată sub el. */
+export function Camp({ eticheta, ajutor, eroare, children }: { eticheta: string; ajutor?: string; eroare?: string | null; children: ReactNode }) {
+  const id = useId()
+  const camp =
+    eroare && isValidElement(children)
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-invalid': true, 'aria-describedby': `${id}-eroare` })
+      : children
+  const etichetat = (
     <label className="block min-w-0">
       <span className="mb-1.5 block text-xs font-semibold text-ink">{eticheta}</span>
-      {children}
+      {camp}
       {ajutor && <span className="mt-1 block text-xs text-ink-muted">{ajutor}</span>}
     </label>
+  )
+  // fără prop-ul `eroare`, marcajul de dinainte; cu el (și null), învelișul rămâne stabil, ca
+  // focusul să nu se piardă când eroarea apare sau dispare
+  if (eroare === undefined) return etichetat
+  return (
+    <div className="min-w-0">
+      {etichetat}
+      {eroare && <EroareCamp id={`${id}-eroare`}>{eroare}</EroareCamp>}
+    </div>
   )
 }
 
 export const INPUT =
-  'pixel-frame-flat block min-h-11 w-full bg-canvas px-3 py-2 font-mono text-base text-ink placeholder:text-ink-muted/70 focus:[--px-c:var(--color-gold)] focus:outline-none'
+  'pixel-frame-flat block min-h-11 w-full bg-canvas px-3 py-2 font-mono text-base text-ink placeholder:text-ink-muted/70 focus:[--px-c:var(--color-gold)] focus:outline-none aria-[invalid=true]:[--px-c:var(--color-coral)] aria-[invalid=true]:focus:[--px-c:var(--color-coral)]'
 
 export function SeIncarca() {
   return (

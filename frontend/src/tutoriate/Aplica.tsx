@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../lib/http'
 import { linkRuta } from '../lib/ruta'
-import { Buton, Camp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
+import { Buton, Camp, EroareCamp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
 import { GrilaDisponibilitate } from './GrilaDisponibilitate'
 import { IntrebariFormular, lipsa } from './IntrebariFormular'
 import { ContactTutor, lipsaContact, type Contact } from './ContactTutor'
@@ -218,21 +218,21 @@ export function Aplica() {
               {data.deschis && (
                 <div className="space-y-3">
                   {neCompletate.length > 0 && (
-                    <p className="text-sm text-ink-muted">Completează: {neCompletate.map((q) => `„${q.text}”`).join(', ')}.</p>
+                    <EroareCamp>Completează: {neCompletate.map((q) => `„${q.text}”`).join(', ')}.</EroareCamp>
                   )}
-                  {ids.length === 0 && <p className="text-sm text-ink-muted">Alege cel puțin o materie.</p>}
+                  {ids.length === 0 && <EroareCamp>Alege cel puțin o materie.</EroareCamp>}
                   {noteGresite.length > 0 && (
-                    <p className="text-sm text-coral">
+                    <EroareCamp>
                       {MESAJ_NOTA} Verifică nota la {noteGresite.map((p) => p.materie).join(', ')}.
-                    </p>
+                    </EroareCamp>
                   )}
                   {incomplete.length > noteGresite.length && (
-                    <p className="text-sm text-ink-muted">
+                    <EroareCamp>
                       Completează nota, sala și profesorul pentru {incomplete.filter((p) => !noteGresite.includes(p)).map((p) => p.materie).join(', ')}.
-                    </p>
+                    </EroareCamp>
                   )}
-                  {contactLipsa.length > 0 && <p className="text-sm text-ink-muted">Completează corect: {contactLipsa.join(', ')}.</p>}
-                  {faraCertificat && <p className="text-sm text-ink-muted">Încarcă certificatul de engleză (nivel cel puțin B2).</p>}
+                  {contactLipsa.length > 0 && <EroareCamp>Completează corect: {contactLipsa.join(', ')}.</EroareCamp>}
+                  {faraCertificat && <EroareCamp>Încarcă certificatul de engleză (nivel cel puțin B2).</EroareCamp>}
                   {mesaj && <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>}
                   <Buton varianta="primar" disabled={!poateTrimite || trimite} onClick={() => void trimiteAplicatia()}>
                     {data.aplicatie ? 'Actualizează aplicația' : 'Trimite aplicația'}
