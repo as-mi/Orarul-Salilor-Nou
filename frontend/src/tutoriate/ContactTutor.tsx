@@ -1,8 +1,10 @@
-import { Camp, INPUT } from '../components/ui'
+import { Camp, EroareCamp, INPUT } from '../components/ui'
+import { eroareCamp, type Atingere } from './validare'
 
 /* Datele de contact (telefon; emailul contului, care nu se schimbă, și opțional cel instituțional),
    orele de practică de care mai are nevoie și, opțional, unul sau doi prieteni cu care ar vrea să
-   țină tutoriatul. Aceleași validări ca în API (#48). */
+   țină tutoriatul. Aceleași validări ca în API (#48); fiecare câmp își arată eroarea sub el după ce
+   e părăsit (#60). */
 
 export type Contact = { telefon: string; email: string; ore: string; prieteni: [string, string] }
 
@@ -13,20 +15,34 @@ export const telefonValid = (t: string) => RE_TELEFON.test(t.replace(/[ .\-()]/g
 export const DOMENIU_INSTITUTIONAL = 's.unibuc.ro'
 const RE_INSTITUTIONAL = /^[^@\s]+@s\.unibuc\.ro$/i
 
-/* Câmpurile obligatorii necompletate sau greșite, pentru mesajul de sub formular. */
-export function lipsaContact(c: Contact, oreMaxime: number): string[] {
-  const lipsa: string[] = []
-  if (!telefonValid(c.telefon.trim())) lipsa.push('telefonul')
-  if (c.email.trim() !== '' && !RE_INSTITUTIONAL.test(c.email.trim())) lipsa.push(`emailul instituțional (@${DOMENIU_INSTITUTIONAL})`)
+type CampContact = 'telefon' | 'email' | 'ore' | 'prieten-0' | 'prieten-1'
+
+/* Eroarea fiecărui câmp de contact (doar cele greșite sau obligatorii și goale). */
+export function eroriContact(c: Contact, oreMaxime: number): Partial<Record<CampContact, string>> {
+  const telefon = c.telefon.trim()
+  const email = c.email.trim()
   const ore = Number(c.ore)
-  if (c.ore.trim() === '' || !Number.isInteger(ore) || ore < 0 || ore > oreMaxime) lipsa.push(`orele de practică (0–${oreMaxime})`)
-  if (c.prieteni.some((p) => p.trim() !== '' && !RE_EMAIL.test(p.trim()))) lipsa.push('emailurile prietenilor')
-  return lipsa
+  const prieten = (p: string) => (p.trim() !== '' && !RE_EMAIL.test(p.trim()) ? 'Email invalid.' : undefined)
+  const erori: Partial<Record<CampContact, string | undefined>> = {
+    telefon: telefon === '' ? 'Scrie numărul de telefon.' : telefonValid(telefon) ? undefined : 'Telefon invalid: 07xx xxx xxx sau cu prefixul țării (+40 …).',
+    email: email !== '' && !RE_INSTITUTIONAL.test(email) ? `Doar adrese @${DOMENIU_INSTITUTIONAL}.` : undefined,
+    ore:
+      c.ore.trim() === ''
+        ? `Scrie câte ore de practică mai ai de făcut (0–${oreMaxime}).`
+        : Number.isInteger(ore) && ore >= 0 && ore <= oreMaxime
+          ? undefined
+          : `Orele de practică sunt un număr întreg între 0 și ${oreMaxime}.`,
+    'prieten-0': prieten(c.prieteni[0]),
+    'prieten-1': prieten(c.prieteni[1]),
+  }
+  return Object.fromEntries(Object.entries(erori).filter(([, v]) => v !== undefined)) as Partial<Record<CampContact, string>>
 }
 
-type Props = { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean; emailCont: string | null; oreMaxime: number }
+type Props = { valoare: Contact; onChange: (c: Contact) => void; dezactivat?: boolean; emailCont: string | null; oreMaxime: number; validare?: Atingere }
 
-export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxime }: Props) {
+export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxime, validare }: Props) {
+  const erori = eroriContact(valoare, oreMaxime)
+  const eroare = (c: CampContact) => eroareCamp(validare, c, erori[c] ?? null)
   const schimba = (v: Partial<Contact>) => onChange({ ...valoare, ...v })
   const prieten = (i: 0 | 1, e: string) => schimba({ prieteni: i === 0 ? [e, valoare.prieteni[1]] : [valoare.prieteni[0], e] })
   return (
@@ -37,7 +53,7 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxi
             {emailCont ?? '—'}
           </div>
         </Camp>
-        <Camp eticheta="Email instituțional (opțional)" ajutor={`Doar adrese @${DOMENIU_INSTITUTIONAL}.`}>
+        <Camp eticheta="Email instituțional (opțional)" ajutor={`Doar adrese @${DOMENIU_INSTITUTIONAL}.`} eroare={eroare('email')}>
           <input
             type="email"
             className={INPUT}
@@ -45,11 +61,11 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxi
             maxLength={180}
             disabled={dezactivat}
             value={valoare.email}
-            aria-invalid={valoare.email.trim() !== '' && !RE_INSTITUTIONAL.test(valoare.email.trim())}
             onChange={(e) => schimba({ email: e.target.value })}
+            onBlur={() => validare?.atinge('email')}
           />
         </Camp>
-        <Camp eticheta="Telefon" ajutor="07xx xxx xxx sau cu prefixul țării (+40 …).">
+        <Camp eticheta="Telefon" ajutor="07xx xxx xxx sau cu prefixul țării (+40 …)." eroare={eroare('telefon')}>
           <input
             type="tel"
             autoComplete="tel"
@@ -59,13 +75,14 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxi
             maxLength={20}
             disabled={dezactivat}
             value={valoare.telefon}
-            aria-invalid={valoare.telefon.trim() !== '' && !telefonValid(valoare.telefon.trim())}
             onChange={(e) => schimba({ telefon: e.target.value })}
+            onBlur={() => validare?.atinge('telefon')}
           />
         </Camp>
         <Camp
           eticheta="Ore de practică de care mai ai nevoie"
           ajutor={`Scrie câte ore de practică mai ai de făcut: între 0 (dacă ai terminat) și ${oreMaxime}, maximul la specializarea și anul tău. Contează la repartizare.`}
+          eroare={eroare('ore')}
         >
           <input
             type="number"
@@ -78,6 +95,7 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxi
             disabled={dezactivat}
             value={valoare.ore}
             onChange={(e) => schimba({ ore: e.target.value })}
+            onBlur={() => validare?.atinge('ore')}
           />
         </Camp>
       </div>
@@ -87,12 +105,29 @@ export function ContactTutor({ valoare, onChange, dezactivat, emailCont, oreMaxi
           Scrie emailul lor (cel cu care aplică și ei). Încercăm să vă punem împreună, dar întâi ne asigurăm că toți studenții pot ajunge la un tutoriat.
         </p>
         <div className="grid gap-3 md:grid-cols-2">
-          {([0, 1] as const).map((i) => (
-            <label key={i} className="block">
-              <span className="sr-only">Emailul prietenului {i + 1}</span>
-              <input type="email" className={INPUT} placeholder={`prieten ${i + 1} (email)`} maxLength={180} disabled={dezactivat} value={valoare.prieteni[i]} onChange={(e) => prieten(i, e.target.value)} />
-            </label>
-          ))}
+          {([0, 1] as const).map((i) => {
+            const mesaj = eroare(`prieten-${i}`)
+            return (
+              <div key={i} className="min-w-0">
+                <label className="block">
+                  <span className="sr-only">Emailul prietenului {i + 1}</span>
+                  <input
+                    type="email"
+                    className={INPUT}
+                    placeholder={`prieten ${i + 1} (email)`}
+                    maxLength={180}
+                    disabled={dezactivat}
+                    value={valoare.prieteni[i]}
+                    aria-invalid={!!mesaj}
+                    aria-describedby={mesaj ? `prieten-${i}-eroare` : undefined}
+                    onChange={(e) => prieten(i, e.target.value)}
+                    onBlur={() => validare?.atinge(`prieten-${i}`)}
+                  />
+                </label>
+                {mesaj && <EroareCamp id={`prieten-${i}-eroare`}>{mesaj}</EroareCamp>}
+              </div>
+            )
+          })}
         </div>
       </fieldset>
     </div>

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { api } from '../lib/http'
-import { Buton, Mesaj } from '../components/ui'
+import { Buton, EroareCamp, Mesaj } from '../components/ui'
 import { UploadIcon } from '../components/icons'
 import { URL_PUBLIC, type Certificat } from './api'
 
@@ -18,12 +18,15 @@ export function Engleza({
   certificat,
   onCertificat,
   dezactivat,
+  eroareCertificat,
 }: {
   preda: boolean
   onPreda: (v: boolean) => void
   certificat: Certificat | null
   onCertificat: (c: Certificat) => void
   dezactivat?: boolean
+  /* „Încarcă certificatul…”, după o trimitere fără certificat (#60) */
+  eroareCertificat?: string | null
 }) {
   const [lucreaza, setLucreaza] = useState(false)
   const [eroare, setEroare] = useState<string | null>(null)
@@ -91,6 +94,7 @@ export function Engleza({
             <UploadIcon className="h-4 w-4" />
             {lucreaza ? 'Se încarcă…' : certificat ? 'Înlocuiește certificatul' : 'Alege certificatul'}
           </Buton>
+          {eroareCertificat && <EroareCamp>{eroareCertificat}</EroareCamp>}
           <p className="text-xs text-ink-muted">PDF, JPEG sau PNG, cel mult 5 MB. {certificat ? 'Un fișier nou îl înlocuiește.' : ''}</p>
           {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
         </div>

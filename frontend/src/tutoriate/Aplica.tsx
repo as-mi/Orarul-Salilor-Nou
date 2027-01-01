@@ -4,9 +4,10 @@ import { linkRuta } from '../lib/ruta'
 import { Buton, Camp, EroareCamp, INPUT, Mesaj, Pagina, SeIncarca, Sectiune } from '../components/ui'
 import { GrilaDisponibilitate } from './GrilaDisponibilitate'
 import { IntrebariFormular, lipsa } from './IntrebariFormular'
-import { ContactTutor, lipsaContact, type Contact } from './ContactTutor'
-import { MESAJ_NOTA, Materii, completa, notaValida, type Alese } from './Materii'
+import { ContactTutor, eroriContact, type Contact } from './ContactTutor'
+import { Materii, completa, type Alese } from './Materii'
 import { Engleza } from './Engleza'
+import { laIesire, laPrimaEroare, useAtingere } from './validare'
 import { cheieCiorna, citesteCiorna, scrieCiorna, stergeCiorna, type Ciorna } from './ciorna'
 import { STARI_APLICATIE, URL_PUBLIC, type AplicatieMea, type Certificat, type Formular, type Raspunsuri, type SlotDisponibilitate } from './api'
 
@@ -36,6 +37,9 @@ export function Aplica() {
   const [contact, setContact] = useState<Contact>(GOL.contact)
   const [predaEngleza, setPredaEngleza] = useState(false)
   const [mesaj, setMesaj] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
+  // erorile apar la câmpul părăsit sau, după o trimitere refuzată, la toate (#60)
+  const validare = useAtingere()
+  const formularRef = useRef<HTMLDivElement>(null)
   const [trimite, setTrimite] = useState(false)
   const [dinCiorna, setDinCiorna] = useState(false)
   const cheie = data?.campanie ? cheieCiorna(data.campanie.id, data.email_cont) : null
@@ -93,16 +97,20 @@ export function Aplica() {
   const neCompletate = lipsa(data.intrebari, raspunsuri)
   const pozitii = data.pozitii
   const ids = Object.keys(alese).map(Number).filter((id) => pozitii.some((p) => p.id === id))
-  const noteGresite = pozitii.filter((p) => ids.includes(p.id) && alese[p.id].nota !== '' && !notaValida(alese[p.id].nota))
   const incomplete = pozitii.filter((p) => ids.includes(p.id) && !completa(alese[p.id]))
-  const contactLipsa = lipsaContact(contact, data?.ore_practica_maxime ?? 180)
+  const contactGresit = Object.keys(eroriContact(contact, data?.ore_practica_maxime ?? 180)).length > 0
   const engleza = data.intreaba_engleza && predaEngleza
   const faraCertificat = engleza && !data.certificat
   const poateTrimite =
-    data.deschis && !data.motiv_grupa && ids.length > 0 && neCompletate.length === 0 && incomplete.length === 0 && contactLipsa.length === 0 && !faraCertificat
+    data.deschis && !data.motiv_grupa && ids.length > 0 && neCompletate.length === 0 && incomplete.length === 0 && !contactGresit && !faraCertificat
   const peCertificat = (c: Certificat) => setData({ ...data, certificat: c })
 
   const trimiteAplicatia = async () => {
+    if (!poateTrimite) {
+      validare.arataToate()
+      laPrimaEroare(formularRef.current)
+      return
+    }
     setTrimite(true)
     try {
       const a = await api.post<AplicatieMea>(`${URL_PUBLIC}/aplica`, {
@@ -185,11 +193,11 @@ export function Aplica() {
             )}
           </Sectiune>
           {(!data.motiv_grupa || data.aplicatie) && (
-            <>
+            <div ref={formularRef} className="space-y-8">
               {dinCiorna && <Mesaj ton="info">Am păstrat ce completaseși (ciorna e salvată în acest browser până trimiți).</Mesaj>}
               {data.intrebari.length > 0 && (
                 <Sectiune titlu="Despre tine">
-                  <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} dezactivat={!data.deschis} />
+                  <IntrebariFormular intrebari={data.intrebari} raspunsuri={raspunsuri} onChange={setRaspunsuri} dezactivat={!data.deschis} validare={validare} />
                 </Sectiune>
               )}
               <Sectiune titlu="Date de contact și practică">
@@ -199,15 +207,26 @@ export function Aplica() {
                   dezactivat={!data.deschis}
                   emailCont={data.email_cont}
                   oreMaxime={data.ore_practica_maxime}
+                  validare={validare}
                 />
               </Sectiune>
               {data.intreaba_engleza && (
                 <Sectiune titlu="Tutoriate în engleză">
-                  <Engleza preda={predaEngleza} onPreda={setPredaEngleza} certificat={data.certificat} onCertificat={peCertificat} dezactivat={!data.deschis} />
+                  <Engleza
+                    preda={predaEngleza}
+                    onPreda={setPredaEngleza}
+                    certificat={data.certificat}
+                    onCertificat={peCertificat}
+                    dezactivat={!data.deschis}
+                    eroareCertificat={validare.incercat && faraCertificat ? 'Încarcă certificatul de engleză (nivel cel puțin B2).' : null}
+                  />
                 </Sectiune>
               )}
               <Sectiune titlu="La ce materie/materii vrei să susții tutoriat?">
-                <Materii pozitii={pozitii} alese={alese} onChange={setAlese} dezactivat={!data.deschis} />
+                <div onBlur={laIesire(validare, 'materii')}>
+                  <Materii pozitii={pozitii} alese={alese} onChange={setAlese} dezactivat={!data.deschis} validare={validare} />
+                  {validare.arata('materii') && ids.length === 0 && <EroareCamp>Alege cel puțin o materie.</EroareCamp>}
+                </div>
               </Sectiune>
               <Sectiune titlu="Disponibilitatea ta">
                 <p className="mb-3 text-sm text-ink-muted">
@@ -217,29 +236,16 @@ export function Aplica() {
               </Sectiune>
               {data.deschis && (
                 <div className="space-y-3">
-                  {neCompletate.length > 0 && (
-                    <EroareCamp>Completează: {neCompletate.map((q) => `„${q.text}”`).join(', ')}.</EroareCamp>
+                  {validare.incercat && !poateTrimite && (
+                    <EroareCamp>{data.motiv_grupa ?? 'Corectează câmpurile marcate cu roșu.'}</EroareCamp>
                   )}
-                  {ids.length === 0 && <EroareCamp>Alege cel puțin o materie.</EroareCamp>}
-                  {noteGresite.length > 0 && (
-                    <EroareCamp>
-                      {MESAJ_NOTA} Verifică nota la {noteGresite.map((p) => p.materie).join(', ')}.
-                    </EroareCamp>
-                  )}
-                  {incomplete.length > noteGresite.length && (
-                    <EroareCamp>
-                      Completează nota, sala și profesorul pentru {incomplete.filter((p) => !noteGresite.includes(p)).map((p) => p.materie).join(', ')}.
-                    </EroareCamp>
-                  )}
-                  {contactLipsa.length > 0 && <EroareCamp>Completează corect: {contactLipsa.join(', ')}.</EroareCamp>}
-                  {faraCertificat && <EroareCamp>Încarcă certificatul de engleză (nivel cel puțin B2).</EroareCamp>}
                   {mesaj && <Mesaj ton={mesaj.ton}>{mesaj.text}</Mesaj>}
-                  <Buton varianta="primar" disabled={!poateTrimite || trimite} onClick={() => void trimiteAplicatia()}>
+                  <Buton varianta="primar" disabled={trimite} onClick={() => void trimiteAplicatia()}>
                     {data.aplicatie ? 'Actualizează aplicația' : 'Trimite aplicația'}
                   </Buton>
                 </div>
               )}
-            </>
+            </div>
           )}
         </>
       )}
