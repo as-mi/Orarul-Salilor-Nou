@@ -94,3 +94,26 @@ def test_tutoriate_doar_la_anii_1_2_si_la_cti_si_3():
     assert verifica_pozitia("CTI", 2, 1) is None and "cel mult 1" in verifica_pozitia("CTI", 2, 2)
     assert verifica_pozitia("CTI", 2, 3, "practica") is None
     assert "la comun cu INFO" in verifica_pozitia("INFO-EN", 1, 1) and "cel mult 1" in verifica_pozitia("MATE-INFO", 2, 2)
+
+
+def test_deschide_o_pozitie_la_toate_materiile_fara_sa_le_schimbe_pe_cele_deschise(client, campanie, orar):
+    """#53: un singur buton deschide câte o poziție la fiecare materie care nu are încă una."""
+    deja = pozitie(client, campanie, orar, "ProgAlgo", serii=["14"])
+    deja = client.put(f"{URL}/pozitii/{deja['id']}", json={"nr_tutoriate": 2}).json()
+    r = client.post(f"{URL}/campanie/{campanie}/pozitii/toate")
+    assert r.status_code == 200, r.text
+    assert r.json()["deschise"] == 3
+    pozitii = {p["materie"]: p for p in r.json()["pozitii"]}
+    assert set(pozitii) == {"ProgAlgo", "Analiza", "BD", "Algebra"}
+    assert pozitii["ProgAlgo"] == deja
+    assert (pozitii["Analiza"]["serii"], pozitii["Analiza"]["nr_tutoriate"]) == (["13"], 1)
+    # a doua apăsare nu mai are ce deschide
+    assert client.post(f"{URL}/campanie/{campanie}/pozitii/toate").json()["deschise"] == 0
+
+
+def test_deschide_la_toate_doar_pana_la_publicare(client, campanie, orar, db):
+    from app.db.models import CampanieTutoriate
+
+    db.get(CampanieTutoriate, campanie).stare = "activ"
+    db.commit()
+    assert client.post(f"{URL}/campanie/{campanie}/pozitii/toate").status_code == 422

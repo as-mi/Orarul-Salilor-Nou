@@ -69,6 +69,8 @@ export type MaterieOrar = {
 }
 
 export type Pozitii = { pozitii: Pozitie[] }
+/** Răspunsul la „Deschide o poziție la toate” (#53): câte poziții noi s-au deschis. */
+export type PozitiiDeschise = Pozitii & { deschise: number }
 export type MateriiOrar = { materii: MaterieOrar[] }
 
 /* ---------------------------------------------------------------- formularul */

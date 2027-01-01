@@ -111,6 +111,30 @@ def pozitie_noua(id_campanie: int, body: s.PozitieNoua, db: Session = Depends(ge
     return descrie_pozitie(db, p, c)
 
 
+@router.post("/campanie/{id_campanie}/pozitii/toate", response_model=s.PozitiiDeschise)
+def deschide_la_toate(id_campanie: int, db: Session = Depends(get_db)) -> s.PozitiiDeschise:
+    """Câte o poziție (un tutoriat, toate seriile care au materia) la fiecare materie din orar
+    care nu are încă una (#53); pozițiile deja deschise rămân cum sunt."""
+    c = campania(db, id_campanie)
+    _editabila(c)
+    existente = {
+        (p.id_materie, p.specializare, p.an_studiu)
+        for p in db.scalars(select(PozitieTutoriat).where(PozitieTutoriat.id_campanie == c.id_campanie))
+    }
+    noi = [
+        PozitieTutoriat(
+            id_campanie=c.id_campanie, id_materie=m.id_materie, specializare=m.specializare,
+            an_studiu=m.an_studiu, serii=serii_text(list(m.serii)), nr_tutoriate=1,
+        )
+        for m in materii_din_orar(db, c)
+        if are_tutoriate(m.an_studiu, m.specializare)
+        and (m.id_materie, m.specializare, m.an_studiu) not in existente
+    ]
+    db.add_all(noi)
+    db.commit()
+    return s.PozitiiDeschise(deschise=len(noi), pozitii=pozitiile(id_campanie, db).pozitii)
+
+
 @router.put("/pozitii/{id_pozitie}", response_model=s.Pozitie)
 def modifica_pozitia(id_pozitie: int, body: s.PozitieModificare, db: Session = Depends(get_db)) -> s.Pozitie:
     p, c = _pozitia(db, id_pozitie)

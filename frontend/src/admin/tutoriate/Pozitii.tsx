@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { api, useApi } from '../api'
 import { Buton, Camp, INPUT, Mesaj, SeIncarca, Sectiune } from '../ui'
-import { URL_ADMIN, type MateriiOrar, type Pozitie, type Pozitii as PozitiiRaspuns } from '../../tutoriate/api'
+import { URL_ADMIN, type MateriiOrar, type Pozitie, type Pozitii as PozitiiRaspuns, type PozitiiDeschise } from '../../tutoriate/api'
 
 /* Pozițiile campaniei, direct în lista materiilor din orarul semestrului (#42): pe fiecare materie,
    un incrementator cu numărul de tutoriate (0 = poziție închisă). O poziție deschisă arată, compact,
    seriile țintă (toate grupele lor trebuie să poată ajunge la un tutoriat) și candidații. Limita
-   specializării (1 la MATE / CTI, 2 la INFO) se poate depăși doar cu motiv (#43). */
+   specializării (1 la MATE / CTI, 2 la INFO) se poate depăși doar cu motiv (#43). „Deschide o poziție
+   la toate” (#53) deschide, dintr-o apăsare, câte un tutoriat la fiecare materie încă închisă. */
 
 type MaterieRand = MateriiOrar['materii'][number]
 
@@ -128,6 +129,7 @@ export function Pozitii({ cid, onSchimbat }: { cid: number; onSchimbat: () => vo
   const materii = useApi<MateriiOrar>(`${URL_ADMIN}/campanie/${cid}/materii`)
   const [filtru, setFiltru] = useState('')
   const [doarDeschise, setDoarDeschise] = useState(false)
+  const [laToate, setLaToate] = useState<{ ton: 'ok' | 'eroare'; text: string } | null>(null)
 
   const reincarca = () => {
     pozitii.reincarca()
@@ -151,6 +153,18 @@ export function Pozitii({ cid, onSchimbat }: { cid: number; onSchimbat: () => vo
 
   const deschise = pozitii.data?.pozitii ?? []
   const faraCandidati = deschise.filter((p) => p.nr_tutori === 0).length
+  const inchise = (materii.data?.materii ?? []).filter((m) => m.id_pozitie === null).length
+
+  const deschideLaToate = async () => {
+    if (!confirm(`Deschizi câte o poziție (un tutoriat, toate seriile) la cele ${inchise} materii fără poziție? Pozițiile deja deschise rămân neschimbate.`)) return
+    try {
+      const r = await api.post<PozitiiDeschise>(`${URL_ADMIN}/campanie/${cid}/pozitii/toate`, {})
+      setLaToate({ ton: 'ok', text: r.deschise === 1 ? 'Am deschis o poziție.' : `Am deschis ${r.deschise} poziții.` })
+      reincarca()
+    } catch (e) {
+      setLaToate({ ton: 'eroare', text: (e as Error).message })
+    }
+  }
 
   return (
     <Sectiune titlu={`Pozițiile campaniei${pozitii.data ? ` · ${deschise.length} deschise` : ''}`}>
@@ -169,7 +183,11 @@ export function Pozitii({ cid, onSchimbat }: { cid: number; onSchimbat: () => vo
             <input type="checkbox" className={bifa} checked={doarDeschise} onChange={(e) => setDoarDeschise(e.target.checked)} />
             Doar pozițiile deschise
           </label>
+          <Buton className="sm:ml-auto" disabled={!materii.data || inchise === 0} onClick={() => void deschideLaToate()}>
+            Deschide o poziție la toate{materii.data && inchise > 0 ? ` (${inchise})` : ''}
+          </Buton>
         </div>
+        {laToate && <Mesaj ton={laToate.ton}>{laToate.text}</Mesaj>}
         {pozitii.eroare && <Mesaj ton="eroare">{pozitii.eroare}</Mesaj>}
         {materii.eroare && <Mesaj ton="eroare">{materii.eroare}</Mesaj>}
         {!materii.data || !pozitii.data ? (

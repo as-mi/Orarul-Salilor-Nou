@@ -141,6 +141,11 @@ class Pozitii(BaseModel):
     pozitii: list[Pozitie]
 
 
+class PozitiiDeschise(Pozitii):
+    #: Câte poziții noi a deschis „Deschide o poziție la toate” (#53).
+    deschise: int
+
+
 class MateriiOrar(BaseModel):
     materii: list[MaterieOrar]
 
